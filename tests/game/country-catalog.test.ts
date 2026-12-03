@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   deriveCatalogCountries, renderCatalogModule,
-} from '../../scripts/generate-country-catalog.mjs';
+} from '../../scripts/build/generate-country-catalog.mjs';
 import { CATALOG_COUNTRIES } from '../../src/game/data/countries.generated';
 
 const ROOT = path.resolve(__dirname, '../..');
@@ -31,7 +31,7 @@ async function loadCatalogInputs() {
  * Guardrail 1: the committed catalogue must be a faithful, reproducible cache
  * of the authoritative world output. If the world seed, political data, or
  * game-start city layout changes, this fails. The fix is
- * `node scripts/generate-country-catalog.mjs`
+ * `node scripts/build/generate-country-catalog.mjs`
  * — never a hand edit.
  */
 describe('country catalogue drift', () => {

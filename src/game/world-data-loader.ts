@@ -7,7 +7,7 @@
  */
 
 import type {
-  CanonicalRoadNetwork, TerrainClass, WorldCountry, WorldData, WorldProvince, WorldResourceNode,
+  CanonicalRoadNetwork, TerrainClass, WorldCountry, WorldData, WorldProvince,
 } from './world-data';
 import { TERRAIN_CLASS } from './world-data';
 import { wrapX } from './geometry';
@@ -43,8 +43,6 @@ export interface WorldDataInputs {
   /** connections.f32 (stride 8), retained for sea/ferry links. */
   readonly connections: Float32Array;
   readonly roadNetwork?: CanonicalRoadNetwork;
-  /** Deterministic resource deposits (from generateResourceNodes). */
-  readonly resourceNodes: readonly WorldResourceNode[];
 }
 
 export function buildWorldData(input: WorldDataInputs): WorldData {
@@ -102,6 +100,5 @@ export function buildWorldData(input: WorldDataInputs): WorldData {
     terrainClassAt,
     connections: input.connections,
     roadNetwork: input.roadNetwork,
-    resourceNodes: input.resourceNodes,
   };
 }

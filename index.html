@@ -258,7 +258,6 @@
     <div id="tooltip" class="tooltip" hidden>
       <strong id="tooltip-name"></strong>
       <span id="tooltip-terrain"></span>
-      <span id="tooltip-resources" class="tooltip-resources" hidden></span>
     </div>
 
     <aside id="diagnostics" class="diagnostics" hidden>
@@ -286,24 +285,19 @@
           <button id="debug-time-link" type="button" class="diagnostics__wide-button" aria-pressed="false">Use browser timezone</button>
           <small>This persistent world clock controls sunlight only. Set any time manually or link it to your timezone; gameplay always uses the separate simulation clock.</small>
         </div>
-        <div class="diagnostics__group sim-speed-controls">
-          <div class="time-controls__heading"><strong>SIMULATION SPEED &mdash; DEV ONLY</strong><output id="debug-sim-speed-state">1&times;</output></div>
-          <label for="debug-sim-speed">Unified logarithmic multiplier
-            <input id="debug-sim-speed" type="range" min="0" max="4" step="0.001" value="0" />
+        <div id="debug-sim-speed-controls" class="diagnostics__group sim-speed-controls" hidden>
+          <div class="time-controls__heading"><strong>CAMPAIGN SPEED</strong><output id="debug-sim-speed-state" aria-label="Active campaign speed">100&times;</output></div>
+          <div class="sim-speed-controls__buttons" role="group" aria-label="Campaign speed presets">
+            <button type="button" data-sim-speed="1" aria-pressed="false">1&times; Original pace</button>
+            <button type="button" data-sim-speed="100" aria-pressed="true">100&times; Campaign default</button>
+          </div>
+          <label for="debug-sim-speed">Custom speed
+            <input id="debug-sim-speed" type="range" min="0" max="4" step="0.001" value="2" />
           </label>
           <label for="debug-sim-speed-number">Exact speed
-            <span class="diagnostics__number-suffix"><input id="debug-sim-speed-number" type="number" min="1" max="10000" step="0.1" value="1.0" /><b>×</b></span>
+            <span class="diagnostics__number-suffix"><input id="debug-sim-speed-number" type="number" min="1" max="10000" step="0.1" value="100.0" /><b>×</b></span>
           </label>
-          <div class="sim-speed-controls__buttons" role="group" aria-label="Simulation speed">
-            <button type="button" data-sim-speed="1" aria-pressed="true">1&times;</button>
-            <button type="button" data-sim-speed="2">2&times;</button>
-            <button type="button" data-sim-speed="4">4&times;</button>
-            <button type="button" data-sim-speed="10">10&times;</button>
-            <button type="button" data-sim-speed="100">100&times;</button>
-            <button type="button" data-sim-speed="1000">1,000&times;</button>
-            <button type="button" data-sim-speed="10000">10,000&times;</button>
-          </div>
-          <small>Server-authoritative: movement, battles, AI, economy, shortages, production, construction, phases and strategic systems all use this one multiplier. The visual clock above is intentionally separate.</small>
+          <small>Sets the live campaign pace for all players. Daylight, weather, saves, and downtime catch-up follow real time.</small>
         </div>
         <div class="diagnostics__group weather-controls">
           <strong>WEATHER</strong>
@@ -365,10 +359,6 @@
             <option value="7">Land and coast mask</option>
             <option value="8">Road footprint</option>
             <option value="9">Navigation composite</option>
-            <option value="10">Food potential</option>
-            <option value="11">Stone potential</option>
-            <option value="12">Metal potential</option>
-            <option value="13">Oil potential</option>
           </select>
         </label>
         <p id="debug-description" class="diagnostics__description"></p>

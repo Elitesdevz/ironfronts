@@ -3,7 +3,7 @@ import { isNativeNavy } from '../units/army';
 
 import type { SimContext } from '../sim-context';
 import {
-  canExtract, ensureArmyRuntimeState, generatedArmyName, stackUnitCount, SUPPLY_CAPACITY_PER_UNIT, type ArmyStack, type UnitGroup,
+  ensureArmyRuntimeState, generatedArmyName, stackUnitCount, SUPPLY_CAPACITY_PER_UNIT, type ArmyStack, type UnitGroup,
 } from '../units/army';
 import { supplyFraction } from '../combat/supply';
 import { issueMoveOrder } from '../units/movement';
@@ -62,7 +62,7 @@ export function issueSplit(ctx: SimContext, command: SplitArmyCommand): CommandR
     units: groups,
     status: isNativeNavy(parent) ? 'atSea' : 'idle',
     order: null,
-    extractingNodeId: null,
+
     suspendedOrder: null,
     battleFrontIds: [],
     retreat: null,
@@ -88,17 +88,6 @@ export function issueSplit(ctx: SimContext, command: SplitArmyCommand): CommandR
   parent.supply = parent.supplyCapacity * inheritedSupplyFraction;
   child.supplyCapacity = stackUnitCount(child) * SUPPLY_CAPACITY_PER_UNIT;
   child.supply = child.supplyCapacity * inheritedSupplyFraction;
-  if (parent.status === 'extracting' && !canExtract(parent)) {
-    const node = parent.extractingNodeId === null
-      ? undefined : ctx.state.resourceNodes[parent.extractingNodeId];
-    if (node?.extractorArmyId === parent.id) {
-      node.extractorArmyId = null;
-      node.status = node.remaining > 0 ? 'idle' : 'exhausted';
-    }
-    parent.extractingNodeId = null;
-    parent.extractionAssignment = null;
-    parent.status = 'idle';
-  }
   ctx.state.nextArmyId += 1;
   return { ...route, armyId: id };
 }

@@ -5,7 +5,7 @@ import { CATALOG_COUNTRY_BY_NAME } from '../../src/game/data/countries.generated
 import {
   aiMemory, assess, combatStrength, indexArmies, indexProvinces,
 } from '../../src/game/ai/assessment';
-import { loadWorld, type LoadedWorld } from './load-world';
+import { loadWorld, type LoadedWorld } from '../helpers/load-world';
 import { GAME_PACE } from '../../src/game/pacing';
 
 /**
@@ -45,12 +45,6 @@ describe('AI on a live campaign', () => {
         typeId: 'infantry', count: reinforcements, hp: reinforcements * 100, experience: 0,
       });
     }
-    for (const node of Object.values(session.state.resourceNodes)) {
-      if (node.controllerCountryId !== ai) continue;
-      node.remaining = 0;
-      node.status = 'exhausted';
-    }
-
     // A clear capital surplus reaches the live mobilise/split path directly;
     // long-run economy pacing is covered by focused economy and production tests.
     session.tick(GAME_PACE.clock.aiPlanningHours);

@@ -2783,9 +2783,6 @@
 .ifg-tech__line.is-coming-soon { min-height: 96px; opacity: .48; overflow: hidden; }
 .ifg-tech__line.is-coming-soon .ifg-tech__node { height: 62px; pointer-events: none; filter: grayscale(1); }
 .ifg-tech__coming-soon { position: absolute; z-index: 7; left: 150px; right: 12px; top: 50%; padding: 7px; transform: translateY(-50%) rotate(-1deg); color: #d4c8a9; background: rgba(22, 24, 20, .76); border-block: 1px solid rgba(203, 190, 151, .28); font: 700 10px/1 var(--ifg-sans); letter-spacing: .28em; text-align: center; text-transform: uppercase; pointer-events: none; }
-/* Exact one-column elbow: infrastructure L(n) feeds engineer L(n+1). */
-.ifg-tech__dependency { position: absolute; z-index: 1; left: 50%; bottom: calc(50% + 38px); width: 100%; height: 40px; box-sizing: border-box; border-top: 2px dashed rgba(205, 184, 116, .62); border-left: 2px dashed rgba(205, 184, 116, .62); pointer-events: none; }
-.ifg-tech__dependency::after { content: ''; position: absolute; top: -4px; right: -4px; width: 6px; height: 6px; background: #cdb874; border: 1px solid rgba(20, 22, 17, .8); border-radius: 50%; }
 .ifg-tech__rail { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; min-height: 0; overflow: hidden; color: #292a23; background: #d1ccba; border-left: 3px solid #77705a; box-shadow: -12px 0 28px rgba(0, 0, 0, .32); }
 .ifg-tech__rail-section { padding: 12px; border-bottom: 1px solid #817b69; }
 .ifg-tech__rail-section > h3 { margin: -12px -12px 11px; padding: 10px 12px; color: #eee9da; background: #3b3a31; font: 800 13px/1 var(--ifg-serif); letter-spacing: .14em; text-align: center; text-transform: uppercase; }

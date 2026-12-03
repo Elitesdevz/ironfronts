@@ -1,13 +1,13 @@
 import { isNativeNavy } from '../units/army';
 import { isWater, clearWaterSegment } from '../naval/navigation';
-import { RESOURCE_TIER_PASSIVE } from '../economy/resources';
 import type { SimContext } from '../sim-context';
 import { armyAtNode } from '../movement/position';
 import { wrappedDistance } from '../geometry';
-import { resolveProvince } from '../resource-bootstrap';
 import { edgeDistanceAtPoint, edgeIdBetween, edgePosition, edgePositionFrom } from '../movement/graph';
 import { transportType } from '../naval/transport';
 import { unitType } from '../units/unit-catalog';
+import { INDUSTRY_BONUSES } from '../economy/industry';
+import { PHYSICAL_RESOURCES } from '../economy/resources';
 
 /** Validate references after rebuilding immutable world indexes. */
 export function validateWorldState(ctx: SimContext): void {
@@ -161,15 +161,19 @@ export function validateWorldState(ctx: SimContext): void {
   for (const provinceIdText of Object.keys(state.provinceBuildings)) {
     if (!provinceIds.has(Number(provinceIdText))) throw new Error('Invalid building province.');
   }
+  for (const queue of Object.values(state.constructionQueues)) {
+    if (queue.some(order => order.buildingId === 'industry'
+      && ((order.targetTier ?? 1) < 1 || (order.targetTier ?? 1) >= INDUSTRY_BONUSES.length))) {
+      throw new Error('Invalid Industry upgrade.');
+    }
+  }
   for (const [provinceIdText, economy] of Object.entries(state.provinceEconomies ?? {})) {
     if (!provinceIds.has(Number(provinceIdText)) || economy.productionCapacity !== 1 || economy.constructionCapacity !== 1) {
       throw new Error('Invalid province economy.');
     }
-    for (const value of Object.values(economy.resourcePotential)) {
-      if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error('Invalid resource potential.');
-    }
-    for (const tier of Object.values(economy.resourceBuildings)) {
-      if (!Number.isInteger(tier) || tier < 0 || tier >= RESOURCE_TIER_PASSIVE.length) throw new Error('Invalid resource building tier.');
+    if (!economy.resource || economy.baseProduction[economy.resource] <= 0
+      || PHYSICAL_RESOURCES.some(resource => resource !== economy.resource && economy.baseProduction[resource] > 0)) {
+      throw new Error('Invalid province resource output.');
     }
   }
   for (const [provinceIdText, rally] of Object.entries(state.rallyPoints)) {
@@ -214,24 +218,6 @@ export function validateWorldState(ctx: SimContext): void {
         membership.add(armyId);
       }
     }
-  }
-  for (const [nodeId, node] of Object.entries(state.resourceNodes)) {
-    if (Number(nodeId) !== node.id) throw new Error('Resource key mismatch.');
-    // Match the tolerance bootstrapResources() used to assign provinceId in the
-    // first place (resolveProvince nudges a coastline/void texel to the
-    // nearest land province within a few rings) — a direct-only lookup here
-    // would reject nodes that were always legitimately placed this way,
-    // failing every restore of a freshly created game.
-    if (!provinceIds.has(node.provinceId) || !countryExists(node.controllerCountryId)
-      || node.remaining > node.initialAmount || resolveProvince(world, node.x, node.z) !== node.provinceId
-      || (node.accessNodeId !== -1 && !nodeExists(node.accessNodeId))) throw new Error('Invalid resource node.');
-    if (node.extractorArmyId && state.armies[node.extractorArmyId]?.extractingNodeId !== node.id) {
-      node.extractorArmyId = null; node.status = node.remaining > 0 ? 'idle' : 'exhausted';
-    }
-  }
-  for (const army of Object.values(state.armies)) if (army.extractingNodeId !== null) {
-    const node = state.resourceNodes[army.extractingNodeId];
-    if (!node || node.extractorArmyId !== army.id || army.status !== 'extracting') throw new Error('Invalid extraction link.');
   }
   for (const [key] of Object.entries(state.relations)) {
     const match = /^(\d+):(\d+)$/.exec(key);

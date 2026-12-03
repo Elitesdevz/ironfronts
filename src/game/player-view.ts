@@ -20,9 +20,9 @@
 
 import type { ContactLevel } from './visibility';
 import {
-  computeArmyVisibility, friendlyVisionSources, ownsGroundAt, pointContactLevel,
+  computeArmyVisibility,
 } from './visibility';
-import type { GameState, ResourceNodeState } from './game-state';
+import type { GameState } from './game-state';
 import type { WorldData } from './world-data';
 import type { ArmyStack, ArmyStatus, ArmyStance } from './units/army';
 import {
@@ -290,23 +290,4 @@ export function projectArmyView(
       manualTarget: own ? army.artillery?.manualTarget ?? false : false,
     } : null,
   };
-}
-
-/**
- * Resource nodes whose marker the player is allowed to see: own-controlled
- * always, foreign only while inside friendly vision, all of them when fog is
- * off (sandbox). The renderer's dynamic deposit layer is fed from this, so
- * foreign deposits are not globally revealed by the overlay.
- */
-export function visibleResourceNodes(
-  state: GameState, world: WorldData, viewerCountryId: number,
-): ResourceNodeState[] {
-  const nodes = Object.values(state.resourceNodes);
-  if (!state.fogOfWar) return nodes;
-  const sources = friendlyVisionSources(state, world, viewerCountryId);
-  return nodes.filter((node) => {
-    if (node.controllerCountryId === viewerCountryId) return true;
-    if (ownsGroundAt(state, world, viewerCountryId, node.x, node.z)) return true;
-    return pointContactLevel(sources, node.x, node.z, world.width) !== 'hidden';
-  });
 }

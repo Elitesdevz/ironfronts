@@ -184,7 +184,7 @@ function spawnUnit(
   const existing = Object.values(session.state.armies)
     .filter((a) => !a.upgrade && a.ownerCountryId === ownerCountryId
       && isNativeNavy(a) === fleet
-      && (armyCamouflageLevel(a) > 0) === ((unitType(unitTypeId).camouflageLevel ?? 0) > 0) && (fleet ? wrappedDistance(a.x, a.z, nx, nz, world.width) < 26 : armyAtNode(session, a, node) && a.graphNodeId === node) && !a.order && a.extractionAssignment == null
+      && (armyCamouflageLevel(a) > 0) === ((unitType(unitTypeId).camouflageLevel ?? 0) > 0) && (fleet ? wrappedDistance(a.x, a.z, nx, nz, world.width) < 26 : armyAtNode(session, a, node) && a.graphNodeId === node) && !a.order
       && a.status !== 'engaged' && a.status !== 'retreating')
     .sort((a, b) => {
       const an = Number(a.id.replace(/^army-/, ''));
@@ -197,8 +197,8 @@ function spawnUnit(
     const fresh: ArmyStack = {
       id: 'tmp', ownerCountryId, name: 'tmp',
       x: nx, z: nz, graphNodeId: node, units: [group],
-      status: 'idle', order: null, extractingNodeId: null,
-      extractionAssignment: null,
+      status: 'idle', order: null,
+
     };
     mergeStacks(existing, fresh);
     return existing.id;
@@ -215,8 +215,8 @@ function spawnUnit(
     units: [group],
     status: fleet ? 'atSea' : 'idle',
     order: null,
-    extractingNodeId: null,
-    extractionAssignment: null,
+
+
   };
   return id;
 }

@@ -48,7 +48,7 @@ export function sideHpRetreatThreshold(session: SimContext, side: BattleFrontSid
 
 function roleOf(army: ArmyStack, provinceId: number | null): BattleRole {
   if (provinceId !== null
-    && (army.order === null || army.status === 'idle' || army.status === 'extracting')) return 'defense';
+    && (army.order === null || army.status === 'idle')) return 'defense';
   return army.status === 'moving' ? 'attack' : 'defense';
 }
 
@@ -125,8 +125,8 @@ function joinArmy(army: ArmyStack, frontId: string): void {
   if (army.status !== 'engaged') {
     army.suspendedOrder = army.order;
     army.order = null;
-    army.extractingNodeId = null;
-    army.extractionAssignment = null;
+
+
     army.status = 'engaged';
   }
 }

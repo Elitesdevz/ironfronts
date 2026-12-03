@@ -1,16 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { BUILDINGS, queueBuilding, stepConstruction } from '../../src/game/construction';
-import {
-  RESOURCE_TIER_ENGINEER_CAP, RESOURCE_TIER_ENGINEER_MULTIPLIER,
-  RESOURCE_TIER_PASSIVE, maximumResourceTier,
-} from '../../src/game/economy/resources';
 import { UNIT_PRODUCTION_RATE_BY_LEVEL, unitProductionWorkRate } from '../../src/game/production';
 import type { SimContext } from '../../src/game/sim-context';
 
 function context(): SimContext {
   return {
     state: {
-      countries: { 1: { phase: 3, technologies: { infantry: 8, resources: 8, resourceBuildings: 8, training: 8, hybrid: 8, armored: 8 }, stockpile: { funds: 100_000, manpower: 0, food: 0, stone: 100_000, metal: 100_000, oil: 0 } } },
+      countries: { 1: { phase: 3, technologies: { infantry: 8, training: 8, hybrid: 8, armored: 8 }, stockpile: { funds: 100_000, manpower: 0, food: 0, stone: 100_000, metal: 100_000, oil: 0 } } },
       provinceOwners: { 10: 1 },
       provinceBuildings: { 10: { barracks: 1, tankPlant: 1, ordnance: 1, missileSite: 1 } },
       provinceEconomies: { 10: { productionCapacity: 1 } },
@@ -21,8 +17,8 @@ function context(): SimContext {
 }
 
 describe('eight-level building framework', () => {
-  it('gives every building eight increasingly expensive and slower levels', () => {
-    for (const building of Object.values(BUILDINGS)) {
+  it('gives military buildings eight increasingly expensive and slower levels', () => {
+    for (const building of Object.values(BUILDINGS).filter(building => building.kind === 'military')) {
       expect(building.tiers).toHaveLength(8);
       for (let i = 1; i < 8; i += 1) {
         expect(building.tiers[i].work).toBeGreaterThan(building.tiers[i - 1].work);
@@ -49,11 +45,18 @@ describe('eight-level building framework', () => {
     expect(unitProductionWorkRate(ctx, 10, 'infantry')).toBe(UNIT_PRODUCTION_RATE_BY_LEVEL[8]);
   });
 
-  it('scales rich resource sites through level VIII', () => {
-    expect(maximumResourceTier('oilPump', 0.979)).toBe(7);
-    expect(maximumResourceTier('oilPump', 0.98)).toBe(8);
-    expect(RESOURCE_TIER_PASSIVE[8]).toBeGreaterThan(RESOURCE_TIER_PASSIVE[7]);
-    expect(RESOURCE_TIER_ENGINEER_CAP[8]).toBeGreaterThan(RESOURCE_TIER_ENGINEER_CAP[7]);
-    expect(RESOURCE_TIER_ENGINEER_MULTIPLIER[8]).toBeGreaterThan(RESOURCE_TIER_ENGINEER_MULTIPLIER[7]);
+  it('builds Industry in rural provinces without research and caps upgrades at level five', () => {
+    const ctx = context();
+    delete ctx.state.countries[1].technologies;
+    ctx.state.countries[1].stockpile.oil = 1000;
+    Object.assign(ctx.world.provinces[0], { urban: false });
+    for (const [index, tier] of BUILDINGS.industry.tiers.entries()) {
+      expect(queueBuilding(ctx, 10, 'industry', 1).ok).toBe(true);
+      stepConstruction(ctx, tier.work - 1);
+      expect(ctx.state.provinceBuildings[10].industry ?? 0).toBe(index);
+      stepConstruction(ctx, 1);
+      expect(ctx.state.provinceBuildings[10].industry).toBe(index + 1);
+    }
+    expect(queueBuilding(ctx, 10, 'industry', 1)).toMatchObject({ ok: false, reason: 'Maximum level reached.' });
   });
 });

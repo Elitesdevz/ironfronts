@@ -1,29 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { validateWorldState } from '../../src/game/state-invariants';
 import { parseGameState } from '../../src/game/state-schema';
-import { GameSession } from '../../src/game/session/game-session';
-import { emptyStockpile, GAME_STATE_VERSION } from '../../src/game/game-state';
+import { GAME_STATE_VERSION } from '../../src/game/game-state';
 import { fixture, army } from '../helpers/simulation';
 import { createTransportManifestation } from '../../src/game/naval/transport';
 
 describe('restored state invariants', () => {
-  it.each([6, 7, 8])('restores legitimate Level %i resource buildings without resetting the campaign', (tier) => {
-    const ctx = fixture();
-    ctx.state.provinceEconomies = {10:{
-      resourcePotential:{food:1,stone:1,metal:1,oil:1},baseProduction:emptyStockpile(),
-      resourceBuildings:{fields:tier,quarry:tier,mine:tier,oilPump:tier},
-      productionCapacity:1,constructionCapacity:1,
-    }};
-    ctx.state.clock.gameTimeHours = 14 * 24;
-    const restored = GameSession.restore(ctx.state, ctx.world);
-    expect(restored.state.clock.gameTimeHours).toBe(14 * 24);
-    expect(restored.state.provinceEconomies?.[10].resourceBuildings.fields).toBe(tier);
-    const reloaded = GameSession.restore(restored.snapshot(), ctx.world);
-    expect(reloaded.state.provinceEconomies?.[10].resourceBuildings.oilPump).toBe(tier);
-    ctx.state.provinceEconomies[10].resourceBuildings.fields = 9;
-    expect(() => GameSession.restore(ctx.state,ctx.world)).toThrow();
-  });
-
   it('rejects off-edge positions, invalid queue owners, relations, and stale counters', () => {
     const cases = [
       (ctx: ReturnType<typeof fixture>) => { ctx.state.armies.a = { ...army(), x: 150, z: 160, edge: { from: 0, to: 1 } }; },
@@ -58,6 +40,35 @@ describe('restored state invariants', () => {
     expect(migrated).not.toHaveProperty('outcome');
     expect(migrated.armies.a.navalCrossing?.hoursRemaining).toBe(1);
     expect(parseGameState(migrated).clock.gameTimeHours).toBe(1);
+  });
+
+  it('converts legacy engineers and clears retired construction and research', () => {
+    const ctx = fixture();
+    const legacy = {
+      ...ctx.state,
+      armies: { a: {
+        ...army(), status: 'extracting', extractingNodeId: 7,
+        units: [...army().units, { typeId: 'engineer', count: 2, hp: 80, experience: 0 }],
+      } },
+      countries: {
+        ...ctx.state.countries,
+        1: { ...ctx.state.countries[1], researchSlots: [
+          { branch: 'resources', targetLevel: 2, progressHours: 3, totalHours: 6 },
+          { branch: 'training', targetLevel: 2, progressHours: 3, totalHours: 6 },
+        ] },
+      },
+      constructionQueues: { 10: [
+        { id: 'bld-1', buildingId: 'mine', ownerCountryId: 1, totalWork: 4, progressWork: 2 },
+      ] },
+    };
+    const restored = parseGameState(legacy);
+    expect(restored.armies.a.status).toBe('idle');
+    expect(restored.armies.a.units).toEqual([{ typeId: 'infantry', count: 5, hp: 400, experience: 0 }]);
+    expect(restored.armies.a).not.toHaveProperty('extractingNodeId');
+    expect(restored.constructionQueues[10]).toBeUndefined();
+    expect(restored.countries[1].researchSlots).toEqual([
+      null, { branch: 'training', targetLevel: 2, progressHours: 3, totalHours: 6 },
+    ]);
   });
 
   it('rejects a persisted transport whose ship pool disagrees with its cargo HP', () => {

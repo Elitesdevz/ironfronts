@@ -11,7 +11,6 @@ import type { SimContext } from '../sim-context';
 import type { GameState } from '../game-state';
 import { relationOf } from '../game-state';
 import type { ArmyStack } from '../units/army';
-import { unitType } from '../units/unit-catalog';
 import type { WorldProvince } from '../world-data';
 import { wrappedDistance } from '../geometry';
 import { nearestNode } from '../movement/graph';
@@ -80,7 +79,6 @@ export function provinceNode(
 export function combatStrength(stack: ArmyStack): number {
   let hp = 0;
   for (const group of stack.units) {
-    if (unitType(group.typeId).category === 'engineer') continue;
     hp += group.hp;
   }
   return hp;

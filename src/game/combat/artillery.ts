@@ -28,7 +28,7 @@ export function stepArtillery(session: SimContext, dtHours: number, events: Comb
   for (const army of armies) {
     ensureArmyRuntimeState(army);
     if (army.upgrade || closeFired.has(army.id)) continue;
-    if (army.status !== 'idle' && army.status !== 'extracting' && !(army.status === 'atSea' && !army.order)) continue;
+    if (army.status !== 'idle' && !(army.status === 'atSea' && !army.order)) continue;
     const artillery = army.units.filter((group) => unitType(group.typeId).engagementRange > 0);
     if (artillery.length === 0) continue;
     const range = Math.max(...artillery.map((group) => unitType(group.typeId).engagementRange));

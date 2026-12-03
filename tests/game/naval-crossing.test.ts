@@ -33,8 +33,7 @@ function seaWorld(): WorldData {
     provinceOwner: (id: number) => (id === 10 ? 1 : 0),
     provinceAt: (x: number) => (x < 500 ? 10 : 20),
     terrainClassAt: () => TERRAIN_CLASS.plain,
-    connections: new Float32Array(0),
-    resourceNodes: [],
+    connections: new Float32Array(0)
   } as unknown as WorldData;
 }
 
@@ -42,7 +41,7 @@ function seaArmy(): ArmyStack {
   return {
     id: 'a1', ownerCountryId: 1, name: '1st', x: 0, z: 0, graphNodeId: 0,
     units: [makeGroup('infantry', 3)],
-    status: 'idle', extractingNodeId: null, order: null,
+    status: 'idle', order: null,
   } as unknown as ArmyStack;
 }
 
@@ -60,7 +59,7 @@ function ctx(army: ArmyStack): SimContext {
     provinceOwners: { 10: 1, 20: 0 },
     provinceBuildings: {}, productionQueues: {}, constructionQueues: {}, rallyPoints: {},
     armies: { a1: army },
-    resourceNodes: {}, relations: {}, battles: {}, battleFronts: {},
+    relations: {}, battles: {}, battleFronts: {},
     nextDiplomacyId: 1, nextArmyId: 2, nextBattleId: 1, nextFrontId: 1, nextOrderId: 1, nextEventId: 1,
   };
   return { state, graph: twoIslandGraph(), world: seaWorld() };
@@ -176,7 +175,7 @@ describe('naval crossing (embark / at sea / disembark)', () => {
     const army = seaArmy();
     const c = ctx(army);
     c.state.countries[1].technologies = {
-      infantry: 1, resources: 1, resourceBuildings: 1, training: 1,
+      infantry: 1, training: 1,
       hybrid: 1, armored: 1, navy: 3,
     };
     issueMoveOrder(c, 'a1', 1000, 0);

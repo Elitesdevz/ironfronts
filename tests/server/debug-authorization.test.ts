@@ -6,6 +6,7 @@ import { GAME_ID, PROTOCOL_VERSION } from '../../packages/protocol/src/index';
 import { signGameTicket } from '../../packages/protocol/src/ticket';
 import { GameplayGateway } from '../../apps/game-server/src/gameplay-gateway';
 import { isDebugEntitledUsername } from '../../apps/auth-server/src/debug-entitlement';
+import { NORMAL_GAME_SPEED } from '../../src/game/pacing';
 
 const secret = 'a sufficiently long debug authorization secret';
 const debugPassword = 'correct horse battery staple';
@@ -25,12 +26,16 @@ class FakeSocket extends EventEmitter {
 function projection() {
   return { simulationTick: 0, viewerCountryId: 7, startCamera: { x: 0, z: 0, distance: 1 },
     countries: {}, provinceOwners: {}, provinceBuildings: {}, provinceActions: {}, productionQueues: {},
-    constructionQueues: {}, rallyPoints: {}, armies: {}, resourceNodes: {}, ownCountry: null, relations: {} } as never;
+    constructionQueues: {}, rallyPoints: {}, armies: {}, ownCountry: null, relations: {} } as never;
 }
 
 function setup(deploymentEnabled = true, diagnosticsEnabled = true) {
   const server = createServer();
-  const setSpeed = vi.fn();
+  let speed: number = NORMAL_GAME_SPEED;
+  const setSpeed = vi.fn((multiplier: number) => { speed = multiplier; });
+  const beforeDebugChange = vi.fn(() => speed);
+  const publishNow = vi.fn(() => speed);
+  const saveGameInBackground = vi.fn();
   const clientLog = vi.fn();
   const runtime = { seat: () => 7, projection, catalogs: { units: [], buildings: [] }, command: vi.fn(),
     setWeatherMode: vi.fn(), cheatBuild: vi.fn(() => ({ ok: true, message: 'built' })),
@@ -41,9 +46,9 @@ function setup(deploymentEnabled = true, diagnosticsEnabled = true) {
     world: { version: '1', hash: 'a'.repeat(64), assetBaseUrl: 'http://world', artifactHashes: {} },
     clock: { snapshot: () => ({ gameStartedAtEpochMs: 0, gameEpochMs: 0, serverEpochMs: 0, speed: 1, generation: 0, utcOffsetMinutes: 0 }),
       setEpoch: vi.fn(), linkTimezone: vi.fn() } as never,
-    revision: () => 0, publishNow: vi.fn(), beforeDebugChange: vi.fn(), saveGameInBackground: vi.fn(),
+    revision: () => 0, publishNow, beforeDebugChange, saveGameInBackground,
     debugControlsEnabled: deploymentEnabled, debugPassword,
-    devSimSpeed: { get: () => 1, set: setSpeed, enabled: deploymentEnabled },
+    devSimSpeed: { get: () => speed, set: setSpeed, enabled: deploymentEnabled },
     devDiagnostics: { get: () => ({ requestedSpeed: 1, effectiveSpeed: 1, pendingSimulationSeconds: 0,
       lastPumpSteps: 1, lastPumpMilliseconds: 0, overloaded: false }) }, log: vi.fn(),
     clientLog: diagnosticsEnabled ? clientLog : undefined });
@@ -57,7 +62,7 @@ function setup(deploymentEnabled = true, diagnosticsEnabled = true) {
         expiresAt: Date.now() + 30_000, nonce }, secret) });
     return socket;
   };
-  return { gateway, runtime, setSpeed, clientLog, connect };
+  return { gateway, runtime, setSpeed, clientLog, connect, beforeDebugChange, publishNow, saveGameInBackground };
 }
 
 afterEach(() => { for (const { gateway, server } of openGateways.splice(0)) { gateway.closeAll(); server.close(); } });
@@ -95,13 +100,27 @@ describe('account + password gated debug authorization', () => {
     socket.close();
   });
 
-  it('enables tools from the signed admin entitlement after account authentication', () => {
-    const { connect, setSpeed } = setup(true);
+  it('lets the admin switch the shared campaign between 1x and 100x without changing real-time systems', () => {
+    const { connect, setSpeed, beforeDebugChange, publishNow, saveGameInBackground, runtime } = setup(true);
     const socket = connect('admin', true);
+    const player = connect('player');
     expect(socket.sent.find((message) => message.type === 'hello')).toMatchObject({ debugEnabled: true });
-    socket.message({ type: 'devSetSimSpeed', multiplier: 4 });
-    expect(setSpeed).toHaveBeenCalledWith(4);
+    for (const multiplier of [1, NORMAL_GAME_SPEED]) {
+      socket.sent.length = 0;
+      player.sent.length = 0;
+      socket.message({ type: 'devSetSimSpeed', multiplier });
+      expect(setSpeed).toHaveBeenLastCalledWith(multiplier);
+      expect(publishNow).toHaveLastReturnedWith(multiplier);
+      expect(socket.sent).toContainEqual({ type: 'devSimSpeed', multiplier, devControlsEnabled: true });
+      expect(player.sent).toContainEqual({ type: 'devSimSpeed', multiplier, devControlsEnabled: false });
+      expect(socket.sent.some(message => message.type === 'clockSync')).toBe(false);
+    }
+    expect(beforeDebugChange).toHaveNthReturnedWith(1, NORMAL_GAME_SPEED);
+    expect(beforeDebugChange).toHaveNthReturnedWith(2, 1);
+    expect(saveGameInBackground).not.toHaveBeenCalled();
+    expect(runtime.setWeatherMode).not.toHaveBeenCalled();
     socket.close();
+    player.close();
   });
 
   it('rejects debug unlock and operations before authentication', () => {
@@ -120,7 +139,7 @@ describe('account + password gated debug authorization', () => {
       { type: 'devSetSimSpeed', multiplier: 4 },
       { type: 'devSetClock', epochMs: 0 },
       { type: 'devSetWeather', mode: 'forced-rain' },
-      { type: 'devCheatBuild', provinceId: 1, buildingId: 'mine', level: 5 },
+      { type: 'devCheatBuild', provinceId: 1, buildingId: 'industry', level: 5 },
     ]) {
       socket.message(request);
       expect(socket.sent.at(-1), request.type).toMatchObject({ type: 'error', code: 'unauthorized_debug' });

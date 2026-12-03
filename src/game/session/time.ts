@@ -1,6 +1,6 @@
 import { GAME_PACE } from './pacing';
 
-/** All gameplay durations are hours on the authoritative 1:1 simulation timeline. */
+/** All gameplay durations are measured in hours of simulation time. */
 export const SECONDS_PER_HOUR = 3_600;
 /** Live server pump cadence. The integrator may combine these at fast-forward. */
 export const FIXED_STEP_SECONDS = 0.1;

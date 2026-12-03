@@ -1,10 +1,10 @@
 /**
- * Authoritative 1x pacing table.
+ * Authoritative pacing table in simulation units.
  *
  * Every duration is expressed in simulation hours and every rate is per
  * simulation hour. One simulation second equals one real second at 1x. The
- * server's single debug multiplier changes elapsed simulation time; systems
- * must never add their own wall-clock or debug multiplier.
+ * server multiplies elapsed real time by the campaign speed before advancing
+ * the simulation. Individual systems use the resulting simulation time.
  */
 export const GAME_PACE = {
   clock: {
@@ -21,7 +21,6 @@ export const GAME_PACE = {
     /** World units per hour before road, terrain, supply and shortage effects. */
     unitWorldUnitsPerHour: {
       infantry: 70,
-      engineer: 65,
       'armored-car': 150,
       'light-tank': 125,
       'medium-tank': 95,
@@ -49,7 +48,7 @@ export const GAME_PACE = {
   },
 } as const;
 
-export const NORMAL_GAME_SPEED = 1;
+export const NORMAL_GAME_SPEED = 100;
 export const MIN_DEBUG_GAME_SPEED = 1;
 export const MAX_DEBUG_GAME_SPEED = 10_000;
 

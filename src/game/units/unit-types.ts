@@ -6,12 +6,12 @@
  * (13562 x 7000 world units; provinces are ~150-400 units apart) and will be
  * balanced further in later phases.
  *
- * No behaviour lives here: movement, combat, extraction and production all read
+ * No behaviour lives here: movement, combat and production all read
  * these fields. Research gating is represented by `requiredBuilding` only
  * for now; a `techTag` field can be added later without touching consumers.
  */
 
-export type UnitCategory = 'infantry' | 'engineer' | 'recon' | 'armor' | 'artillery' | 'naval';
+export type UnitCategory = 'infantry' | 'recon' | 'armor' | 'artillery' | 'naval';
 
 /** Coarse armour bucket used by the combat table. */
 export type ArmorClass = 'soft' | 'light' | 'heavy' | 'ship' | 'submarine';
@@ -27,8 +27,7 @@ export interface DamageProfile {
 
 /** Production buildings. */
 export type MilitaryBuildingId = 'barracks' | 'tankPlant' | 'ordnance' | 'missileSite';
-export type ResourceBuildingId = 'fields' | 'quarry' | 'mine' | 'oilPump';
-export type BuildingId = MilitaryBuildingId | ResourceBuildingId;
+export type BuildingId = MilitaryBuildingId | 'industry';
 
 export interface ResourceCost {
   readonly funds?: number;
@@ -51,14 +50,14 @@ export interface UnitType {
   /** Visual/gameplay family shared by all levels of this unit. */
   readonly baseId: string;
   readonly level: number;
-  readonly technology: 'infantry' | 'resources' | 'hybrid' | 'armored' | 'navy';
+  readonly technology: 'infantry' | 'hybrid' | 'armored' | 'navy';
   readonly domain?: 'land' | 'naval';
   readonly camouflageLevel?: number;
   readonly revealLevel?: number;
   readonly name: string;
   readonly category: UnitCategory;
   readonly armorClass: ArmorClass;
-  /** Icon atlas key (resolved to art in the UI layer; see docs/ASSET_CREDITS.md). */
+  /** Icon atlas key (resolved to art in the UI layer; see CREDITS.md). */
   readonly icon: string;
   readonly maxHp: number;
   /** World units per game-hour on open plains with no road bonus. */
@@ -71,9 +70,6 @@ export interface UnitType {
   readonly visionOuter: number;
   /** Inner vision radius (composition reveal) in world units. */
   readonly visionInner: number;
-  /** Resource-node extraction contribution per unit per game-hour. 0 = cannot extract. */
-  /** @deprecated Engineer production is governed by resource-production.ts. */
-  readonly extractionRate: number;
   /** Engagement radius for ranged support units; melee units use 0 (artillery). */
   readonly engagementRange: number;
   readonly buildCost: ResourceCost;

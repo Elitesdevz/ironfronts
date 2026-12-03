@@ -30,16 +30,17 @@ The browser never receives the game server's full state. The auth service never 
 | `apps/auth-server` | Node HTTP authentication and lobby gateway |
 | `apps/game-server` | Authoritative simulation host and gameplay WebSocket |
 | `apps/client` | Stable Vite browser entrypoints |
-| `packages/protocol` | Shared v3 gameplay wire schemas, types, and ticket signing |
+| `packages/protocol` | Shared v7 gameplay wire schemas, types, and ticket signing |
 | `packages/game-core` | Browser-free exports for authoritative game rules |
 | `src/game` | Plain game state and domain systems used by game-core |
 | `src/client` | Browser auth API, connection, replica, clock, and remote-session adapter |
-| `src/app` | Browser bootstrap, launch lifecycle, and game orchestration |
+| `src/app` | Lobby bootstrap, per-campaign lifetime, input, and projection presentation |
 | `src/ui`, `src/menu` | In-game HUD and pre-game menu |
 | `src/rendering`, `src/renderer.ts`, `src/shaders` | WebGPU implementation, stable renderer facade, and WGSL programs |
 | `src/audio` | Web Audio buses, ambience/effects, and music state machine |
-| `scripts/world`, `scripts/infrastructure` | Deterministic world compiler stages |
-| `scripts/qa` | Shared Playwright browser/report helpers |
+| `scripts/build`, `scripts/world`, `scripts/infrastructure` | Build entrypoints and deterministic world compiler stages |
+| `scripts/assets`, `scripts/importers` | Asset preparation and source-data importers |
+| `scripts/dev`, `scripts/qa`, `scripts/tools` | Development orchestration, validation, and local utilities |
 | `material` | Immutable source geometry, topology, movement, and metadata |
 | `public` | source static assets plus ignored generated `public/world` output |
 | `tests` | Domain, server, client, renderer-support, and architecture tests |
@@ -59,6 +60,14 @@ The browser never receives the game server's full state. The auth service never 
 `GameState` is plain serializable domain data. GPU handles, DOM objects, sockets, account password data, and world compiler structures never enter it.
 
 ## Shared boundaries
+
+### Browser launch and presentation
+
+`src/app/bootstrap.ts` mounts the lobby and delegates campaign launch. The launcher owns the pending menu request and the current attempt. Each attempt owns its socket, remote session, renderer, HUD, timers, dialogs, and listeners. Its abort signal invalidates late work. The renderer is imported when the player launches, and each campaign uses its own world asset reader and verification cache.
+
+The selection controller owns map targeting and submits commands through `RemoteGameSession`. Session presentation applies projections to the map and HUD, with separate owners for army animation, combat feedback, diplomacy, and notifications. The HUD shell mounts panels and forwards store updates through one subscription. Province, technology, and settings panels own their local DOM state.
+
+`WorldRenderer` owns the device, canvas, and drawing order. Scene geometry creates static meshes, army overlays own dynamic instance uploads and model culling, and frame submission owns command encoding and optional timestamp readback.
 
 ### `@ironfronts/protocol`
 
@@ -82,7 +91,7 @@ The generator writes a versioned `world.json` plus binary artifacts. The game se
 - Complex command/combat behavior belongs in focused submodules behind stable facades.
 - UI and rendering modules may not depend on application orchestration under `src/app`.
 
-These constraints are partly enforced by `tests/architecture.test.ts`.
+These constraints are partly enforced by `tests/architecture/architecture.test.ts`.
 
 ## Version axes
 

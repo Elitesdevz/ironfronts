@@ -15,7 +15,7 @@ function army(
   return {
     id, ownerCountryId, name: id, x, z: 100, graphNodeId: node,
     units: [{ typeId, count, hp: count * type.maxHp, experience: 0 }],
-    status: 'idle', order: null, extractingNodeId: null,
+    status: 'idle', order: null,
   };
 }
 
@@ -30,7 +30,7 @@ function context(armies: Record<string, ArmyStack>, relations: Record<string, 'w
       { id: 2, name: 'B', color: '#000', capitalProvinceId: -1 },
     ],
     provinceOwner: () => 0, provinceAt: () => -1, terrainClassAt: () => 0,
-    connections: new Float32Array(0), resourceNodes: [],
+    connections: new Float32Array(0)
   };
   const state: GameState = {
     version: GAME_STATE_VERSION, seed: 1, scenarioId: 'OP-1939-01', mode: 'campaign',
@@ -42,7 +42,7 @@ function context(armies: Record<string, ArmyStack>, relations: Record<string, 'w
     },
     provinceOwners: {}, provinceBuildings: {}, productionQueues: {},
     constructionQueues: {}, rallyPoints: {}, armies, battles: {}, battleFronts: {},
-    resourceNodes: {}, relations, nextArmyId: 10, nextBattleId: 1,
+    relations, nextArmyId: 10, nextBattleId: 1,
     nextOrderId: 1, nextEventId: 1,
   };
   return { state, graph, world };
@@ -58,7 +58,7 @@ describe('v2 continuous combat', () => {
     });
     expect(UNIT_TYPES.filter((unit) => unit.level === 1 && !['militia','battleship','destroyer','submarine'].includes(unit.id)).map((unit) => [unit.id, unit.attack, unit.defense])).toEqual([
       ['infantry', rate(8, 4.4, 2.4), rate(6, 3.3, 1.8)],
-      ['engineer', rate(1.8, 0.9, 0.45), rate(2.4, 1.2, 0.6)],
+
       ['armored-car', rate(6.6, 4.2, 2.1), rate(7.7, 4.9, 2.45)],
       ['light-tank', rate(16.8, 14.7, 9.8), rate(14.4, 12.6, 8.4)],
       ['medium-tank', rate(26.4, 23.1, 15.4), rate(24, 21, 14)],

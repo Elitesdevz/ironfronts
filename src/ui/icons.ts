@@ -3,7 +3,7 @@
  *
  * Three tiers, on purpose:
  *  - painterly resource / action icons from 0 A.D. (CC BY-SA 3.0, see
- *    docs/ASSET_CREDITS.md) rendered as <img>;
+ *    CREDITS.md) rendered as <img>;
  *  - flat monochrome line icons authored for Ironfronts, inlined as SVG so
  *    they inherit `currentColor` for hover / active states;
  *  - grounded WW2 portrait art for unit, building, and command buttons,
@@ -14,7 +14,7 @@
 
 import infantryTechUrl from './assets/units/infantry.png?url';
 
-const pngUrls = import.meta.glob('./assets/icons/0ad/**/*.png', {
+const pngUrls = import.meta.glob('./assets/icons/0ad/*.png', {
   eager: true, query: '?url', import: 'default',
 }) as Record<string, string>;
 
@@ -22,12 +22,12 @@ const svgRaw = import.meta.glob('./assets/icons/ironfronts/*.svg', {
   eager: true, query: '?raw', import: 'default',
 }) as Record<string, string>;
 
-// User-provided Ironfronts raster icons (see docs/ASSET_CREDITS.md).
+// User-provided Ironfronts raster icons (see CREDITS.md).
 const ironfrontsPngUrls = import.meta.glob('./assets/icons/ironfronts/*.png', {
   eager: true, query: '?url', import: 'default',
 }) as Record<string, string>;
 
-/** 0 A.D. icon by stem, or `sub/stem` for the stances/ranks/formations subdirs. */
+/** 0 A.D. icon by filename stem. */
 const png = (name: string): string => pngUrls[`./assets/icons/0ad/${name}.png`];
 const svg = (name: string): string => svgRaw[`./assets/icons/ironfronts/${name}.svg`];
 const ironfrontsPng = (name: string): string => ironfrontsPngUrls[`./assets/icons/ironfronts/${name}.png`];
@@ -36,33 +36,28 @@ export type IconName =
   | 'funds' | 'manpower' | 'food' | 'metal' | 'oil' | 'industry'
   | 'mode-strategic' | 'mode-political' | 'mode-diplomacy' | 'mode-terrain'
   | 'diplomacy' | 'economy' | 'objectives' | 'events' | 'provinces' | 'trade'
-  | 'resource-overlay' | 'close' | 'focus' | 'expand' | 'system' | 'rally'
+  | 'close' | 'focus' | 'expand' | 'system' | 'rally'
   | 'weather-clear' | 'weather-rain'
   | 'note-warning' | 'note-combat' | 'note-completed' | 'note-diplomacy' | 'note-information'
   | 'node-stone' | 'node-metal' | 'node-oil' | 'resource-water'
-  | 'cmd-move' | 'cmd-attack' | 'cmd-retreat' | 'cmd-split' | 'cmd-stop' | 'cmd-extract'
-  | 'cmd-upgrade' | 'cmd-patrol' | 'cmd-garrison'
-  | 'unit-militia' | 'unit-battleship' | 'unit-destroyer' | 'unit-submarine' | 'unit-engineer' | 'unit-infantry' | 'unit-armored-car' | 'unit-light-tank' | 'unit-medium-tank' | 'unit-artillery'
-  | 'marker-infantry' | 'marker-engineer' | 'marker-armored-car'
+  | 'cmd-move' | 'cmd-attack' | 'cmd-retreat' | 'cmd-split' | 'cmd-stop'
+  | 'cmd-upgrade'
+  | 'unit-militia' | 'unit-infantry' | 'unit-armored-car' | 'unit-light-tank' | 'unit-medium-tank' | 'unit-artillery'
+  | 'marker-infantry' | 'marker-armored-car'
   | 'marker-light-tank' | 'marker-medium-tank' | 'marker-artillery'
   | 'tech-militia' | 'tech-commandos'
   | 'tech-navy' | 'tech-airforce'
   | 'stat-health' | 'stat-attack' | 'stat-defence' | 'stat-speed' | 'stat-troops' | 'supply'
   | 'activity-embark' | 'activity-disembark'
   | 'structure-barracks' | 'structure-plant' | 'structure-ordnance' | 'structure-missile'
-  | 'building-fields' | 'building-quarry' | 'building-mine' | 'building-oil-pump'
-  | 'structure-fortress' | 'structure-city'
   | 'stance-attack' | 'stance-attack-defend' | 'stance-defend'
   | 'stance-retreat' | 'stance-defend-retreat'
-  | 'note-attacked' | 'rank-basic' | 'rank-advanced' | 'rank-elite';
+  | 'note-attacked';
 
 interface IconDef { readonly kind: 'img' | 'svg'; readonly value: string; }
 
 const ICONS: Record<IconName, IconDef> = {
   'unit-militia': { kind: 'img', value: png('population') },
-  'unit-battleship': { kind: 'svg', value: svg('tech-navy') },
-  'unit-destroyer': { kind: 'svg', value: svg('tech-navy') },
-  'unit-submarine': { kind: 'svg', value: svg('tech-navy') },
   'cmd-upgrade': { kind: 'img', value: png('upgrade') },
   funds: { kind: 'img', value: png('economics') },
   manpower: { kind: 'img', value: png('population') },
@@ -81,7 +76,6 @@ const ICONS: Record<IconName, IconDef> = {
   provinces: { kind: 'svg', value: svg('provinces') },
   trade: { kind: 'svg', value: svg('trade') },
   rally: { kind: 'img', value: png('focus-rally') },
-  'resource-overlay': { kind: 'svg', value: svg('pickaxe') },
   close: { kind: 'svg', value: svg('close') },
   focus: { kind: 'svg', value: svg('focus') },
   expand: { kind: 'svg', value: svg('expand') },
@@ -104,17 +98,12 @@ const ICONS: Record<IconName, IconDef> = {
   'cmd-retreat': { kind: 'img', value: ironfrontsPng('command-retreat') },
   'cmd-split': { kind: 'img', value: ironfrontsPng('command-split') },
   'cmd-stop': { kind: 'img', value: ironfrontsPng('command-stop') },
-  'cmd-extract': { kind: 'img', value: ironfrontsPng('command-extract') },
-  'cmd-patrol': { kind: 'img', value: png('patrol') },
-  'cmd-garrison': { kind: 'img', value: png('garrison') },
-  'unit-engineer': { kind: 'img', value: ironfrontsPng('unit-engineer-icon') },
   'unit-infantry': { kind: 'img', value: infantryTechUrl },
   'unit-armored-car': { kind: 'img', value: ironfrontsPng('unit-armored-car-icon') },
   'unit-light-tank': { kind: 'img', value: ironfrontsPng('unit-light-tank-icon') },
   'unit-medium-tank': { kind: 'img', value: ironfrontsPng('unit-medium-tank-icon') },
   'unit-artillery': { kind: 'img', value: ironfrontsPng('unit-artillery-icon') },
   'marker-infantry': { kind: 'img', value: ironfrontsPng('marker-infantry') },
-  'marker-engineer': { kind: 'img', value: ironfrontsPng('marker-engineer') },
   'marker-armored-car': { kind: 'img', value: ironfrontsPng('marker-armored-car') },
   'marker-light-tank': { kind: 'img', value: ironfrontsPng('marker-light-tank') },
   'marker-medium-tank': { kind: 'img', value: ironfrontsPng('marker-medium-tank') },
@@ -138,22 +127,11 @@ const ICONS: Record<IconName, IconDef> = {
   // them distinct lets each structure/level receive its own art later without
   // changing technology, province, or dossier code.
   'structure-missile': { kind: 'img', value: ironfrontsPng('structure-ordnance-icon') },
-  'building-fields': { kind: 'img', value: png('food') },
-  'building-quarry': { kind: 'img', value: png('stone') },
-  'building-mine': { kind: 'img', value: png('metal') },
-  'building-oil-pump': { kind: 'svg', value: svg('oil') },
-  // Reserved — committed painterly art (project owner, see ASSET_CREDITS.md)
-  // with no wired mechanic yet: no fortress / city building, no army-stance system.
-  'structure-fortress': { kind: 'img', value: ironfrontsPng('fortress') },
-  'structure-city': { kind: 'img', value: ironfrontsPng('settlement') },
   'stance-attack': { kind: 'img', value: ironfrontsPng('stance-attack') },
   'stance-attack-defend': { kind: 'img', value: ironfrontsPng('stance-attack-defend') },
   'stance-defend': { kind: 'img', value: ironfrontsPng('stance-defend') },
   'stance-retreat': { kind: 'img', value: ironfrontsPng('stance-retreat') },
   'stance-defend-retreat': { kind: 'img', value: ironfrontsPng('stance-defend-retreat') },
-  'rank-basic': { kind: 'img', value: png('ranks/Basic') },
-  'rank-advanced': { kind: 'img', value: png('ranks/Advanced') },
-  'rank-elite': { kind: 'img', value: png('ranks/Elite') },
 };
 
 export function createIcon(name: IconName, className = ''): HTMLElement {

@@ -8,7 +8,8 @@ The game server is the sole writer of authoritative game state. Its major bounda
 |---|---|---|
 | Process composition | Startup, timers, persistence scheduling, publication, shutdown | `apps/game-server/src/main.ts` |
 | Internal HTTP | Health, lobby reads, permanent country claims | `apps/game-server/src/internal-api.ts` |
-| Gameplay transport | Upgrades, ticket authentication, command acknowledgement, connection state | `apps/game-server/src/gameplay-gateway.ts` |
+| Gameplay transport | Upgrades, ticket authentication, and connection state | `apps/game-server/src/gameplay-gateway.ts` |
+| Authenticated dispatch | Validated messages, command deduplication, acknowledgements, and debug actions | `apps/game-server/src/authenticated-dispatch.ts` |
 | Runtime facade | Seat maps, lobby model, state projection, command adaptation | `apps/game-server/src/runtime.ts` |
 | Projection | Per-country fog filtering and change-only deltas | `apps/game-server/src/projection.ts` |
 | Event delivery | Drain domain event queues and filter them by country | `apps/game-server/src/event-feed.ts` |
@@ -63,7 +64,7 @@ At 250 ms intervals, the process:
 4. Sends state changes and event-only deltas with events filtered for that country.
 5. Advances connection and process revisions only after socket delivery accepts the message.
 
-The revision is a transport sequence, not a simulation tick and not persisted. A reconnect always establishes a new baseline at the current process revision.
+The revision is a transport sequence and stays in memory. A reconnect establishes a new baseline at the current process revision. Projection construction owns visibility and privacy. Separate modules format routes and compute deltas from completed projections.
 
 ## Source organization and refactoring policy
 

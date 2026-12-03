@@ -36,7 +36,7 @@ function world(): WorldData {
       Math.abs(province.center[0] - x) < Math.abs(best.center[0] - x) ? province : best
     )).id,
     terrainClassAt: () => TERRAIN_CLASS.plain,
-    connections: new Float32Array(0), resourceNodes: [],
+    connections: new Float32Array(0)
   } as WorldData;
 }
 
@@ -50,7 +50,7 @@ function country(id: number, name: string, controller: 'player' | 'ai') {
 function stack(id: string, ownerCountryId: number, node: number, count: number, status: ArmyStack['status'] = 'idle'): ArmyStack {
   return {
     id, ownerCountryId, name: id, x: X[node], z: 100, graphNodeId: node,
-    units: [makeGroup('infantry', count)], status, order: null, extractingNodeId: null,
+    units: [makeGroup('infantry', count)], status, order: null,
   };
 }
 
@@ -95,7 +95,7 @@ function context(): SimContext {
         sideB: { countryId: 1, directionNodeId: 5, role: 'attack', armyIds: [germanEast.id], entryMaxHpByArmy: { [germanEast.id]: stackHp(germanEast) } },
       },
     },
-    resourceNodes: {}, relations: { '1:2': 'war', '1:3': 'war' },
+    relations: { '1:2': 'war', '1:3': 'war' },
     diplomacyMessages: {}, diplomacyProposals: {}, nextDiplomacyId: 1,
     nextArmyId: 20, nextBattleId: 3, nextOrderId: 1, nextEventId: 1,
   } as unknown as GameState;

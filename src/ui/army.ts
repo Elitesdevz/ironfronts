@@ -88,7 +88,7 @@ export function describeArmy(army: ArmyStackView): Array<[string, string]> {
 }
 
 export type ArmyPanelCommand =
-  | 'upgrade' | 'move' | 'attack' | 'retreat' | 'split' | 'stop' | 'extract-food' | 'extract-stone' | 'extract-metal' | 'extract-oil' | 'deselect'
+  | 'upgrade' | 'move' | 'attack' | 'retreat' | 'split' | 'stop' | 'deselect'
   | 'stance-attack' | 'stance-attack-defend' | 'stance-defend' | 'stance-defend-retreat' | 'stance-retreat';
 
 const STANCE_OPTIONS: ReadonlyArray<{ command: ArmyPanelCommand; icon: IconName; label: string; description: string }> = [
@@ -114,7 +114,7 @@ export function supplyTooltip(supply: NonNullable<ArmyStackView['supply']>): Too
         ? `${supply.shortfalls.join(', ')} (−${supply.shortfalls.length * 20}% refill)` : 'None' },
       { label: 'Effectiveness', value: `${Math.round(supply.effectiveness * 100)}%`, content: {
         title: 'Low supply effects',
-        description: 'Combat output, movement speed, vision and extraction use this multiplier.',
+        description: 'Combat output, movement speed and vision use this multiplier.',
       } },
       { label: 'Damage taken', value: `${Math.round(100 / supply.effectiveness)}%` },
       { label: 'Low supply thresholds', value: '75% / 50% / 25% / empty', content: {
@@ -128,7 +128,7 @@ export function supplyTooltip(supply: NonNullable<ArmyStackView['supply']>): Too
 const ACTIVITY_ICON: Record<ArmyActivityKind, IconName> = {
   holding: 'cmd-stop', moving: 'cmd-move', embarking: 'activity-embark',
   atSea: 'activity-embark', disembarking: 'activity-disembark', combat: 'note-combat',
-  retreating: 'cmd-retreat', extracting: 'cmd-extract',
+  retreating: 'cmd-retreat',
 };
 
 function node<K extends keyof HTMLElementTagNameMap>(
@@ -386,13 +386,6 @@ export function renderSelectedArmyPanel(
       }),
     );
     if (army.upgradeQuote?.entries.length) commands.append(command('Upgrade', 'cmd-upgrade', 'upgrade', !army.upgrading, false, { description: 'Review the whole-army refit, total cost and time. Split first to upgrade fewer troops.' }));
-    for (const resource of army.extractableResources ?? []) commands.append(command(
-      `Amplify ${resource}`, 'cmd-extract', `extract-${resource}` as ArmyPanelCommand, army.canExtract === true, false,
-      {
-        description: `Assign this army's engineers to continuous ${resource} production at the province center.`,
-        disabledReason: 'No extractable resource deposit at this position.',
-      },
-    ));
   }
 
   const composition = node('section', 'ifg-army-panel__composition');
@@ -637,7 +630,6 @@ export const DEMO_ARMY: ArmyStackView = {
   attack: { soft: 52, light: 31, heavy: 19 },
   defense: { soft: 44, light: 26, heavy: 14 },
   own: true,
-  canExtract: true,
   groups: [
     { typeId: 'infantry', label: 'Infantry', count: 8, health: 0.72 },
     { typeId: 'armored-car', label: 'Armored Car', count: 2, health: 0.61 },

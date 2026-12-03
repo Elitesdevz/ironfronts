@@ -2,11 +2,17 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 const origin=process.argv[2] ?? 'http://127.0.0.1:5173';
 const output=new URL('../../artifacts/land-armies/',import.meta.url);
 await mkdir(output,{recursive:true});
-const browser=await chromium.launch({executablePath:process.env.IRONFRONTS_BROWSER ?? '/usr/bin/chromium',headless:true,
-  args:['--enable-unsafe-webgpu','--enable-features=Vulkan','--use-vulkan=swiftshader','--use-angle=swiftshader',...(process.env.IRONFRONTS_NO_SANDBOX==='true'?['--no-sandbox']:[])]});
+const windows = process.platform === 'win32';
+const executablePath = process.env.IRONFRONTS_BROWSER
+  ?? (windows ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/usr/bin/chromium');
+const args = ['--enable-unsafe-webgpu'];
+if (!windows) args.push('--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=swiftshader');
+if (process.env.IRONFRONTS_NO_SANDBOX === 'true') args.push('--no-sandbox');
+const browser = await chromium.launch({ executablePath, headless: true, args });
 try {
   const page=await browser.newPage({viewport:{width:1000,height:700}});
   const errors=[];
@@ -22,7 +28,7 @@ try {
     r.setTimeOfDay(13);r.setTimeMultiplier(0);r.setFrameRateCap(12);
     r.setCountryOverlayVisible(false);r.setPerformanceLayerVisibility({trees:false,buildings:false});
     r.camera.minimumAltitude=20;r.camera.minDistance=30;
-    return r.landUnits.map(unit=>({family:unit.family,loaded:!!unit.model,lods:unit.model?.lods.length}));
+    return r.armyOverlays.landUnits.map(unit=>({family:unit.family,loaded:!!unit.model,lods:unit.model?.lods.length}));
   });
   assert.equal(loaded.length,11);
   assert.ok(loaded.every(unit=>unit.loaded&&unit.lods===3),JSON.stringify(loaded));
@@ -54,10 +60,10 @@ try {
     await page.waitForTimeout(2400);
     const visible=await page.evaluate(()=>{
       const r=window.fleetRenderer;r.stop();
-      return r.landUnits.filter(unit=>unit.layer.count>0).map(unit=>unit.kind);
+      return r.armyOverlays.landUnits.filter(unit=>unit.layer.count>0).map(unit=>unit.kind);
     });
     for (const kind of report.kinds) assert.ok(visible.includes(kind),`${scene}: model ${kind} was not submitted`);
-    await page.screenshot({path:new URL(`roster-${scene}.png`,output).pathname,timeout:30000});
+    await page.screenshot({path:fileURLToPath(new URL(`roster-${scene}.png`,output)),timeout:30000});
     console.log(JSON.stringify(report));
   }
   await page.evaluate(()=>window.fleetRenderer.dispose());

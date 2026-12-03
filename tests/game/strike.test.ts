@@ -1,11 +1,12 @@
 import { describe, expect, it, beforeAll } from 'vitest';
 import { GameSession } from '../../src/game/game-session';
-import { HOURS_PER_WARHEAD, stepWarheads } from '../../src/game/strike';
+import { HOURS_PER_WARHEAD, MISSILE_RANGE, stepWarheads } from '../../src/game/strike';
 import { emptyStockpile, relationOf, setRelation } from '../../src/game/game-state';
 import { BUILDINGS, queueBuilding } from '../../src/game/construction';
 import { buildScenarioSelection } from '../../src/game/scenario-catalog';
 import { CATALOG_COUNTRY_BY_NAME } from '../../src/game/data/countries.generated';
-import { loadWorld, type LoadedWorld } from './load-world';
+import { wrappedDistance } from '../../src/game/geometry';
+import { loadWorld, type LoadedWorld } from '../helpers/load-world';
 
 const SPAIN = CATALOG_COUNTRY_BY_NAME.get('spain')!.id;
 let world: LoadedWorld;
@@ -101,7 +102,7 @@ describe('strategic strike', () => {
     s.state.armies['victim'] = {
       id: 'victim', ownerCountryId: ownerId, name: 'Garrison', x, z,
       graphNodeId: 0, units: [{ typeId: 'infantry', count: 3, hp: 240, experience: 0 }],
-      status: 'idle', order: null, extractingNodeId: null,
+      status: 'idle', order: null,
     } as never;
 
     const res = s.applyCommand({ type: 'strike', countryId: SPAIN, provinceId: province.id, x, z });
@@ -188,7 +189,21 @@ describe('strategic strike', () => {
 
   it('refuses to launch without a Missile Site, and when the target is out of range', () => {
     const s = session();
-    const { province } = foreignProvince(s);
+    const own = world.provinces.filter((p) => s.state.provinceOwners[p.id] === SPAIN);
+    const foreign = world.provinces.filter((p) => {
+      const owner = s.state.provinceOwners[p.id];
+      return owner !== undefined && owner !== 0 && owner !== SPAIN;
+    });
+    let farthest: { province: typeof foreign[number]; site: typeof own[number]; distance: number } | null = null;
+    for (const province of foreign) for (const site of own) {
+      const distance = wrappedDistance(
+        site.center[0], site.center[1], province.center[0], province.center[1], world.width,
+      );
+      if (!farthest || distance > farthest.distance) farthest = { province, site, distance };
+    }
+    if (!farthest) throw new Error('no own/foreign province pair in scenario');
+    expect(farthest.distance).toBeGreaterThan(MISSILE_RANGE);
+    const { province, site } = farthest;
     const [x, z] = province.center;
     s.state.countries[SPAIN].warheads = 2;
     for (const b of Object.values(s.state.provinceBuildings)) b.missileSite = 0;
@@ -197,17 +212,11 @@ describe('strategic strike', () => {
     expect(noSite).toMatchObject({ ok: false });
     expect(s.state.countries[SPAIN].warheads).toBe(2);
 
-    // A site exists but nowhere near the target — still refused, warhead kept.
-    const far = world.provinces
-      .filter((p) => s.state.provinceOwners[p.id] === SPAIN)
-      .sort((a, b) =>
-        Math.hypot(b.center[0] - x, b.center[1] - z) - Math.hypot(a.center[0] - x, a.center[1] - z))[0];
-    s.state.provinceBuildings[far.id] = { barracks: 0, tankPlant: 0, ordnance: 0, missileSite: 1 };
+    // A site exists farther than the configured range from this target.
+    s.state.provinceBuildings[site.id] = { barracks: 0, tankPlant: 0, ordnance: 0, missileSite: 1 };
     const outOfRange = s.applyCommand({ type: 'strike', countryId: SPAIN, provinceId: province.id, x, z });
-    if (Math.hypot(far.center[0] - x, far.center[1] - z) > 3200) {
-      expect(outOfRange).toMatchObject({ ok: false });
-      expect(s.state.countries[SPAIN].warheads).toBe(2);
-    }
+    expect(outOfRange).toMatchObject({ ok: false, reason: 'Target is beyond Missile Site range.' });
+    expect(s.state.countries[SPAIN].warheads).toBe(2);
   });
 
   it('launches when a Missile Site is within range', () => {

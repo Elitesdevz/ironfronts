@@ -40,17 +40,6 @@ export function captureProvinceAtArmyNode(
   delete session.state.productionQueues[provinceId];
   delete session.state.constructionQueues[provinceId];
   delete session.state.rallyPoints[provinceId];
-  for (const node of Object.values(session.state.resourceNodes)) {
-    if (node.provinceId !== provinceId) continue;
-    node.controllerCountryId = army.ownerCountryId;
-    const extractor = node.extractorArmyId ? session.state.armies[node.extractorArmyId] : undefined;
-    if (extractor && extractor.ownerCountryId !== army.ownerCountryId) {
-      extractor.extractingNodeId = null;
-      if (extractor.status === 'extracting') extractor.status = 'idle';
-      node.extractorArmyId = null;
-      node.status = node.remaining > 0 ? 'idle' : 'exhausted';
-    }
-  }
   return { provinceId, fromCountryId: owner, toCountryId: army.ownerCountryId };
 }
 

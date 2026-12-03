@@ -1,15 +1,14 @@
-/** Data-driven military construction and renewable-resource development. */
+/** Data-driven military construction and provincial industry. */
 import type { SimContext } from './sim-context';
-import type { ConstructionOrder, ProvinceBuildings, ResourceBuildingId, Stockpile } from './game-state';
+import type { ConstructionOrder, ProvinceBuildings, Stockpile } from './game-state';
 import type { BuildingId, MilitaryBuildingId } from './units/unit-types';
 import { BUILDING_REQUIRED_PHASE } from './phase';
-import { RESOURCE_FOR_BUILDING, maximumResourceTier } from './economy/resources';
-import { TECHNOLOGY_LABELS, technologyBranchForBuilding, technologyLevels } from './technology';
+import { technologyLevels } from './technology';
 
 interface TierRecipe { readonly cost: Partial<Stockpile>; readonly work: number }
 interface BuildingDef {
   readonly label: string;
-  readonly kind: 'military' | 'resource';
+  readonly kind: 'military' | 'industry';
   readonly tiers: readonly TierRecipe[];
   /** Tier-I aliases retained for existing presentation consumers. */
   readonly cost: Partial<Stockpile>;
@@ -19,7 +18,7 @@ interface BuildingDef {
 const definition = (label: string, kind: BuildingDef['kind'], firstFive: readonly TierRecipe[]): BuildingDef => {
   const tiers = [...firstFive];
   const growth = [1.45, 1.7, 2] as const;
-  for (const factor of growth) {
+  for (const factor of kind === 'military' ? growth : []) {
     const previous = tiers.at(-1)!;
     tiers.push({
       work: Math.round(previous.work * factor),
@@ -50,25 +49,12 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     { work: 34, cost: { funds: 10000, stone: 1800, metal: 1800 } }, { work: 38, cost: { funds: 14000, stone: 2500, metal: 2500 } },
     { work: 44, cost: { funds: 20000, stone: 3500, metal: 3500 } },
   ]),
-  fields: definition('Fields', 'resource', [
-    { work: 4, cost: { funds: 350, stone: 100 } }, { work: 8, cost: { funds: 750, stone: 180 } },
-    { work: 12, cost: { funds: 1600, stone: 300 } },
-    { work: 24, cost: { funds: 3000, stone: 500 } }, { work: 42, cost: { funds: 5200, stone: 800 } },
-  ]),
-  quarry: definition('Quarry', 'resource', [
-    { work: 4, cost: { funds: 400, stone: 120 } }, { work: 8, cost: { funds: 850, stone: 220 } },
-    { work: 12, cost: { funds: 1800, stone: 400 } },
-    { work: 24, cost: { funds: 3400, stone: 700 } }, { work: 42, cost: { funds: 5800, stone: 1100 } },
-  ]),
-  mine: definition('Mine', 'resource', [
-    { work: 4, cost: { funds: 500, stone: 130, metal: 40 } }, { work: 8, cost: { funds: 1050, stone: 250, metal: 100 } },
-    { work: 12, cost: { funds: 2200, stone: 450, metal: 220 } },
-    { work: 24, cost: { funds: 4200, stone: 800, metal: 400 } }, { work: 42, cost: { funds: 7200, stone: 1300, metal: 700 } },
-  ]),
-  oilPump: definition('Oil Pump', 'resource', [
-    { work: 4, cost: { funds: 600, stone: 140, metal: 60 } }, { work: 8, cost: { funds: 1250, stone: 280, metal: 140 } },
-    { work: 12, cost: { funds: 2600, stone: 500, metal: 300 } },
-    { work: 24, cost: { funds: 5000, stone: 900, metal: 550 } }, { work: 42, cost: { funds: 8500, stone: 1500, metal: 950 } },
+  industry: definition('Industry', 'industry', [
+    { work: 8, cost: { funds: 600, stone: 150, metal: 65 } },
+    { work: 18, cost: { funds: 1700, stone: 400, metal: 180 } },
+    { work: 36, cost: { funds: 4300, stone: 1000, metal: 500 } },
+    { work: 72, cost: { funds: 10500, stone: 2400, metal: 1250, oil: 250 } },
+    { work: 144, cost: { funds: 24000, stone: 5500, metal: 3200, oil: 650 } },
   ]),
 };
 
@@ -83,9 +69,7 @@ function affordable(stockpile: Stockpile, cost: Partial<Stockpile>): boolean {
   return Object.entries(cost).every(([key, value]) => stockpile[key as keyof Stockpile] >= (value ?? 0));
 }
 function currentTier(ctx: SimContext, provinceId: number, buildingId: BuildingId): number {
-  return BUILDINGS[buildingId].kind === 'military'
-    ? (ctx.state.provinceBuildings[provinceId] ?? EMPTY_BUILDINGS)[buildingId as MilitaryBuildingId]
-    : (ctx.state.provinceEconomies?.[provinceId]?.resourceBuildings[buildingId as ResourceBuildingId] ?? 0);
+  return ctx.state.provinceBuildings[provinceId]?.[buildingId] ?? 0;
 }
 function nextTier(ctx: SimContext, provinceId: number, buildingId: BuildingId): number {
   const queued = (ctx.state.constructionQueues[provinceId] ?? [])
@@ -97,31 +81,21 @@ function eligibility(ctx: SimContext, provinceId: number, buildingId: BuildingId
   const def = BUILDINGS[buildingId];
   const targetTier = nextTier(ctx, provinceId, buildingId);
   if (ctx.state.provinceOwners[provinceId] !== countryId) return { id: buildingId, targetTier, affordable: false, reason: 'Not your province.' };
-  const urban = isUrban(ctx, provinceId);
-  const countryTechnology = technologyLevels(ctx.state.countries[countryId]);
-  if (buildingId === 'missileSite' && targetTier === 1 && countryTechnology.hybrid < 8) {
-    return { id: buildingId, targetTier, affordable: false, reason: 'Requires Hybrid technology Level 8.' };
-  }
-  const techBranch = technologyBranchForBuilding(buildingId);
-  const techLevel = countryTechnology[techBranch];
-  if (targetTier > techLevel) {
-    return { id: buildingId, targetTier, affordable: false, reason: `Requires ${TECHNOLOGY_LABELS[techBranch]} Level ${targetTier}.` };
+  const maxTier = def.tiers.length;
+  if (targetTier > maxTier) {
+    return { id: buildingId, targetTier: maxTier, affordable: false, reason: 'Maximum level reached.' };
   }
   if (def.kind === 'military') {
-    if (!urban) return { id: buildingId, targetTier, affordable: false, reason: 'Military buildings require an urban province.' };
-    if (targetTier > 8) return { id: buildingId, targetTier: 8, affordable: false, reason: 'Maximum Level VIII reached.' };
+    const technology = technologyLevels(ctx.state.countries[countryId]);
+    if (buildingId === 'missileSite' && targetTier === 1 && technology.hybrid < 8) {
+      return { id: buildingId, targetTier, affordable: false, reason: 'Requires Mobile Support Level 8.' };
+    }
+    if (targetTier > technology.training) {
+      return { id: buildingId, targetTier, affordable: false, reason: `Requires Military Facilities Level ${targetTier}.` };
+    }
+    if (!isUrban(ctx, provinceId)) return { id: buildingId, targetTier, affordable: false, reason: 'Military buildings require an urban province.' };
     const required = BUILDING_REQUIRED_PHASE[buildingId as MilitaryBuildingId];
     if ((ctx.state.countries[countryId]?.phase ?? 1) < required) return { id: buildingId, targetTier, affordable: false, reason: `Requires phase ${required}.` };
-  } else {
-    if (urban) return { id: buildingId, targetTier, affordable: false, reason: 'Resource buildings require a rural province.' };
-    const record = ctx.state.provinceEconomies?.[provinceId];
-    if (!record) return { id: buildingId, targetTier, affordable: false, reason: 'Province economy unavailable.' };
-    const resource = RESOURCE_FOR_BUILDING[buildingId as ResourceBuildingId];
-    const maxTier = maximumResourceTier(buildingId as ResourceBuildingId, record.resourcePotential[resource]);
-    if (targetTier > 8 && maxTier === 8) {
-      return { id: buildingId, targetTier: 8, affordable: false, reason: 'Maximum Level VIII reached.' };
-    }
-    if (targetTier > maxTier) return { id: buildingId, targetTier, affordable: false, reason: `Potential supports Level ${maxTier}.` };
   }
   const recipe = def.tiers[targetTier - 1];
   const country = ctx.state.countries[countryId];
@@ -141,6 +115,7 @@ export function costLabel(building: BuildingId, tier = 1): string {
 }
 
 export function queueBuilding(ctx: SimContext, provinceId: number, buildingId: BuildingId, countryId: number): BuildResult {
+  if (!Object.hasOwn(BUILDINGS, buildingId)) return { ok: false, reason: 'Unknown building.' };
   const option = eligibility(ctx, provinceId, buildingId, countryId);
   if (option.reason) return { ok: false, reason: option.reason };
   const recipe = BUILDINGS[buildingId].tiers[option.targetTier - 1];
@@ -170,16 +145,12 @@ export function stepConstruction(ctx: SimContext, dtHours: number): BuildingComp
       active.progressWork = progress + used; active.progressHours = active.progressWork; capacity -= used;
       if (active.progressWork + 1e-12 < total) break;
       queue.shift();
-      const def = BUILDINGS[active.buildingId as BuildingId];
-      if (def.kind === 'military') {
-        const buildings = (ctx.state.provinceBuildings[provinceId] ??= { ...EMPTY_BUILDINGS });
-        buildings[active.buildingId as MilitaryBuildingId] = active.targetTier ?? 1;
-      } else {
-        const tiers = ctx.state.provinceEconomies?.[provinceId]?.resourceBuildings;
-        if (tiers) tiers[active.buildingId as ResourceBuildingId] = active.targetTier ?? 1;
-      }
-      done.push({ provinceId, buildingId: active.buildingId as BuildingId, ownerCountryId: active.ownerCountryId,
-        ...(def.kind === 'resource' ? { targetTier: active.targetTier } : {}) });
+      const buildingId = active.buildingId as BuildingId;
+      if (!Object.hasOwn(BUILDINGS, buildingId)) continue;
+      const buildings = (ctx.state.provinceBuildings[provinceId] ??= { ...EMPTY_BUILDINGS });
+      buildings[buildingId] = active.targetTier ?? 1;
+      done.push({ provinceId, buildingId, ownerCountryId: active.ownerCountryId,
+        ...(buildingId === 'industry' ? { targetTier: active.targetTier } : {}) });
     }
     if (!queue.length) delete ctx.state.constructionQueues[provinceId];
   }

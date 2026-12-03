@@ -3,16 +3,15 @@ import { startArmyUpgrade } from './units/upgrades';
 
 import { validateRally } from './commands/rally';
 import type { QueuedArmyOrder } from './units/army';
+import { startResearch } from './technology';
 import type { SimContext } from './sim-context';
 import { issueMoveOrder, issueStop } from './units/movement';
 import { issueManualRetreat } from './combat';
-import { issueExtract } from './extraction';
 import { queueUnit } from './production';
 import { queueBuilding } from './construction';
 import { issueAttack } from './commands/attack';
 import { issueSplit } from './commands/split';
 import { issueStrike } from './strike';
-import { startResearch } from './technology';
 import {
   declareWar, endAlliance, proposeDiplomacy, respondDiplomacy, sendDiplomaticMessage,
 } from './diplomacy';
@@ -20,7 +19,7 @@ import { marketTrade, proposeResourceTrade, respondResourceTrade } from './trade
 import type { CommandResult, GameCommand } from './commands/types';
 
 export type {
-  AttackCommand, AttackTarget, BuildCommand, CommandResult, ExtractCommand,
+  AttackCommand, AttackTarget, BuildCommand, CommandResult,
   GameCommand, GameCommandType, MoveArmyCommand, ProduceCommand, RallyCommand,
   RetreatArmyCommand, SplitArmyCommand, StopArmyCommand, RenameArmyCommand, SetStanceCommand, DeclareWarCommand,
   EndAllianceCommand, ProposeDiplomacyCommand, RespondDiplomacyCommand,
@@ -77,7 +76,7 @@ export function applyCommand(ctx: SimContext, command: GameCommand): CommandResu
       || order.x < 0 || order.x > ctx.world.width || order.z < 0 || order.z > ctx.world.height)) {
       return { ok: false, reason: 'Target is outside the world.' };
     }
-    if ((army.status === 'idle' || army.status === 'extracting' || (army.status === 'atSea' && !army.transport)) && !army.order && !army.queuedOrders?.length) {
+    if ((army.status === 'idle' || (army.status === 'atSea' && !army.transport)) && !army.order && !army.queuedOrders?.length) {
       const result = applyImmediateCommand(ctx, { ...command, enqueue: false });
       if (result.ok) army.queuedOrderError = null;
       return result;
@@ -88,7 +87,7 @@ export function applyCommand(ctx: SimContext, command: GameCommand): CommandResu
   }
   const result = applyImmediateCommand(ctx, command);
   if (result.ok && 'armyId' in command
-    && ['moveArmy','attackArmy','stopArmy','retreatArmy','splitArmy','extract'].includes(command.type)) {
+    && ['moveArmy','attackArmy','stopArmy','retreatArmy','splitArmy'].includes(command.type)) {
     const army = ctx.state.armies[command.armyId];
     if (army) { army.queuedOrders = []; army.queuedOrderError = null; }
   }
@@ -126,8 +125,6 @@ function applyImmediateCommand(ctx: SimContext, command: GameCommand): CommandRe
     case 'setStance':
       ctx.state.armies[command.armyId]!.stance = command.stance;
       return { ok: true };
-    case 'extract':
-      return issueExtract(ctx, command.armyId, command.resource);
     case 'produce':
       if (ctx.state.provinceOwners[command.provinceId] !== command.countryId) {
         return { ok: false, reason: 'Not your province.' };

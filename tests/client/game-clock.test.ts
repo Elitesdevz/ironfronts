@@ -5,15 +5,32 @@ import { fixture } from '../helpers/simulation';
 
 describe('separate simulation and visual clocks', () => {
   it('keeps visual time independent and persistent across real elapsed time', () => {
-    const c=fixture(); const clock=new AuthoritativeGameClock(() => c.state);
-    c.state.clock.gameTimeHours=2;
-    expect(clock.snapshot(123).gameEpochMs).toBe(c.state.clock.initialEpochMs!);
-    clock.setEpoch(Date.UTC(1940,0,1), 1_000);
-    expect(clock.snapshot(2_500).gameEpochMs).toBe(Date.UTC(1940,0,1)+1_500);
-    expect(c.state.clock.gameTimeHours).toBe(2);
+    const c = fixture();
+    const clock = new AuthoritativeGameClock(() => c.state, 'Europe/Amsterdam');
+    const now = Date.UTC(2026, 11, 3, 10);
+    const first = clock.snapshot(now);
+    expect(first).toMatchObject({ gameEpochMs: now, utcOffsetMinutes: 60, speed: 1, timezoneLinked: true });
+
+    c.state.clock.gameTimeHours += 100 / 3_600;
+    expect(clock.snapshot(now + 1_000)).toMatchObject({
+      gameEpochMs: now + 1_000, campaignElapsedSeconds: 100, speed: 1,
+    });
+
+    const start = c.state.clock.initialEpochMs!;
+    clock.setEpoch(start, 1_000);
+    expect(clock.snapshot(2_500).gameEpochMs).toBe(start + 1_500);
     expect(clock.snapshot(2_500).generation).toBe(1);
     clock.linkTimezone('America/New_York', 3_000);
     expect(clock.snapshot(9_000)).toMatchObject({gameEpochMs:9_000,utcOffsetMinutes:-300,timezoneLinked:true,timeZone:'America/New_York'});
+  });
+
+  it('upgrades the legacy default visual epoch to the real clock', () => {
+    const c = fixture();
+    c.state.clock.visualEpochMs = c.state.clock.initialEpochMs;
+    c.state.clock.visualAnchorRealEpochMs = 0;
+    c.state.clock.visualTimezoneLinked = false;
+    const clock = new AuthoritativeGameClock(() => c.state, 'UTC');
+    expect(clock.snapshot(12_000)).toMatchObject({ gameEpochMs: 12_000, timezoneLinked: true });
   });
   it('interpolates visual time at 1x while campaign day comes from simulation', () => {
     let now=0; const clock=new InterpolatedGameClock(() => now);

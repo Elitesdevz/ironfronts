@@ -40,8 +40,7 @@ function world(): WorldData {
     provinceOwner: () => 2,
     provinceAt: () => 5,
     terrainClassAt: () => 0,
-    connections: new Float32Array(0),
-    resourceNodes: [],
+    connections: new Float32Array(0)
   } as unknown as WorldData;
 }
 
@@ -54,19 +53,18 @@ function ctx(devastatedUntilHours: number | undefined): SimContext {
     },
     provinceOwners: { 5: 2 },
     provinceBuildings: {}, productionQueues: {}, constructionQueues: {}, rallyPoints: {},
-    resourceNodes: {},
     relations: { '1:2': 'war' },
     provinceDevastation: devastatedUntilHours === undefined ? {} : { 5: devastatedUntilHours },
     armies: {
       atk: {
         id: 'atk', ownerCountryId: 1, name: 'Spain', x: 100, z: 100, graphNodeId: 0,
         units: [{ typeId: 'infantry', count: 3, hp: 240, experience: 0 }],
-        status: 'idle', order: null, extractingNodeId: null,
+        status: 'idle', order: null,
       },
       def: {
         id: 'def', ownerCountryId: 2, name: 'Garrison', x: 118, z: 100, graphNodeId: 1,
         units: [{ typeId: 'infantry', count: 3, hp: 240, experience: 0 }],
-        status: 'idle', order: null, extractingNodeId: null,
+        status: 'idle', order: null,
       },
     },
   } as unknown as GameState;

@@ -1,4 +1,4 @@
-/** Run against client:dev. Exercises real HUD DOM without needing a GPU or an account. */
+/** Run against dev. Exercises real HUD DOM without needing a GPU or an account. */
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 const origin = process.argv[2] ?? 'http://127.0.0.1:5173';

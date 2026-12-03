@@ -2,6 +2,7 @@ import {
   PROTOCOL_VERSION, serverMessageSchema, type ClientMessage, type CommandPayload, type FilteredEvent,
   type PlayerProjection, type PresentationCatalogs, type ServerMessage, type WorldDescriptor,
 } from '@ironfronts/protocol';
+import { NORMAL_GAME_SPEED } from '../game/pacing';
 import { connectGame } from './auth-api';
 import { applyDelta } from './replica-store';
 import { InterpolatedGameClock, type GameClockReading } from './game-clock';
@@ -27,10 +28,10 @@ export class GameConnection extends EventTarget {
   debugEnabled = false;
   authoritativeOrderQueues = false;
   debugUnlockAvailable = false;
-  devSimSpeed = 1;
+  devSimSpeed: number = NORMAL_GAME_SPEED;
   devSimSpeedEnabled = false;
   devDiagnostics = {
-    requestedSpeed: 1, effectiveSpeed: 1, pendingSimulationSeconds: 0,
+    requestedSpeed: this.devSimSpeed, effectiveSpeed: this.devSimSpeed, pendingSimulationSeconds: 0,
     lastPumpSteps: 0, lastPumpMilliseconds: 0, overloaded: false,
   };
   lastDevCheatResult?: { action: 'build' | 'spawn' | 'resource'; ok: boolean; message: string };
@@ -178,6 +179,7 @@ export class GameConnection extends EventTarget {
         } else if (message.type === 'baseline') {
           if (!hello) { settleError(new Error('Baseline arrived before handshake.'), 1002); return; }
           this.state = message.state; this.catalogs = message.catalogs; this.revision = message.revision;
+          this.devSimSpeed = this.state.timeline?.speed ?? NORMAL_GAME_SPEED;
           this.baselineGeneration++;
           window.clearTimeout(this.resyncTimer);
           this.serverEpochMs = message.clock.serverEpochMs; this.serverSampleAt = performance.now();
@@ -395,7 +397,7 @@ export class GameConnection extends EventTarget {
   setDevWeather(mode: 'automatic' | 'forced-clear' | 'forced-rain'): void {
     this.send({ type: 'devSetWeather', mode });
   }
-  devCheatBuild(provinceId: number, buildingId: 'barracks' | 'tankPlant' | 'ordnance' | 'missileSite' | 'fields' | 'quarry' | 'mine' | 'oilPump', level: number): void {
+  devCheatBuild(provinceId: number, buildingId: 'barracks' | 'tankPlant' | 'ordnance' | 'missileSite' | 'industry', level: number): void {
     this.send({ type: 'devCheatBuild', provinceId, buildingId, level });
   }
   devCheatSpawnUnit(provinceId: number, countryId: number, unitTypeId: string): void {

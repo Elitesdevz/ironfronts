@@ -6,7 +6,7 @@
  * from `world` + the scenario id, never random per run.
  *
  * Phase A builds the static starting state. The per-tick systems (movement,
- * extraction, production, combat) live in `game-session.ts` and later phases;
+ * production, combat) live in `game-session.ts` and later phases;
  * this file only lays out turn 0.
  */
 
@@ -17,7 +17,6 @@ import type { WorldData, WorldProvince } from './world-data';
 import type {
   ControllerType, CountryState, GameState, ProductionOrder, ProvinceBuildings,
 } from './game-state';
-import { initialTechnologyLevels } from './technology';
 import { GAME_STATE_VERSION, emptyStockpile } from './game-state';
 import type { ArmyStack, UnitGroup } from './units/army';
 import { makeGroup } from './units/army';
@@ -25,30 +24,29 @@ import { buildLandGraph, nearestNode, type LandGraph } from './movement/graph';
 import { wrappedDistance } from './geometry';
 import { mulberry32, hashString } from './rng';
 import { qualifyingPhaseFromBuildings } from './phase';
-import { createProvinceEconomies } from './economy/resource-generation';
+import { initialTechnologyLevels } from './technology';
+import { seedProvinceOutput } from './economy/province-output';
 import { ensureCountryEconomy } from './economy/shortages';
 
 /**
  * Every selectable (five-city) country starts on this identical footing.
  *
  * The opening reserve supports a brisk initial build-up while still making
- * armored forces a commitment. At current base-unit costs it can fund roughly
- * eleven infantry, three light tanks, or one medium tank from stockpile alone.
+ * armored forces a commitment.
  * Sandbox keeps its own effectively unlimited stockpile below.
  */
 export const SELECTABLE_START_STOCKPILE = {
-  funds: 4_200, manpower: 500, food: 500, stone: 650, metal: 450, oil: 220,
+  funds: 5_000, manpower: 550, food: 650, stone: 850, metal: 600, oil: 350,
 };
 export const MINOR_START_STOCKPILE = {
-  funds: 700, manpower: 260, food: 220, stone: 70, metal: 85, oil: 55,
+  funds: 1_500, manpower: 300, food: 350, stone: 300, metal: 220, oil: 140,
 };
 const SANDBOX_STOCKPILE = {
   funds: 99_999, manpower: 99_999, food: 99_999, stone: 99_999, metal: 99_999, oil: 99_999,
 };
 
 const SELECTABLE_CAPITAL_ARMY: Array<{ typeId: string; count: number }> = [
-  { typeId: 'infantry', count: 4 },
-  { typeId: 'engineer', count: 2 },
+  { typeId: 'infantry', count: 6 },
 ];
 const SELECTABLE_CITY_ARMY: Array<{ typeId: string; count: number }> = [
   { typeId: 'infantry', count: 2 },
@@ -65,9 +63,6 @@ export interface InitResult {
   /** Diagnostics for the report / tests. */
   readonly diagnostics: {
     readonly eligibleCountryIds: readonly number[];
-    readonly reachableResourceNodes: number;
-    readonly unreachableResourceNodes: number;
-    readonly guaranteedDeposits: readonly { readonly provinceId: number }[];
     readonly totalArmies: number;
     readonly startCameras: Readonly<Record<number, { readonly x: number; readonly z: number; readonly distance: number }>>;
   };
@@ -156,8 +151,8 @@ function spawnArmy(
     units,
     status: 'idle',
     order: null,
-    extractingNodeId: null,
-    extractionAssignment: null,
+
+
     navalCrossing: null,
     transport: null,
     stance: 'attack-defend',
@@ -248,11 +243,6 @@ export function initGameState(
     }
   }
 
-  // ---- deterministic province economies + strategic resource baseline
-  // Every selectable country receives at least one undeveloped source for
-  // each physical resource; national output is then normalized once at init.
-  const provinceEconomies = createProvinceEconomies(world, seed, eligibleCountryIds);
-
   // ---- starting armies ----------------------------------------
   const armies: Record<string, ArmyStack> = {};
   let nextArmyId = 1;
@@ -325,8 +315,7 @@ export function initGameState(
     armies,
     battles: {},
     battleFronts: {},
-    provinceEconomies,
-    resourceNodes: {},
+
     relations: {},
     provinceDevastation: {},
     diplomacyMessages: {},
@@ -338,6 +327,7 @@ export function initGameState(
     nextOrderId: 1,
     nextEventId: 1,
   };
+  seedProvinceOutput(state, world);
   // Set once up front from the buildings just assigned above, rather than
   // left absent for parseGameState's migration to fill in later — the two
   // must agree, or a freshly-initialised game and the same game reloaded
@@ -375,9 +365,6 @@ export function initGameState(
     graph,
     diagnostics: {
       eligibleCountryIds,
-      reachableResourceNodes: 0,
-      unreachableResourceNodes: 0,
-      guaranteedDeposits: [],
       totalArmies: Object.keys(armies).length,
       startCameras,
     },

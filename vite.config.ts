@@ -1,6 +1,6 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
-import { splitCloudflareWorld } from './scripts/split-cloudflare-assets.mjs';
+import { splitCloudflareWorld } from './scripts/build/split-cloudflare-assets.mjs';
 import { resolve } from 'node:path';
 import { viteStaticCopy } from 'vite-plugin-static-copy';
 

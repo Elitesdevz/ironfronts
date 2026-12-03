@@ -26,14 +26,14 @@ The root command runs workspace TypeScript checks, the root strict/no-unused Typ
 Server-focused coverage currently lives in:
 
 - `tests/server/game-runtime.test.ts`: seats, lobby, projections, delta behavior, snapshot save/restore.
-- `tests/server/ticket-protocol.test.ts`: ticket signing/verification, nonce replay, and v3 command/event schemas.
+- `tests/server/ticket-protocol.test.ts`: ticket signing/verification, nonce replay, and v7 command/event schemas.
 - `tests/server/publisher-delivery.test.ts` and `gateway-backpressure.test.ts`: event-only publication, retry identity, and overload handling.
-- `tests/game-connection-lifecycle.test.ts`: baseline timeout, malformed messages, reconnect, resync, and cleanup.
+- `tests/client/game-connection-lifecycle.test.ts`: baseline timeout, malformed messages, reconnect, resync, and cleanup.
 - `tests/client/game-clock.test.ts`: shared server timing and clock constants.
 - `tests/game/timeline-balance.test.ts`: continuous fixed-step combat duration and timestep stability.
-- `tests/game/state-invariants.test.ts` and `tests/client/world-integrity.test.ts`: migration, corrupt references, and world artifact identity.
+- `tests/game/state-invariants.test.ts` and `tests/client/world-integrity.test.ts`: schema defaults, invalid references, and world artifact identity.
 - `tests/game/*`: authoritative state, commands, movement, visibility, combat, retreat, capture, production, construction, resources, and scenario initialization.
-- `tests/architecture.test.ts`: dependency and ownership boundaries.
+- `tests/architecture/architecture.test.ts`: dependency and ownership boundaries.
 
 ## Important invariants
 
@@ -106,7 +106,7 @@ The connection did not authenticate within five seconds. Obtain a fresh ticket a
 
 ### Invalid ticket, expired ticket, or reused ticket
 
-Check shared secret, audience, protocol `3`, game ID, expiry in epoch milliseconds, nonce uniqueness, and whether the account still maps to the claimed authoritative seat. Tickets are intentionally single-use within a process.
+Check shared secret, audience, protocol `6`, game ID, expiry in epoch milliseconds, nonce uniqueness, and whether the account still maps to the claimed authoritative seat. Tickets are intentionally single-use within a process.
 
 ### Client replica revision gap
 
@@ -130,13 +130,13 @@ If simulation appears frozen while health responds, compare `simulationTick` acr
 
 ## Adding or changing a command
 
-1. Define and validate its client payload in `packages/protocol/src/index.ts`.
+1. Define and validate its client payload in `packages/protocol/src/client-messages.ts`. The package entrypoint re-exports it.
 2. Define the country-stamped domain command in `src/game/commands/types.ts`.
 3. Put complex validation/mutation in a focused `src/game/commands/*` module.
 4. Add only ownership gating/dispatch to `src/game/commands.ts`.
 5. Adapt the protocol payload in `GameRuntime.command` without accepting client country identity.
 6. Project any required authoritative result without leaking unrelated state.
-7. Update [Protocol v3](protocol.md), relevant simulation documentation, and focused coverage.
+7. Update [Protocol v7](protocol.md), relevant simulation documentation, and focused coverage.
 
 ## Adding a simulation system
 

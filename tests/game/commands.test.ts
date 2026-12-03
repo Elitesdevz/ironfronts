@@ -32,7 +32,7 @@ function world(): WorldData {
       { id: 2, name: 'B', color: '#000', capitalProvinceId: -1 },
     ],
     provinceOwner: () => 0, provinceAt: () => 10, terrainClassAt: () => 4,
-    connections: new Float32Array(0), resourceNodes: [],
+    connections: new Float32Array(0)
   };
 }
 
@@ -52,10 +52,10 @@ function ctx(): SimContext {
       a1: {
         id: 'a1', ownerCountryId: 1, name: '1st', x: 100, z: 100, graphNodeId: 0,
         units: [{ typeId: 'infantry', count: 3, hp: 300, experience: 0 }],
-        status: 'idle', order: null, extractingNodeId: null,
+        status: 'idle', order: null,
       } satisfies ArmyStack,
     },
-    resourceNodes: {}, relations: {}, battles: {}, battleFronts: {},
+    relations: {}, battles: {}, battleFronts: {},
     nextArmyId: 2, nextBattleId: 1, nextOrderId: 1, nextEventId: 1,
   };
   return { state, graph: graph(), world: world() };

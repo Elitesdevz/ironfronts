@@ -9,7 +9,7 @@ function mixedArmy(): ArmyStack {
   return {
     id: 'cargo', ownerCountryId: 1, name: 'Cargo', x: 0, z: 0, graphNodeId: 0,
     units: [makeGroup('infantry', 2, 0.5), makeGroup('medium-tank', 1, 1)],
-    status: 'atSea', order: null, extractingNodeId: null,
+    status: 'atSea', order: null,
   };
 }
 

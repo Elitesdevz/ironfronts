@@ -1,38 +1,34 @@
 # Ironfronts Documentation
 
-This handbook documents the current repository and runtime. Implementation-specific claims are tied to source behavior rather than roadmap plans.
+This handbook describes the current repository and runtime. Source code is authoritative when an implementation detail changes.
 
 ## Start here
 
-- [Repository architecture](architecture.md): processes, packages, authority, data flow, and directory map.
-- [Development and QA](development.md): local setup, scripts, tests, debug mode, visual/performance tooling.
-- [Deployment](deployment.md): build, topology, environment, proxying, persistence, backups, and security.
+- [Repository architecture](architecture.md): runtime boundaries, data flow, and directory map.
+- [Development and QA](development.md): setup, scripts, checks, and local workflows.
+- [Deployment](deployment.md): production topology, configuration, persistence, and operations.
 
 ## Runtime components
 
-- [Auth server](auth-server/README.md): accounts, SQLite sessions, cookies/CORS, public API, game tickets, and operations.
-- [Game server](game-server/README.md): authoritative simulation, protocol, persistence, configuration, and troubleshooting.
-- [Browser client](client/README.md): bootstrap, auth/lobby flow, authoritative WebSocket replica, pending commands, controls, audio, and teardown.
-- [WebGPU rendering](client/rendering.md): world loading, GPU pipeline, culling, quality presets, diagnostics, and performance.
+- [Auth server](auth-server/README.md): accounts, sessions, API, tickets, and configuration.
+- [Game server](game-server/README.md): authoritative simulation, protocol, operations, persistence, and validation.
+- [Browser client](client/README.md): bootstrap, authentication, connection, controls, audio, and teardown.
+- [WebGPU rendering](client/rendering.md): world loading, GPU pipeline, quality, diagnostics, and performance.
 
-## Offline pipeline
+## Build pipeline
 
-- [World generator](world-generator/README.md): inputs, deterministic stages, roads/rivers/terrain/props, promotion, and validation.
-- [Generated world artifacts](world-generator/artifacts.md): manifest, raster/buffer formats, consumers, and deployment contract.
+- [World generator](world-generator/README.md): source data, deterministic stages, and validation.
+- [Generated world artifacts](world-generator/artifacts.md): manifest, binary formats, and deployment contract.
 
-## Game-server detail
+## Game server references
 
 - [Architecture](game-server/architecture.md)
-- [Configuration and operations](game-server/operations.md)
-- [Protocol v3](game-server/protocol.md)
-- [Authoritative simulation](game-server/simulation.md)
-- [State, world loading, and persistence](game-server/persistence.md)
+- [Protocol v7](game-server/protocol.md)
+- [Simulation](game-server/simulation.md)
+- [Configuration, operations, and persistence](game-server/operations.md)
 - [Validation and troubleshooting](game-server/validation.md)
 
-## Credits and licenses
+## Game design
 
-- [Third-party visual/UI asset credits](ASSET_CREDITS.md)
-- [Audio credits and licensing](../AUDIO_CREDITS.md)
-- Vendored menu-icon-specific notices also live beside those assets in `public/menu/icons/CREDITS.md`.
-
-Historical branch reviews, merge plans, status notes, and superseded asset-research documents have been removed. Git history remains the place to recover them if needed.
+- [Campaign pacing and opening economy](game-design/campaign-pacing.md)
+- [Naval units, concealment, and refits](game-design/naval-units-and-refits.md)

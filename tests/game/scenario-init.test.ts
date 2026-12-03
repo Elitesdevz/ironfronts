@@ -5,7 +5,7 @@ import { GameSession } from '../../src/game/game-session';
 import { serializeGameState, deserializeGameState } from '../../src/game/game-state';
 import { stackUnitCount } from '../../src/game/units/army';
 import { CATALOG_COUNTRY_BY_NAME } from '../../src/game/data/countries.generated';
-import { loadWorld, type LoadedWorld } from './load-world';
+import { loadWorld, type LoadedWorld } from '../helpers/load-world';
 
 const SPAIN_ID = CATALOG_COUNTRY_BY_NAME.get('spain')!.id;
 
@@ -50,14 +50,7 @@ describe('Spain "World at War" initialisation', () => {
       expect(army.graphNodeId).toBeGreaterThanOrEqual(0);
     }
 
-    // capital-region army carries engineer-capable units for province extraction
-    const engineerArmies = playerArmies.filter(
-      (army) => army.units.some((g) => g.typeId === 'engineer' || g.typeId === 'infantry'),
-    );
-    expect(engineerArmies.length).toBeGreaterThanOrEqual(1);
-
-    // The current economy is province-based; legacy point nodes stay empty.
-    expect(state.resourceNodes).toEqual({});
+    expect(playerArmies.flatMap(army => army.units.map(group => group.typeId))).toContain('infantry');
     expect(Object.keys(state.provinceEconomies ?? {})).toHaveLength(world.provinces.length);
 
     // Spain receives at least one undeveloped stone and metal source.

@@ -2,7 +2,8 @@ import type { ArmyUpgradeQuote } from '../../packages/protocol/src/index';
 import { createUnitPortrait } from './unit-portraits';
 
 /** Review a server-priced refit; the server revalidates the quote on confirmation. */
-export function confirmArmyUpgrade(quote: ArmyUpgradeQuote, label: (id: string) => string): Promise<boolean> {
+export function confirmArmyUpgrade(quote: ArmyUpgradeQuote, label: (id: string) => string, signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) return Promise.resolve(false);
   return new Promise((resolve) => {
     const dialog = document.createElement('dialog');
     dialog.className = 'ifg-command-dialog ifg-upgrade-dialog';
@@ -24,7 +25,13 @@ export function confirmArmyUpgrade(quote: ArmyUpgradeQuote, label: (id: string) 
     actions.className = 'ifg-command-dialog__actions';
     const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
     const confirm = document.createElement('button'); confirm.type = 'button'; confirm.textContent = 'Begin upgrade'; confirm.className = 'is-primary'; confirm.disabled = !quote.canStart;
-    const finish = (accepted: boolean): void => { dialog.close(); dialog.remove(); resolve(accepted); };
+    const abort = () => finish(false);
+    const finish = (accepted: boolean): void => {
+      signal?.removeEventListener('abort', abort);
+      dialog.close();
+      dialog.remove();
+      resolve(accepted);
+    };
     cancel.addEventListener('click', () => finish(false));
     confirm.addEventListener('click', () => finish(true));
     dialog.addEventListener('cancel', (event) => { event.preventDefault(); finish(false); });
@@ -33,6 +40,7 @@ export function confirmArmyUpgrade(quote: ArmyUpgradeQuote, label: (id: string) 
     if (quote.reason) { const reason = document.createElement('p'); reason.textContent = quote.reason; dialog.append(reason); }
     dialog.append(actions);
     document.body.append(dialog);
+    signal?.addEventListener('abort', abort, { once: true });
     dialog.showModal();
   });
 }

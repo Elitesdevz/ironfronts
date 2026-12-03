@@ -36,6 +36,7 @@ The root `npm run check` covers every workspace, architecture checks, script lin
 | `TICKET_SECRET` | local development value | HMAC secret used to verify gameplay tickets. Required to differ from the fallback in production. Must match the issuer. |
 | `INTERNAL_SERVICE_SECRET` | local development value | Bearer secret protecting `/internal/v2/*`. Required to differ from the fallback in production. Must match callers. |
 | `IRONFRONTS_DEBUG_CONTROLS_ENABLED` | `false` | Deployment gate for debug controls. Access additionally requires the signed `admin` account entitlement after password authentication. |
+| `IRONFRONTS_DEV_SIM_SPEED` | `100` | Absolute live campaign speed on debug deployments, clamped to 1–10,000×. Standard deployments use 100×. |
 | `IRONFRONTS_DEBUG_PASSWORD` | none | Server-side compatibility unlock secret. Use the admin account for automatic QA access. |
 | `NODE_ENV` | unset | When equal to `production`, startup rejects either fallback secret. |
 
@@ -100,11 +101,11 @@ Transport validation failures are sent to the relevant socket and are not curren
 | Authoritative simulation | 100 ms / 10 Hz |
 | Projection diff and event publication | 250 ms / 4 Hz |
 | Save snapshot | 5 seconds |
-| Civil clock correction | 60 seconds |
+| Visual clock synchronization | 1 second |
 
 The process is single-threaded. Simulation, projection construction, JSON serialization, HTTP, and WebSocket callbacks share the Node event loop. Projection work is deduplicated by country per publish pass, but all connected sockets and all visible state still affect cost.
 
-Offline downtime is replayed once at normal 1× simulation time when the server restores a compatible save. Economy, movement, production, construction, research and combat therefore catch up through the same authoritative tick path; pending presentation/event queues are cleared after catch-up so clients do not receive a burst of stale completion events.
+The live campaign runs at 100×. Restore applies one simulation hour for each hour of downtime and clears queued presentation events after catch-up. The day and night cycle follows the server's wall clock by default. An inspector clock override persists in the save.
 
 ## Graceful shutdown
 
@@ -121,7 +122,7 @@ If the final save fails, the process logs `final_game_save_failed`, closes the s
 
 The live save is a self-contained JSON snapshot. For an operator backup, copy it while the server is stopped, or copy a known-complete file while running; atomic rename means readers observe the previous or next complete snapshot, not a partial write.
 
-To restore, stop the process, replace `GAME_DATA_PATH` with the selected compatible file, and restart. The save must match the current format, runtime version, game ID, game version, and authoritative world hash. A mismatch is automatically moved aside and a fresh game starts; see [State, world loading, and persistence](persistence.md).
+To restore, stop the process, preserve the current save and adjacent backups, deploy the matching complete world package, put the compatible snapshot at `GAME_DATA_PATH`, and restart. Review the [persistence contract](#state-format-and-compatibility) below. A mismatch is moved aside and a fresh game starts.
 
 ## Security notes
 
@@ -133,3 +134,18 @@ To restore, stop the process, replace `GAME_DATA_PATH` with the selected compati
 - The gameplay server enforces a 32 KiB WebSocket message limit and a 32 KiB internal HTTP request-body limit.
 
 `IRONFRONTS_ADMIN_PASSWORD` provisions the reserved `admin` account in the auth service. Password changes preserve its ID/campaign seats and revoke old sessions. Public registration cannot claim that name.
+
+
+## State format and compatibility
+
+`GAME_DATA_PATH` stores an atomically replaced JSON envelope with format version 2 and runtime version 2. The contained `GameState` is version 4. It includes the authoritative epoch, elapsed game hours, fractional fixed-step remainder, simulation tick, gameplay records, permanent account seats, and ID counters. Sockets, transport revisions, command deduplication, and presentation event backlogs are process-local.
+
+The server serializes writes, writes a same-directory temporary file with restrictive permissions, then renames it over the destination. It snapshots after creation, country claims, accepted commands, every five seconds, and graceful shutdown. A crash can lose work since the last completed snapshot.
+
+The current state schema requires `GameState` version 4. Additive fields supported within that version receive deterministic defaults, and selected legacy fields are normalized during parsing. Older state schemas are rejected during load. Valid envelopes with incompatible format, runtime, game, or world versions are archived before fresh state is created; malformed JSON or nested state fails startup. Restore validates world and graph cross-references.
+
+Compatibility requires the current game ID, game version, envelope/runtime versions, and world identity. The current world identity is SHA-256 over a sorted map of SHA-256 hashes for `world.json`, province details, owners, province IDs, surface, height, and movement connections. The loader checks that the manifest refers to those identified canonical files. The browser receives the same map, verifies its aggregate identity, and verifies each gameplay artifact when downloaded.
+
+The legacy raw-manifest hash is accepted only for a compatible `world-at-war@2` save. Other incompatible saves are moved to the adjacent timestamped backup path before a fresh game is created. Restore rebuilds immutable world lookups and graph caches, recomputes income, and validates seat uniqueness.
+
+For manual recovery, stop the process, preserve the save and adjacent backups, deploy the matching complete world package, put the compatible snapshot at `GAME_DATA_PATH`, restart, and inspect structured startup logs and `/health`. Never edit a live save while queued snapshots can overwrite it.

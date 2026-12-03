@@ -1,0 +1,105 @@
+import { z } from 'zod';
+import { PROTOCOL_VERSION } from './version';
+
+const confirmedWars = z.array(z.number().int().positive()).optional();
+const tradeLegSchema = z.object({
+  resource: z.enum(['funds', 'manpower', 'food', 'stone', 'metal', 'oil']),
+  amount: z.number().int().nonnegative().max(100_000),
+});
+const attackTargetSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('province'), provinceId: z.number().int().nonnegative(),
+    x: z.number().finite().optional(), z: z.number().finite().optional(),
+  }),
+  z.object({ kind: z.literal('army'), armyId: z.string().min(1) }),
+]);
+
+export const commandPayloadSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('moveArmy'), armyId: z.string(), x: z.number().finite(), z: z.number().finite(), confirmedWarCountryIds: confirmedWars, enqueue: z.boolean().optional() }),
+  z.object({ type: z.literal('attackArmy'), armyId: z.string(), target: attackTargetSchema, confirmedWarCountryIds: confirmedWars, enqueue: z.boolean().optional() }),
+  z.object({ type: z.literal('retreatArmy'), armyId: z.string(), x: z.number().finite(), z: z.number().finite() }),
+  z.object({
+    type: z.literal('splitArmy'), armyId: z.string(),
+    groups: z.array(z.object({ typeId: z.string(), count: z.number().int().nonnegative() })).min(1),
+    x: z.number().finite(), z: z.number().finite(), confirmedWarCountryIds: confirmedWars,
+  }),
+  z.object({ type: z.literal('upgradeArmy'), armyId: z.string(), quoteKey: z.string().min(1).max(8192) }),
+  z.object({ type: z.literal('stopArmy'), armyId: z.string() }),
+  z.object({ type: z.literal('renameArmy'), armyId: z.string(), name: z.string().trim().min(1).max(24) }),
+  z.object({
+    type: z.literal('setStance'), armyId: z.string(),
+    stance: z.enum(['attack', 'attack-defend', 'defend', 'defend-retreat', 'retreat']),
+  }),
+  z.object({ type: z.literal('produce'), provinceId: z.number().int().nonnegative(), unitTypeId: z.string() }),
+  z.object({ type: z.literal('build'), provinceId: z.number().int().nonnegative(), buildingId: z.enum(['barracks', 'tankPlant', 'ordnance', 'missileSite', 'industry']) }),
+  z.object({ type: z.literal('research'), branch: z.enum(['infantry', 'training', 'hybrid', 'armored', 'navy']) }),
+  z.object({ type: z.literal('setRally'), provinceId: z.number().int().nonnegative(), target: z.object({ x: z.number().finite(), z: z.number().finite() }).nullable() }),
+  z.object({
+    type: z.literal('sendDiplomaticMessage'),
+    targetCountryId: z.number().int().positive(),
+    body: z.string().min(1).max(500),
+  }),
+  z.object({
+    type: z.literal('proposeDiplomacy'),
+    targetCountryId: z.number().int().positive(),
+    proposal: z.enum(['alliance', 'peace']),
+  }),
+  z.object({
+    type: z.literal('respondDiplomacy'),
+    proposalId: z.string().min(1).max(100),
+    accept: z.boolean(),
+  }),
+  z.object({ type: z.literal('declareWar'), targetCountryId: z.number().int().positive() }),
+  z.object({ type: z.literal('endAlliance'), targetCountryId: z.number().int().positive() }),
+  z.object({
+    type: z.literal('strike'), provinceId: z.number().int().nonnegative(),
+    x: z.number().finite(), z: z.number().finite(),
+  }),
+  z.object({
+    type: z.literal('marketTrade'), action: z.enum(['buy', 'sell']),
+    resource: z.enum(['manpower', 'food', 'stone', 'metal', 'oil']),
+    amount: z.number().int().positive().max(5_000),
+  }),
+  z.object({
+    type: z.literal('proposeResourceTrade'), targetCountryId: z.number().int().positive(),
+    offer: tradeLegSchema, request: tradeLegSchema,
+  }),
+  z.object({
+    type: z.literal('respondResourceTrade'), proposalId: z.string().min(1).max(100), accept: z.boolean(),
+  }),
+]);
+export type CommandPayload = z.infer<typeof commandPayloadSchema>;
+
+export const clientMessageSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('authenticate'), protocolVersion: z.literal(PROTOCOL_VERSION), ticket: z.string().min(1) }),
+  z.object({ type: z.literal('command'), commandId: z.string().min(1).max(100), command: commandPayloadSchema }),
+  z.object({ type: z.literal('resync'), afterRevision: z.number().int().nonnegative().optional() }),
+  // Dev/test only — the server ignores this in production regardless of who
+  // sends it (see gameplay-gateway.ts). Not a gameplay command: it changes
+  // the whole server's simulation pace for every connected player, so it is
+  // never wrapped in the commandId-acked command envelope above.
+  z.object({ type: z.literal('devUnlockDebug'), password: z.string().min(1).max(256) }),
+  z.object({ type: z.literal('devSetClock'), epochMs: z.number().finite().min(-8.64e15).max(8.64e15) }),
+  z.object({ type: z.literal('ping'), sentAt: z.number().finite() }),
+  z.object({
+    type: z.literal('clientDiagnostic'),
+    level: z.enum(['debug', 'info', 'warn', 'error']),
+    event: z.string().min(1).max(80),
+    clientEpochMs: z.number().finite(),
+    fields: z.record(z.string().max(80), z.union([
+      z.string().max(1_000), z.number().finite(), z.boolean(), z.null(),
+    ])).optional(),
+  }),
+  z.object({ type: z.literal('devSetSimSpeed'), multiplier: z.number().finite().min(1).max(10_000) }),
+  z.object({ type: z.literal('devLinkClockTimezone'), timeZone: z.string().min(1).max(100) }),
+  z.object({ type: z.literal('devSetWeather'), mode: z.enum(['automatic', 'forced-clear', 'forced-rain']) }),
+  z.object({ type: z.literal('devCheatBuild'), provinceId: z.number().int().nonnegative(),
+    buildingId: z.enum(['barracks', 'tankPlant', 'ordnance', 'missileSite', 'industry']),
+    level: z.number().int().min(1).max(8) }),
+  z.object({ type: z.literal('devCheatSpawnUnit'), provinceId: z.number().int().nonnegative(),
+    countryId: z.number().int().positive(), unitTypeId: z.string().min(1).max(50) }),
+  z.object({ type: z.literal('devCheatGiveResource'), countryId: z.number().int().positive(),
+    resource: z.enum(['funds', 'manpower', 'food', 'stone', 'metal', 'oil']),
+    amount: z.number().finite().positive().max(1_000_000_000) }),
+]);
+export type ClientMessage = z.infer<typeof clientMessageSchema>;

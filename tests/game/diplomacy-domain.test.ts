@@ -18,7 +18,7 @@ function state(): GameState {
     countries: { 1: country(1), 2: country(2), 3: country(3, 'ai'), 4: country(4) },
     provinceOwners: { 10: 1, 20: 2, 30: 3 },
     provinceBuildings: {}, productionQueues: {}, constructionQueues: {}, rallyPoints: {},
-    armies: {}, battles: {}, battleFronts: {}, resourceNodes: {}, relations: {},
+    armies: {}, battles: {}, battleFronts: {}, relations: {},
     diplomacyMessages: {}, diplomacyProposals: {}, nextDiplomacyId: 1,
     nextArmyId: 1, nextBattleId: 1, nextOrderId: 1, nextEventId: 1,
   };
@@ -130,7 +130,7 @@ describe('authoritative diplomacy domain', () => {
     expect(c.state.countries[4].controller).toBe('ai');
   });
 
-  it('bounds resolved proposal history while retaining transitions', () => {
+  it('bounds diplomacy proposal history while retaining transitions', () => {
     const c = commandState();
     for (let index = 0; index < MAX_DIPLOMACY_PROPOSALS_PER_PAIR + 2; index += 1) {
       c.state.simulationTick = index * 2;

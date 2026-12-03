@@ -99,7 +99,7 @@ The game server saves every five seconds, after successful commands, after count
 
 ## Rolling updates and downtime
 
-There is one authoritative game process and no clustering/leader election. Stop accepting upgrades, terminate it gracefully, wait for exit/final save, deploy, and restart. Simulation/cooldowns pause while offline; there is no catch-up.
+There is one authoritative game process. Stop accepting upgrades, terminate it gracefully, wait for exit and the final save, deploy, and restart. The server replays downtime at one simulation hour per real hour. Live gameplay runs at 100× after startup.
 
 Protocol/game/world compatibility changes may intentionally archive the old snapshot and create a fresh world. Announce/reset seats accordingly. Ordinary client releases should remain compatible with the active protocol or be deployed together with services.
 

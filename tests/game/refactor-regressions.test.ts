@@ -3,7 +3,6 @@ import { army, fixture } from '../helpers/simulation';
 import { issueMoveOrder, issueStop, stepMovement, retreatPaths } from '../../src/game/units/movement';
 import { stepCapture, stepCombat } from '../../src/game/combat';
 import { cleanupFronts } from '../../src/game/combat/fronts';
-import { issueExtract } from '../../src/game/extraction';
 import { stepProduction } from '../../src/game/production';
 import { issueAttack } from '../../src/game/commands/attack';
 import { friendlyVisionSources } from '../../src/game/visibility';
@@ -17,12 +16,11 @@ describe('movement, diplomacy and combat invariants', () => {
     expect(issueMoveOrder(c,'a',100,300).ok).toBe(true);
     stepMovement(c,1/1800); expect(a.x).toBeLessThan(200); expect(a.z).toBe(100);
   });
-  it('requires physical arrival for capture, extraction and production stacking', () => {
+  it('requires physical arrival for capture and production stacking', () => {
     const c=fixture(); const a=c.state.armies.a=army('a',1,260,100);
     c.state.provinceOwners[10]=2;c.state.relations['1:2']='war';
     expect(stepCapture(c)).toEqual([]); c.state.provinceOwners[10]=1;
-    c.state.resourceNodes[1]={id:1,kind:'metal',x:100,z:100,remaining:100,initialAmount:100,provinceId:10,accessNodeId:0,controllerCountryId:1,status:'idle',extractorArmyId:null,provenance:'generatedNatural'};
-    expect(issueExtract(c,'a').ok).toBe(false);issueStop(c,'a');
+    issueStop(c,'a');
     c.state.productionQueues[10]=[{id:'q',ownerCountryId:1,unitTypeId:'infantry',progressHours:0,totalHours:1/3600}];
     stepProduction(c,1/3600);expect(a.units[0].count).toBe(3);expect(Object.keys(c.state.armies)).toHaveLength(2);
   });

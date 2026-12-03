@@ -11,10 +11,10 @@
  *    sovereign or administering power. They are not presented as independent
  *    national flags, but they always have a recognisable flag chit.
  *
- * Provenance and licensing for every vendored file: docs/flags.md.
+ * Provenance and licensing for every vendored file: CREDITS.md.
  */
 
-import { COUNTRY_FLAG } from '../../scripts/flag-registry.mjs';
+import { COUNTRY_FLAG } from '../../scripts/assets/flag-registry.mjs';
 
 const flagUrls = import.meta.glob('./assets/flags/*.svg', {
   eager: true, query: '?url', import: 'default',
@@ -25,9 +25,9 @@ const flagUrls = import.meta.glob('./assets/flags/*.svg', {
  *
  * A bare ISO code is a locally vendored flag-icons file (MIT). A dated /
  * descriptive stem is a period flag vendored from Wikimedia Commons (all
- * PD-old) specifically for this scenario — see docs/flags.md.
+ * PD-old) specifically for this scenario; see CREDITS.md.
  */
-export { COUNTRY_FLAG } from '../../scripts/flag-registry.mjs';
+export { COUNTRY_FLAG } from '../../scripts/assets/flag-registry.mjs';
 
 export function resolveFlagUrl(country: string | null | undefined): string | null {
   if (!country) return null;

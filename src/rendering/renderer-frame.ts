@@ -1,6 +1,9 @@
+import type { PerformanceMonitor } from './performance-monitor';
+
 export interface WorldFrame {
   encoder: GPUCommandEncoder;
   pass: GPURenderPassEncoder;
+  timestampQuerySet?: GPUQuerySet;
 }
 
 export function beginWorldFrame(
@@ -33,7 +36,7 @@ export function beginWorldFrame(
       endOfPassWriteIndex: 1,
     };
   }
-  return { encoder, pass: encoder.beginRenderPass(passDescriptor) };
+  return { encoder, pass: encoder.beginRenderPass(passDescriptor), timestampQuerySet };
 }
 
 export function submitWorldFrame(
@@ -49,4 +52,71 @@ export function submitWorldFrame(
     frame.encoder.copyBufferToBuffer(resolveBuffer, 0, readBuffer, 0, 16);
   }
   device.queue.submit([frame.encoder.finish()]);
+}
+
+/** Owns command submission and optional timestamp readback for a GPU device. */
+export class FrameSubmission {
+  private readonly querySet?: GPUQuerySet;
+  private readonly resolveBuffer?: GPUBuffer;
+  private readonly readBuffer?: GPUBuffer;
+  private readPending = false;
+  private countdown = 0;
+  private epoch = 0;
+  private disposed = false;
+
+  constructor(
+    private readonly device: GPUDevice,
+    timingSupported: boolean,
+    private readonly monitor: PerformanceMonitor,
+  ) {
+    if (!timingSupported) return;
+    this.querySet = device.createQuerySet({ type: 'timestamp', count: 2 });
+    this.resolveBuffer = device.createBuffer({
+      label: 'GPU frame timestamp resolve', size: 16,
+      usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC,
+    });
+    this.readBuffer = device.createBuffer({
+      label: 'GPU frame timestamp readback', size: 16,
+      usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+    });
+  }
+
+  begin(context: GPUCanvasContext, depth: GPUTexture, color: [number, number, number]): WorldFrame {
+    const querySet = this.querySet && !this.readPending && this.countdown++ % 4 === 0 ? this.querySet : undefined;
+    return beginWorldFrame(this.device, context, depth, color, querySet);
+  }
+
+  submit(frame: WorldFrame): void {
+    submitWorldFrame(this.device, frame, frame.timestampQuerySet, this.resolveBuffer, this.readBuffer);
+    if (frame.timestampQuerySet) void this.readTiming();
+  }
+
+  resetSamples(): void { this.epoch += 1; }
+
+  dispose(): void {
+    this.disposed = true;
+    this.resetSamples();
+    this.querySet?.destroy();
+    this.resolveBuffer?.destroy();
+    this.readBuffer?.destroy();
+  }
+
+  private async readTiming(): Promise<void> {
+    const buffer = this.readBuffer;
+    if (!buffer || this.readPending) return;
+    this.readPending = true;
+    const epoch = this.epoch;
+    try {
+      await buffer.mapAsync(GPUMapMode.READ);
+      if (epoch === this.epoch) {
+        const timestamps = new BigUint64Array(buffer.getMappedRange());
+        this.monitor.recordGpu(Number(timestamps[1] - timestamps[0]) / 1_000_000);
+      }
+    } catch (error) {
+      if (!this.disposed && epoch === this.epoch) console.warn('GPU timestamp readback failed', error);
+    } finally {
+      if (buffer.mapState === 'mapped') buffer.unmap();
+      this.readPending = false;
+    }
+  }
 }

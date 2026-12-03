@@ -24,14 +24,6 @@ export interface WorldCountry {
   readonly capitalProvinceId: number;
 }
 
-export interface WorldResourceNode {
-  readonly id: number;
-  readonly kind: 'stone' | 'metal' | 'oil';
-  readonly x: number;
-  readonly z: number;
-  readonly amount: number;
-}
-
 export interface CanonicalRoadNode {
   readonly id: number;
   readonly sourceNodeId: number;
@@ -100,5 +92,4 @@ export interface WorldData {
   readonly connections: Float32Array;
   /** Canonical visual/gameplay road centerlines. Legacy fixtures may omit it. */
   readonly roadNetwork?: CanonicalRoadNetwork;
-  readonly resourceNodes: readonly WorldResourceNode[];
 }

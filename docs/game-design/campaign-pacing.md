@@ -1,0 +1,30 @@
+# Campaign pacing and opening economy
+
+The target campaign length is 14 to 21 simulation days, or about 3 hours 22 minutes to 5 hours 2 minutes at the normal 100x simulation speed. Daylight follows the separate real-time visual clock.
+
+Phase II and III become available through military development or at the day 3 and day 7 fallbacks. Military research has two concurrent slots and a full branch takes 176 game hours.
+
+## Provincial economy
+
+Every province produces funds, manpower, and one of food, stone, metal, or oil. Output varies by population and geography. Nations with at least four provinces start with a producer for each resource. Smaller nations can buy resources they lack through the market.
+
+Occupied provinces produce 50% of their funds and resource output and 25% of their manpower. These rates apply until the original owner recaptures the province. The province panel displays income per game day.
+
+Industry can be built in any owned province. It increases local resource and funds output while manpower follows the province's base rate. Each level requires more materials and work.
+
+| Industry level | Resource bonus | Funds bonus | Construction time |
+| --- | ---: | ---: | ---: |
+| I | +20% | +30% | 8 game hours |
+| II | +50% | +65% | 18 game hours |
+| III | +115% | +135% | 36 game hours |
+| IV | +240% | +260% | 72 game hours |
+| V | +500% | +500% | 144 game hours |
+
+The Technology panel continues to govern military facilities, unit tiers, refits, and naval logistics. Industry is available from the province Build menu.
+
+
+## Opening balance and saves
+
+Opening reserves give countries room to build and trade, and local income supports their starting garrisons. The balance check covers every nation with territory on both compiled maps.
+
+Older saves retain their stockpiles, ownership, military facilities, and military research. Existing engineers become infantry at the same level. Retired extraction construction and research orders are cleared, and base production is regenerated from the original map.

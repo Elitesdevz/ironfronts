@@ -159,7 +159,7 @@ export function issueAttack(ctx: SimContext, command: AttackCommand): CommandRes
     const range = Math.max(26, ...army.units.map(group=>unitType(group.typeId).engagementRange));
     if (distance > range) return {ok:false,reason:'Naval target is beyond coastal combat/artillery range.'};
     if (required.some((id) => !command.confirmedWarCountryIds?.includes(id))) return {ok:false,reason:'War declaration required.',requiredWarCountryIds:required};
-    if (army.order || !['idle','extracting'].includes(army.status)) return {ok:false,reason:'Stop before firing at a naval target.'};
+    if (army.order || army.status !== 'idle') return {ok:false,reason:'Stop before firing at a naval target.'};
     for (const id of required) setRelation(ctx.state,army.ownerCountryId,id,'war');
     army.navalTargetArmyId = target.id;
     if (army.units.some(group=>unitType(group.typeId).engagementRange > 0)) army.artillery = {targetArmyId:target.id,manualTarget:true};
@@ -170,7 +170,7 @@ export function issueAttack(ctx: SimContext, command: AttackCommand): CommandRes
     return { ok: false, reason: 'War declaration required.', requiredWarCountryIds: required };
   }
 
-    if (army.status !== 'idle' && army.status !== 'extracting') {
+    if (army.status !== 'idle') {
       return { ok: false, reason: 'Artillery must be stationary.' };
     }
     const range = Math.max(...army.units.map((group) => unitType(group.typeId).engagementRange));

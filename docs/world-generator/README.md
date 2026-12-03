@@ -21,8 +21,8 @@ Current fixed configuration in `scripts/world/config.mjs`:
 | Terrain-field height | proportional to world aspect |
 | Deterministic seed | `0x49f2a631` |
 | Expected provinces | 3,303 |
-| Manifest version | 12 |
-| Generation report version | `world-generation-v12` |
+| Manifest version | 13 |
+| Generation report version | `world-generation-v13` |
 
 `public/world`, `artifacts`, and `data` are ignored outputs. Production builds invoke world generation before workspace/client compilation.
 
@@ -44,7 +44,7 @@ Terrain albedo baking also reads source material textures from `public/textures`
 
 ## Pipeline
 
-`scripts/build-world.mjs` is the orchestrator. The major stages are ordered because later outputs depend on frozen earlier fields.
+`scripts/build/build-world.mjs` is the orchestrator. The major stages are ordered because later outputs depend on frozen earlier fields.
 
 ### 1. Source validation and province rasterization
 

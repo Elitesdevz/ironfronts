@@ -26,16 +26,9 @@ function minimalState(): GameState {
     armies: {
       'army-1': {
         id: 'army-1', ownerCountryId: 24, name: '1st Army', x: 100, z: 200,
-        graphNodeId: 5, status: 'idle', order: null, extractingNodeId: null,
+        graphNodeId: 5, status: 'idle', order: null,
         navalCrossing: null, stance: 'attack-defend', inSupply: true,
         units: [{ typeId: 'infantry', count: 4, hp: 400, experience: 0 }],
-      },
-    },
-    resourceNodes: {
-      7: {
-        id: 7, kind: 'metal', x: 120, z: 210, remaining: 145, initialAmount: 145,
-        controllerCountryId: 24, provinceId: 294, accessNodeId: 5,
-        extractorArmyId: null, status: 'idle', provenance: 'generatedNatural',
       },
     },
     relations: {}, provinceDevastation: {}, provinceEconomies: {},

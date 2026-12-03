@@ -39,7 +39,7 @@ export interface MenuHandlers {
  */
 const TRANSITION_TIMEOUT_MS = 680;
 
-export function mountMenu(handlers: MenuHandlers): void {
+export function mountMenu(handlers: MenuHandlers): { show(): void } {
   const root = requiredId<HTMLElement>('menu-root');
   const brand = document.querySelector<HTMLElement>('.brand');
   const masterVolume = document.getElementById('ifm-master-volume') as HTMLInputElement | null;
@@ -478,6 +478,13 @@ export function mountMenu(handlers: MenuHandlers): void {
     }
   }
 
+  function show(): void {
+    resetToMainScreen();
+    root.hidden = false;
+    root.style.opacity = '1';
+    if (brand) brand.hidden = true;
+  }
+
   async function launch(countryId: number): Promise<void> {
     playCue('confirm');
     root.style.transition = 'opacity .5s ease';
@@ -491,10 +498,7 @@ export function mountMenu(handlers: MenuHandlers): void {
     } catch (error) {
       // The launch was abandoned (e.g. "Return to Command"). Bring the menu
       // back on its primary screen with interaction fully restored.
-      resetToMainScreen();
-      root.hidden = false;
-      root.style.opacity = '1';
-      if (brand) brand.hidden = true;
+      show();
       throw error;
     }
   }
@@ -513,6 +517,7 @@ export function mountMenu(handlers: MenuHandlers): void {
   }
 
   document.getElementById('ifm-apply-settings')?.addEventListener('click', () => playCue('confirm'));
+  return { show };
 }
 
 function requiredId<T extends HTMLElement>(id: string): T {

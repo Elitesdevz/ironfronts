@@ -2,12 +2,10 @@ import { describe, expect, it, beforeAll } from 'vitest';
 import { GameSession } from '../../src/game/game-session';
 import { stepCombat } from '../../src/game/combat';
 import { stackUnitCount } from '../../src/game/units/army';
-import { nearestNode } from '../../src/game/movement/graph';
 import { remainingOrderTravelHours } from '../../src/game/units/movement';
-import { GAME_PACE } from '../../src/game/pacing';
 import { buildScenarioSelection } from '../../src/game/scenario-catalog';
 import { CATALOG_COUNTRY_BY_NAME } from '../../src/game/data/countries.generated';
-import { loadWorld, type LoadedWorld } from './load-world';
+import { loadWorld, type LoadedWorld } from '../helpers/load-world';
 
 const SPAIN = CATALOG_COUNTRY_BY_NAME.get('spain')!.id;
 let world: LoadedWorld;
@@ -55,34 +53,6 @@ describe('gameplay vertical slice', () => {
     expect(startNode).toBeGreaterThanOrEqual(0);
   });
 
-  it('engineers increase renewable province production', () => {
-    const s = spainSession();
-    const entry = Object.entries(s.state.provinceEconomies ?? {}).find(([provinceId, economy]) =>
-      s.state.provinceOwners[Number(provinceId)] === SPAIN
-      && economy.baseProduction.stone > 0);
-    expect(entry).toBeDefined();
-    const provinceId = Number(entry![0]);
-    const province = world.provinces.find((candidate) => candidate.id === provinceId)!;
-    const centerNode = nearestNode(s.graph, province.center[0], province.center[1]);
-    // Province extraction is assigned at the province-centre road node.
-    const engineers = {
-      id: 'test-eng', ownerCountryId: SPAIN, name: 'Miners',
-      x: s.graph.nodeX[centerNode], z: s.graph.nodeZ[centerNode], graphNodeId: centerNode,
-      units: [{ typeId: 'engineer', count: 3, hp: 240, experience: 0 }],
-      status: 'idle' as const, order: null, extractingNodeId: null, extractionAssignment: null,
-    };
-    s.state.armies['test-eng'] = engineers;
-
-    const before = s.state.countries[SPAIN].stockpile.stone;
-    const incomeBefore = s.state.countries[SPAIN].income.stone;
-    const start = s.orderExtract(SPAIN, 'test-eng', 'stone');
-    expect(start.ok).toBe(true);
-    expect(engineers.extractionAssignment).toEqual({ provinceId, resource: 'stone' });
-    s.tick(GAME_PACE.clock.incomeRefreshHours);
-    expect(s.state.countries[SPAIN].income.stone).toBeGreaterThan(incomeBefore);
-    expect(s.state.countries[SPAIN].stockpile.stone).toBeGreaterThan(before);
-  });
-
   it('a city produces a unit that spawns and auto-stacks', () => {
     const s = spainSession();
     // Find the player province with a tank plant (the capital).
@@ -108,24 +78,6 @@ describe('gameplay vertical slice', () => {
     expect(Object.keys(s.state.armies).length).toBeGreaterThanOrEqual(armiesBefore);
   });
 
-  it('guarantees a strategic baseline for selectable countries', () => {
-    const s = spainSession();
-    const economies = s.state.provinceEconomies!;
-    const hasResource = (countryId: number, kind: 'stone' | 'metal'): boolean =>
-      world.provinces.some((province) => s.state.provinceOwners[province.id] === countryId
-        && economies[province.id].baseProduction[kind] > 0);
-    // Province economies normalize every selectable nation up front.
-    for (const kind of ['stone', 'metal'] as const) {
-      expect(hasResource(SPAIN, kind)).toBe(true);
-    }
-
-    // A non-selectable minor promoted to AI receives the same strategic floor.
-    const aiId = s.enableNearbyAi(SPAIN)!;
-    for (const kind of ['stone', 'metal'] as const) {
-      expect(hasResource(aiId, kind)).toBe(true);
-    }
-  });
-
   it('hostile stacks at the same node fight and one is destroyed; capture flips ownership', () => {
     const s = spainSession();
     const enemyId = s.enableNearbyAi(SPAIN);
@@ -148,12 +100,12 @@ describe('gameplay vertical slice', () => {
       id: 'sp-strike', ownerCountryId: SPAIN, name: 'Strike', ...at,
       units: [{ typeId: 'medium-tank', count: 4, hp: 760, experience: 0 },
         { typeId: 'infantry', count: 6, hp: 600, experience: 0 }],
-      status: 'idle', order: null, extractingNodeId: null,
+      status: 'idle', order: null,
     };
     s.state.armies['en-weak'] = {
       id: 'en-weak', ownerCountryId: enemyId!, name: 'Militia', ...at,
       units: [{ typeId: 'infantry', count: 2, hp: 200, experience: 0 }],
-      status: 'idle', order: null, extractingNodeId: null,
+      status: 'idle', order: null,
     };
 
     for (let interval = 0; interval < 50_000 && s.state.armies['en-weak'] && s.state.armies['en-weak'].status !== 'retreating'; interval += 1) {
@@ -183,7 +135,7 @@ describe('gameplay vertical slice', () => {
       id: 'sp-rest', ownerCountryId: SPAIN, name: 'Garrison',
       x: s.graph.nodeX[restNode], z: s.graph.nodeZ[restNode], graphNodeId: restNode,
       units: [{ typeId: 'infantry', count: 3, hp: 300, experience: 0 }],
-      status: 'idle', order: null, extractingNodeId: null,
+      status: 'idle', order: null,
     };
     const moverUnits = stackUnitCount(mover);
     const res = s.orderMove(SPAIN, mover.id, s.graph.nodeX[restNode], s.graph.nodeZ[restNode], 'move');
@@ -206,7 +158,7 @@ describe('gameplay vertical slice', () => {
       id: 'sp-twin', ownerCountryId: SPAIN, name: 'Twin',
       x: a2.x, z: a2.z, graphNodeId: a2.graphNodeId,
       units: [{ typeId: 'infantry', count: 1, hp: 100, experience: 0 }],
-      status: 'idle', order: null, extractingNodeId: null,
+      status: 'idle', order: null,
     };
     s2.tick(6 / 1800);
     expect(s2.state.armies['sp-twin']).toBeDefined();
@@ -225,7 +177,7 @@ describe('gameplay vertical slice', () => {
       id: 'sp-rest', ownerCountryId: SPAIN, name: 'Garrison',
       x: s.graph.nodeX[restNode] + 8, z: s.graph.nodeZ[restNode] + 8, graphNodeId: restNode + 1_000_000,
       units: [{ typeId: 'infantry', count: 3, hp: 300, experience: 0 }],
-      status: 'idle', order: null, extractingNodeId: null,
+      status: 'idle', order: null,
     };
     const moverUnits = stackUnitCount(mover);
     const res = s.orderMove(SPAIN, mover.id, s.graph.nodeX[restNode], s.graph.nodeZ[restNode], 'move');

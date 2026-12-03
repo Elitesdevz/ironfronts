@@ -25,9 +25,7 @@ export type Stockpile = Record<ResourceKey, number>;
 export type PhysicalResource = 'food' | 'stone' | 'metal' | 'oil';
 export type UpkeepResource = 'funds' | 'food' | 'metal' | 'oil';
 export type ResourcePotential = Record<PhysicalResource, number>;
-export type ResourceBuildingId = 'fields' | 'quarry' | 'mine' | 'oilPump';
-export type ResourceBuildingTiers = Record<ResourceBuildingId, number>;
-export type TechnologyBranch = 'infantry' | 'resources' | 'resourceBuildings' | 'training' | 'hybrid' | 'armored' | 'navy';
+export type TechnologyBranch = 'infantry' | 'training' | 'hybrid' | 'armored' | 'navy';
 export type TechnologyLevels = Record<TechnologyBranch, number>;
 
 export interface ResearchState {
@@ -46,14 +44,11 @@ export interface ResourceShortageState {
 export type ShortageLedger = Record<UpkeepResource, ResourceShortageState>;
 
 export interface ProvinceEconomy {
-  resourcePotential: ResourcePotential;
+  resource?: PhysicalResource;
   /** Permanent scenario-start baseline; it transfers with the province. */
   baseProduction: Stockpile;
-  resourceBuildings: ResourceBuildingTiers;
   productionCapacity: number;
   constructionCapacity: number;
-  /** Playable-country fallback sites that may produce below the normal cutoff. */
-  normalizedOpeningSites?: PhysicalResource[];
 }
 
 /**
@@ -110,17 +105,18 @@ export interface ProvinceBuildings {
    *  strike can be aimed within. Additive field — pre-missile v2 saves default
    *  it to 0 on load (see GameSession.restore), no GAME_VERSION bump. */
   missileSite: number;
+  industry?: number;
 }
 
 /** One queued building. Same capture rule as a `ProductionOrder`: it belongs to
  *  the country that paid, and is voided if that country loses the province. */
 export interface ConstructionOrder {
   readonly id: string;
-  readonly buildingId: keyof ProvinceBuildings | ResourceBuildingId;
+  readonly buildingId: keyof ProvinceBuildings;
   readonly ownerCountryId: number;
   progressWork?: number;
   readonly totalWork?: number;
-  /** Resource upgrades carry their intended level so future tiers may queue. */
+  /** Queued upgrades record the intended level. */
   readonly targetTier?: number;
   /** @deprecated v3 fixture compatibility. */
   progressHours?: number;
@@ -145,35 +141,6 @@ export interface ProductionOrder {
   progressHours?: number;
   /** @deprecated v3 fixture compatibility. */
   readonly totalHours?: number;
-}
-
-export type ResourceNodeStatus = 'idle' | 'secured' | 'extracting' | 'exhausted';
-
-/** How a deposit came to exist. */
-export type ResourceProvenance = 'generatedNatural' | 'scenarioGuarantee';
-
-export interface ResourceNodeState {
-  readonly id: number;
-  readonly kind: 'stone' | 'metal' | 'oil';
-  readonly x: number;
-  readonly z: number;
-  remaining: number;
-  readonly initialAmount: number;
-  /**
-   * Country that currently controls the node. Initial value is the owner of
-   * the province the node physically sits in — point-in-province from the
-   * id raster, never nearest-centroid (resource blocker fix part A).
-   * 0 = uncontrolled (node in water/void — should not happen after bootstrap).
-   */
-  controllerCountryId: number;
-  /** Raw id of the province the node sits in, or -1 for water/void. */
-  readonly provinceId: number;
-  /** Nearest reachable land movement-graph node; -1 when unreachable. */
-  readonly accessNodeId: number;
-  /** Army currently extracting here, or null. */
-  extractorArmyId: string | null;
-  status: ResourceNodeStatus;
-  readonly provenance: ResourceProvenance;
 }
 
 export type Relation = 'peace' | 'allied' | 'war';
@@ -304,11 +271,8 @@ export interface GameState {
   armies: Record<string, ArmyStack>;
   battles: Record<string, BattleState>;
   battleFronts: Record<string, BattleFrontState>;
-  /** Authoritative v4 province resource/development state. */
+  /** Permanent provincial production and local throughput. */
   provinceEconomies?: Record<number, ProvinceEconomy>;
-  /** @deprecated v3 compatibility only; v4 runtime leaves this empty. */
-  resourceNodes: Record<number, ResourceNodeState>;
-
   /** Undirected-pair relation key "a:b" with a < b (absent = peace). */
   relations: Record<string, Relation>;
 

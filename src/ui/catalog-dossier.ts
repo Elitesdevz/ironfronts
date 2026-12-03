@@ -3,26 +3,22 @@ import { createRankInsignia, catalogueLevel } from './rank-insignia';
 import { createUnitPortrait, unitFamilyId, UNIT_ROLE_NOTE } from './unit-portraits';
 
 type CatalogRecord = Record<string, unknown>;
-type BuildingId = 'barracks' | 'tankPlant' | 'ordnance' | 'missileSite' | 'fields' | 'quarry' | 'mine' | 'oilPump';
+type BuildingId = 'barracks' | 'tankPlant' | 'ordnance' | 'missileSite' | 'industry';
 
 export const BUILDING_ICON: Record<BuildingId, IconName> = {
   barracks: 'structure-barracks', tankPlant: 'structure-plant', ordnance: 'structure-ordnance',
-  missileSite: 'structure-missile', fields: 'building-fields', quarry: 'building-quarry',
-  mine: 'building-mine', oilPump: 'building-oil-pump',
+  missileSite: 'structure-missile', industry: 'industry',
 };
 
 const BUILDING_DESCRIPTION: Record<BuildingId, string> = {
-  barracks: 'Trains infantry and engineers. Higher tiers support the matching unit level.',
+  barracks: 'Trains infantry and militia. Higher tiers support the matching unit level.',
   tankPlant: 'Produces reconnaissance vehicles and tanks. Higher tiers support more advanced vehicles.',
   ordnance: 'Produces artillery and contributes to strategic ordnance capacity.',
   missileSite: 'Stores strategic warheads and enables long-range strikes.',
-  fields: 'Develops local farmland and increases food production.',
-  quarry: 'Develops exposed stone deposits and increases stone production.',
-  mine: 'Develops mineral deposits and increases metal production.',
-  oilPump: 'Develops petroleum deposits and increases oil production.',
+  industry: 'Increases local funds and resource production. Available in any owned province, up to level 5.',
 };
 const BUILDING_UNLOCKS: Partial<Record<BuildingId, readonly [string, string][]>> = {
-  barracks: [['infantry', 'Infantry'], ['engineer', 'Engineer']],
+  barracks: [['infantry', 'Infantry'], ['militia', 'Militia']],
   tankPlant: [['armored-car', 'Armored car'], ['light-tank', 'Light tank'], ['medium-tank', 'Medium tank']],
   ordnance: [['artillery', 'Artillery']],
 };

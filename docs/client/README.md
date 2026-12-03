@@ -65,7 +65,7 @@ It exposes session, login, register, logout, lobby, join, and game-connect opera
 `GameConnection` owns the WebSocket and exact authoritative replica.
 
 - Obtains a fresh connection descriptor/ticket from the auth server.
-- Requires protocol version 3.
+- Requires protocol version 6.
 - Opens the socket and authenticates immediately.
 - Times initial connection out after 10 seconds.
 - Runtime-validates every server message.
@@ -73,7 +73,7 @@ It exposes session, login, register, logout, lobby, join, and game-connect opera
 - Applies a delta only when `fromRevision` matches the current revision.
 - Requests a full resync on a revision gap.
 - Resolves command callbacks from `commandAck`.
-- Times commands out locally after five seconds.
+- Times commands out locally after fifteen seconds.
 - On an established connection loss, retries after one second; failed reconnect attempts retry every 2.5 seconds.
 - Settles every pending command as failed when a socket closes.
 
@@ -120,7 +120,7 @@ An army formation uses at most four 3D model slots. Visual categories are infant
 
 ## Clock and environment
 
-The civil clock derives from the persisted simulation timeline. `InterpolatedGameClock` interpolates server samples at the announced simulation speed and freezes stale prediction. Debug epoch changes snap by generation. New samples correct drift gradually at at most 10% faster/slower display speed, avoiding hand jumps. The fixed server UTC offset is used for day/hour/minute display.
+The HUD time and sunlight follow the visual clock, which defaults to the server's real time and timezone. The campaign day counter uses elapsed gameplay time at 100×. The client interpolates visual clock samples at 1×, corrects drift gradually, and freezes when the connection goes stale. Inspector changes to the visual clock apply immediately.
 
 The client freezes the renderer's independent demo time cycle and drives lighting from the interpolated server clock. Rain is currently a presentation/debug control rather than an authoritative gameplay system.
 
@@ -130,7 +130,7 @@ The client freezes the renderer's independent demo time cycle and drives lightin
 
 Browser autoplay restrictions are handled by priming menu music/assets and retrying unlock on the first real pointer/keyboard interaction. UI sample failures fall back to generated oscillator/noise cues. Ambience includes wind, rain, and proximity-driven ocean. Thunder is a spatial HRTF proof of concept.
 
-`MusicDirector` is a state machine for menu, opening, peace, and war. It avoids a recent-history window of four tracks, waits a state-specific randomized gap between tracks, and tries remote official sources before local archive fallbacks. Credits and redistribution terms are in `AUDIO_CREDITS.md`.
+`MusicDirector` is a state machine for menu, opening, peace, and war. It avoids a recent-history window of four tracks, waits a state-specific randomized gap between tracks, and tries remote official sources before local archive fallbacks.
 
 ## Preferences
 
@@ -152,15 +152,15 @@ Storage reads/writes are guarded so privacy modes or unavailable local storage d
 | WASD / arrow keys | Pan relative to camera |
 | M with an army selected | Enter move targeting |
 | S with an army selected | Stop order |
-| E with an army selected | Extract |
 | Escape | Deselect army/cancel selection context |
 
-Debug controls are available to authenticated players only on a deployment
-with `IRONFRONTS_DEBUG_CONTROLS_ENABLED=true`:
+Debug controls are available to the authenticated admin account on a deployment
+with `IRONFRONTS_DEBUG_CONTROLS_ENABLED=true`.
 
-- Ctrl+D+E opens/closes the inspector; there is no visible debug button.
+- Press **Ctrl+D**, then **E**, to toggle the World Inspector. The System menu also offers inspector access when available.
+- In the **World** tab, **Campaign Speed** offers **1× Original pace**, **100× Campaign default**, and custom speeds. The chosen value applies to the live campaign for every player. Daylight, weather, periodic saves, and downtime catch-up use real time.
 - `[` and `]` cycle renderer debug views while it is open.
-- Inspector tabs cover world layers and graphs, the unified world clock and
+- Inspector tabs cover world layers and graphs, the visual clock and
   persistent weather, server health, explicit cheats, and renderer/audio diagnostics.
 
 URL parameters and development mode do not grant debug access.
@@ -181,7 +181,7 @@ See [Rendering](rendering.md) for GPU/world details and [Game-server protocol](.
 
 ## Responsive command UI regression check
 
-With `npm run client:dev` running, execute:
+With `npm run dev` running, execute:
 
 ```sh
 IRONFRONTS_BROWSER=/path/to/chrome node scripts/qa/command-ui-check.mjs

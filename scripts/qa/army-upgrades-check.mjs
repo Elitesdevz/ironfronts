@@ -1,4 +1,4 @@
-/** Real DOM check for the upgrade quote at phone and desktop widths. Run against client:dev. */
+/** Real DOM check for the upgrade quote at phone and desktop widths. Run against dev. */
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 const origin = process.argv[2] ?? 'http://127.0.0.1:5173';

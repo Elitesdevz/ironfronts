@@ -1,0 +1,366 @@
+import { ArmyPicker } from '../client/army-picker';
+import type { ArmyPickEntry } from './army-motion';
+import type { StrategyCamera } from './camera';
+import { EFFECT_STRIDE } from './combat-effects';
+import { createInstanceLayer } from './instance-layer';
+import { landStateForFlags } from './land-animation';
+import { loadLandModel, loadLandEffects, type LandModel } from './land-model';
+import type { RenderCategory } from './performance-monitor';
+import type { InstanceLayer } from './renderer-types';
+import type { WorldManifest } from './types';
+import { sphereIntersectsFrustum, worldCopies } from './visibility';
+
+export const COMBAT_EFFECT_MAX_DISTANCE = 5_000;
+const emptyModels = new Float32Array();
+
+type DrawCopies = (pass: GPURenderPassEncoder, count: number, instances: number, category: RenderCategory, copyMask?: number) => void;
+
+interface ArmyVisibility {
+  frustumPlanes: Float32Array;
+  chunkIntersectsView(x: number, z: number, radius: number): boolean;
+}
+
+interface ArmyPipelines {
+  landShadowPipeline: GPURenderPipeline;
+  armyModelPipeline: GPURenderPipeline;
+  landModelPipeline: GPURenderPipeline;
+  combatEffectPipeline: GPURenderPipeline;
+  armyCompositionPipeline: GPURenderPipeline;
+  armyMarkerPipeline: GPURenderPipeline;
+}
+
+/** Owns dynamic overlay buffers and land model presentation for one renderer. */
+export class ArmyOverlays {
+  private combatMaterial?: GPUBindGroup;
+  /** Dynamic army-stack markers. Fixed capacity; only the used prefix is
+   *  drawn. Rewritten from authoritative GameState when the army set changes. */
+  private armyMarkers?: InstanceLayer;
+  private armyModels?: InstanceLayer;
+  /** Frustum-culled subset of armyModels actually drawn — see updateVisibleModelKind(null, ...). */
+  private visibleArmyModels?: InstanceLayer;
+  private readonly landUnits: Array<{
+    kind: number; family: string; model?: LandModel; layer?: InstanceLayer;
+    state: { sourceRevision: number; cameraRevision: number; copyMask?:number }; scratch: Float32Array;
+  }> = ['infantry','armored-car','tank','artillery','transport','militia','light-tank','battleship','destroyer','submarine'].map((family,index) => ({
+    family, kind: index >= 5 ? index + 2 : index === 4 ? 5 : index, state: { sourceRevision: -1, cameraRevision: -1 }, scratch: new Float32Array(4096*16),
+  }));
+  /** One bit per loaded model family, including naval transport. */
+  private armyModelMode = 0;
+  private static readonly ARMY_MARKER_CAPACITY = 1_024;
+  private static readonly ARMY_MODEL_CAPACITY = 4_096;
+  private static readonly ARMY_MODEL_VERTEX_COUNT = 6 * 36;
+  private readonly armyModelSource = new Float32Array(ArmyOverlays.ARMY_MODEL_CAPACITY * 16);
+  private armyModelSourceCount = 0;
+  private readonly landTransitions = new Map<number,{state:number;previous:number;at:number}>();
+  private readonly armyUploadScratch = new Float32Array(4096*16);
+  private landGhosts: Array<{records:Float32Array;until:number}> = [];
+  private armyModelSourceRevision = 0;
+  private readonly visibleArmyModelState = { sourceRevision: -1, cameraRevision: -1 };
+  private readonly visibleArmyModelScratch = new Float32Array(ArmyOverlays.ARMY_MODEL_CAPACITY * 16);
+  /** Pooled world-space combat effects (see CombatEffectPool). 12 floats each. */
+  private combatEffects?: InstanceLayer;
+  private static readonly COMBAT_EFFECT_CAPACITY = 384;
+  /** Own-army movement/attack routes (line mode 3), one LineRecord per segment. */
+  private routeLines?: InstanceLayer;
+  private static readonly ROUTE_SEGMENT_CAPACITY = 4_096;
+  private static readonly ROUTE_MAX_DISTANCE = 6_400;
+
+  constructor(
+    private readonly device: GPUDevice,
+    private readonly lineLayout: GPUBindGroupLayout,
+    private readonly camera: StrategyCamera,
+    private readonly world: WorldManifest['world'],
+  ) {}
+
+  async warmModels(landModelLayout: GPUBindGroupLayout, combatMaterialLayout: GPUBindGroupLayout): Promise<void> {
+    await Promise.all(this.landUnits.map(async (unit) => {
+      try { unit.model = await loadLandModel(this.device, landModelLayout, unit.family); }
+      catch (error) { console.warn('Could not load ' + unit.family + '; using procedural fallback.', error); }
+    }));
+    this.combatMaterial = await loadLandEffects(this.device, combatMaterialLayout);
+  }
+
+  /** Allocate the fixed-capacity army-marker instance buffer (7 vec4f per
+   *  stack). `setArmyMarkers` fills only the used prefix each update. */
+  initialize(): void {
+    const zero = new Float32Array(ArmyOverlays.ARMY_MARKER_CAPACITY * 28);
+    this.armyMarkers = createInstanceLayer(this.device,
+      'army stack markers', zero.buffer as ArrayBuffer, 0, 0, this.lineLayout,
+    );
+    const zeroModels = new Float32Array(ArmyOverlays.ARMY_MODEL_CAPACITY * 16);
+    this.armyModels = createInstanceLayer(this.device,
+      'army formation models', zeroModels.buffer as ArrayBuffer, 0, 0, this.lineLayout,
+    );
+    this.visibleArmyModels = createInstanceLayer(this.device,
+      'visible army formation models', zeroModels.buffer as ArrayBuffer, 0, 0, this.lineLayout,
+    );
+    for (const unit of this.landUnits) {
+      unit.layer = createInstanceLayer(this.device, `visible ${unit.family}`,zeroModels.buffer as ArrayBuffer,0,unit.kind,this.lineLayout);
+    }
+    const zeroRoutes = new Float32Array(ArmyOverlays.ROUTE_SEGMENT_CAPACITY * 8);
+    this.routeLines = createInstanceLayer(this.device,
+      'order routes', zeroRoutes.buffer as ArrayBuffer, 0, 3, this.lineLayout,
+    );
+    const zeroEffects = new Float32Array(ArmyOverlays.COMBAT_EFFECT_CAPACITY * EFFECT_STRIDE);
+    this.combatEffects = createInstanceLayer(this.device,
+      'combat effects', zeroEffects.buffer as ArrayBuffer, 0, 0, this.lineLayout,
+    );
+  }
+
+  /**
+   * Replace the drawn combat effects. `records` is EFFECT_STRIDE floats per instance
+   * (see combatEffectShader); `count` is the used prefix. One buffer write.
+   */
+  setCombatEffects(records: Float32Array, count: number): void {
+    if (!this.combatEffects) return;
+    const capped = Math.min(count, ArmyOverlays.COMBAT_EFFECT_CAPACITY);
+    if (capped > 0) {
+      this.device.queue.writeBuffer(
+        this.combatEffects.buffer, 0,
+        records.buffer as ArrayBuffer, records.byteOffset, capped * EFFECT_STRIDE * 4,
+      );
+    }
+    this.device.queue.writeBuffer(
+      this.combatEffects.params, 0, new Uint32Array([Math.max(1, capped), 0, 1, 0]),
+    );
+    this.combatEffects.count = capped;
+  }
+  /**
+   * Replace the drawn order-route polylines. `records` is 8 floats per segment
+   * (LineRecord: a = x0,z0,x1,z1; b = colorFlag, dim, retreatFlag, 0), where
+   * colorFlag 0 = move / 1 = attack, dim > 0.5 = a non-selected army's route,
+   * retreatFlag > 0.5 = withdrawal. One buffer write, no pipeline churn.
+   */
+  setOrderRoutes(records: Float32Array, count: number): void {
+    if (!this.routeLines) return;
+    const capped = Math.min(count, ArmyOverlays.ROUTE_SEGMENT_CAPACITY);
+    if (capped > 0) {
+      this.device.queue.writeBuffer(
+        this.routeLines.buffer, 0,
+        records.buffer as ArrayBuffer, records.byteOffset, capped * 8 * 4,
+      );
+    }
+    this.device.queue.writeBuffer(
+      this.routeLines.params, 0, new Uint32Array([Math.max(1, capped), 3, 1, 0]),
+    );
+    this.routeLines.count = capped;
+  }
+
+  /**
+   * Replace the drawn army markers. `records` is 28 floats per stack; see
+   * `armyMarkerShader`. `count` stacks are drawn; the rest of the capacity is
+   * ignored. Cheap: one buffer write, no pipeline or bind-group churn.
+   */
+  setArmyMarkers(
+    records: Float32Array, count: number,
+    pickList: ReadonlyArray<ArmyPickEntry> | undefined,
+    elapsed: number, modelRecords: Float32Array = emptyModels, modelCount = 0,
+  ): void {
+    if (!this.armyMarkers) return;
+    const capped = Math.min(count, ArmyOverlays.ARMY_MARKER_CAPACITY);
+    if (capped > 0) {
+      for (let index = 0; index < capped; index += 1) records[index * 28 + 27] = elapsed;
+      this.device.queue.writeBuffer(
+        this.armyMarkers.buffer, 0,
+        records.buffer as ArrayBuffer, records.byteOffset, capped * 28 * 4,
+      );
+    }
+    this.device.queue.writeBuffer(
+      this.armyMarkers.params, 0, new Uint32Array([Math.max(1, capped), 0, 1, 0]),
+    );
+    this.armyMarkers.count = capped;
+    if (this.armyModels) {
+      let cappedModels = Math.min(modelCount, ArmyOverlays.ARMY_MODEL_CAPACITY);
+      this.armyUploadScratch.set(modelRecords.subarray(0,cappedModels*16));
+      modelRecords=this.armyUploadScratch;
+      this.landGhosts=this.landGhosts.filter(ghost=>ghost.until>elapsed);
+      for(const ghost of this.landGhosts){
+        const count=Math.min(ghost.records.length/16,ArmyOverlays.ARMY_MODEL_CAPACITY-cappedModels);
+        modelRecords.set(ghost.records.subarray(0,count*16),cappedModels*16);cappedModels+=count;
+      }
+      const activePhases=new Set<number>();
+      if (cappedModels > 0) {
+        for (let index = 0; index < cappedModels; index += 1) {
+          const offset=index*16;
+          const flags=modelRecords[offset+6];
+          if(modelRecords[offset+3]!==4 && !(flags&16)) {
+            const phase=modelRecords[offset+9];activePhases.add(phase);
+            const state=landStateForFlags(flags);
+            let transition=this.landTransitions.get(phase);
+            if(!transition) transition={state,previous:state,at:elapsed-.4};
+            else if(transition.state!==state)transition={state,previous:transition.state,at:elapsed};
+            this.landTransitions.set(phase,transition);
+            modelRecords[offset+6]=flags | (transition.previous<<8);
+            modelRecords[offset+10]=transition.at;
+          } else if(!(flags&16)) modelRecords[offset+10]=elapsed;
+          modelRecords[offset+15]=elapsed;
+        }
+        this.device.queue.writeBuffer(
+          this.armyModels.buffer, 0,
+          modelRecords.buffer as ArrayBuffer, modelRecords.byteOffset, cappedModels * 16 * 4,
+        );
+      }
+      for(const phase of this.landTransitions.keys())if(!activePhases.has(phase))this.landTransitions.delete(phase);
+      // mode is a bitmask of which kinds have a loaded skinned overlay, so the
+      // procedural fallback only hides for the kinds that are actually covered.
+      const modelMode = this.landUnits.reduce((mask,unit) => mask | (unit.model ? 1 << unit.kind : 0),0);
+      this.armyModelMode = modelMode;
+      this.device.queue.writeBuffer(
+        this.armyModels.params, 0, new Uint32Array([Math.max(1, cappedModels), modelMode, 1, 0]),
+      );
+      this.armyModels.count = cappedModels;
+      this.armyModelSourceCount = cappedModels;
+      if (cappedModels > 0) this.armyModelSource.set(modelRecords.subarray(0, cappedModels * 16));
+      this.armyModelSourceRevision += 1;
+      for (const unit of this.landUnits) unit.state.sourceRevision = -1;
+    }
+    this.armyPicker.update(pickList ?? [], elapsed);
+  }
+
+  /** Keep the high-poly skinned draw to infantry that can intersect the current
+   * camera frustum. The procedural models are tiny; the imported mesh is not,
+   * so submitting every army on the world map would waste millions of vertices. */
+  /**
+   * Shared by every high-detail skinned overlay (infantry, light tank, medium
+   * tank): compact the shared `armyModelSource` set down to just the
+   * instances of one `kind` that intersect the camera frustum, so the costly
+   * skinned draw only ever processes what is actually on screen.
+   */
+  /** `kind: null` matches every formation regardless of its close-range model kind. */
+  private updateVisibleModelKind(
+    kind: number | null, hasModel: boolean, layer: InstanceLayer | undefined,
+    state: { sourceRevision: number; cameraRevision: number; copyMask?:number }, scratch: Float32Array,
+    view: ArmyVisibility, mode = 0,
+  ): void {
+    if (!hasModel || !layer) return;
+    if (state.sourceRevision === this.armyModelSourceRevision
+      && state.cameraRevision === this.camera.revision) return;
+    state.sourceRevision = this.armyModelSourceRevision;
+    state.cameraRevision = this.camera.revision;
+    let visibleCount = 0;
+    state.copyMask=0;
+    const worldWidth = this.world.width;
+    for (let index = 0; index < this.armyModelSourceCount; index += 1) {
+      const sourceOffset = index * 16;
+      if (kind !== null && Math.round(this.armyModelSource[sourceOffset + 3]) !== kind) continue;
+      const x = this.armyModelSource[sourceOffset];
+      const z = this.armyModelSource[sourceOffset + 1];
+      let visible = false;
+      for (const copy of worldCopies(this.world.wrapX)) {
+        const copyX=x+(copy-1)*worldWidth;
+        const modelKind=this.armyModelSource[sourceOffset+3];
+        const inView=modelKind===5 || modelKind>=9
+          ? sphereIntersectsFrustum(view.frustumPlanes,copyX,.35,z,22)
+          : view.chunkIntersectsView(copyX,z,12);
+        if (inView) {
+          visible = true;
+          state.copyMask |= 1 << copy;
+        }
+      }
+      if (!visible) continue;
+      scratch.set(this.armyModelSource.subarray(sourceOffset, sourceOffset + 16), visibleCount * 16);
+      visibleCount += 1;
+    }
+    if (visibleCount > 0) {
+      this.device.queue.writeBuffer(layer.buffer, 0, scratch.buffer as ArrayBuffer, 0, visibleCount * 16 * 4);
+    }
+    this.device.queue.writeBuffer(layer.params, 0, new Uint32Array([Math.max(1, visibleCount), mode, 1, 0]));
+    layer.count = visibleCount;
+  }
+
+  updateVisibleUnitModels(view: ArmyVisibility): void {
+    // The procedural boxes cover every kind, so every formation on the map
+    // used to be submitted whenever the camera was merely close enough
+    // (camera.distance < armyModelDrawDistance), even the ones panned off
+    // screen — frustum-cull them into their own compacted layer exactly like
+    // the authored models below, carrying the real fallback-hide bitmask so
+    // kinds with a loaded skinned asset still hide correctly.
+    this.updateVisibleModelKind(null, true, this.visibleArmyModels,
+      this.visibleArmyModelState, this.visibleArmyModelScratch, view, this.armyModelMode);
+    for (const unit of this.landUnits) {
+      this.updateVisibleModelKind(unit.kind,Boolean(unit.model),unit.layer,unit.state,unit.scratch, view);
+    }
+  }
+
+  get modelCount(): number { return this.armyModels?.count ?? 0; }
+
+  readonly armyPicker = new ArmyPicker();
+
+  /** Called only for an authoritative destroyed event, using the last visible models. */
+  showArmyDestruction(records: Float32Array, elapsed: number): void {
+    const copy=records.slice(0,64);
+    for(let offset=0;offset<copy.length;offset+=16){
+      copy[offset+6]=16;copy[offset+9]=elapsed;copy[offset+10]=elapsed;
+      copy[offset+12]=copy[offset];copy[offset+13]=copy[offset+1];copy[offset+14]=0;
+    }
+    if(this.landGhosts.length>=32)this.landGhosts.shift();
+    this.landGhosts.push({records:copy,until:elapsed+5});
+  }
+  landWeaponSocket(kind: number): { point: readonly number[]; scale: number; pivot:readonly number[] } | undefined {
+    const model = this.landUnits.find(unit=>unit.kind===kind)?.model;
+    return model ? { point: model.fireMuzzle, scale: model.metadata.scale, pivot:model.turretPivot } : undefined;
+
+  }
+
+  drawRoutes(pass: GPURenderPassEncoder, drawCopies: DrawCopies): void {
+    if (this.routeLines && this.routeLines.count > 0 && this.camera.distance < ArmyOverlays.ROUTE_MAX_DISTANCE) {
+      pass.setBindGroup(1, this.routeLines.bindGroup);
+      drawCopies(pass, 6, this.routeLines.count, 'debugLines');
+    }
+  }
+
+  drawArmies(
+    pass: GPURenderPassEncoder, pipelines: ArmyPipelines, drawDistance: number, debugView: number,
+    drawCopies: DrawCopies, drawIndexedCopies: DrawCopies,
+  ): void {
+    // Army-stack markers: always on (they are gameplay, not an overlay), and
+    // visible further out than the resource overlay. The shader fades the last
+    // stretch before strategic altitude.
+    if (this.visibleArmyModels && this.visibleArmyModels.count > 0
+      && this.camera.distance < drawDistance) {
+      pass.setPipeline(pipelines.landShadowPipeline);
+      pass.setBindGroup(1,this.visibleArmyModels.bindGroup);
+      drawCopies(pass,6,this.visibleArmyModels.count,'roadFurniture');
+      pass.setPipeline(pipelines.armyModelPipeline);
+      pass.setBindGroup(1, this.visibleArmyModels.bindGroup);
+      drawCopies(
+        pass, ArmyOverlays.ARMY_MODEL_VERTEX_COUNT, this.visibleArmyModels.count, 'roadFurniture',
+      );
+    }
+    for (const unit of this.landUnits) {
+      if (!unit.model || !unit.layer?.count || this.camera.distance >= drawDistance) continue;
+      let lod = this.camera.distance < 180 ? 0 : this.camera.distance < 600 ? 1 : 2;
+      while(lod<2 && unit.layer.count*unit.model.lods[lod].indexCount/3>300000)lod++;
+      const mesh = unit.model.lods[lod];
+      pass.setPipeline(pipelines.landModelPipeline);
+      pass.setBindGroup(1,unit.layer.bindGroup);
+      pass.setBindGroup(2,unit.model.resources);
+      pass.setVertexBuffer(0,mesh.positions);
+      pass.setVertexBuffer(1,mesh.normals);
+      pass.setVertexBuffer(2,mesh.texcoords);
+      pass.setVertexBuffer(3,mesh.joints);
+      pass.setVertexBuffer(4,mesh.weights);
+      pass.setIndexBuffer(mesh.indices,mesh.indexFormat);
+      drawIndexedCopies(pass,mesh.indexCount,unit.layer.count,'roadFurniture',unit.state.copyMask??0);
+    }
+    // World-space combat effects (muzzle / tracer / impact / smoke / explosion /
+    // battle markers). Drawn under the army markers so smoke never hides a
+    // stack; the CPU pool already distance-culled the transients.
+    if (this.combatMaterial && this.combatEffects && this.combatEffects.count > 0
+      && this.camera.distance < COMBAT_EFFECT_MAX_DISTANCE && debugView === 0) {
+      pass.setPipeline(pipelines.combatEffectPipeline);
+      pass.setBindGroup(1, this.combatEffects.bindGroup);
+      pass.setBindGroup(2, this.combatMaterial);
+      drawCopies(pass, 6, this.combatEffects.count, 'debugLines');
+    }
+    if (this.armyMarkers && this.armyMarkers.count > 0 && this.camera.distance < 5_000) {
+      pass.setBindGroup(1, this.armyMarkers.bindGroup);
+      if (this.camera.distance < 1_900) {
+        pass.setPipeline(pipelines.armyCompositionPipeline);
+        drawCopies(pass, 6, this.armyMarkers.count, 'debugLines');
+      }
+      pass.setPipeline(pipelines.armyMarkerPipeline);
+      drawCopies(pass, 6, this.armyMarkers.count, 'debugLines');
+    }
+  }
+}
