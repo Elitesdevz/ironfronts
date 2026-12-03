@@ -65,7 +65,7 @@ It exposes session, login, register, logout, lobby, join, and game-connect opera
 `GameConnection` owns the WebSocket and exact authoritative replica.
 
 - Obtains a fresh connection descriptor/ticket from the auth server.
-- Requires protocol version 3.
+- Requires protocol version 6.
 - Opens the socket and authenticates immediately.
 - Times initial connection out after 10 seconds.
 - Runtime-validates every server message.
@@ -73,7 +73,7 @@ It exposes session, login, register, logout, lobby, join, and game-connect opera
 - Applies a delta only when `fromRevision` matches the current revision.
 - Requests a full resync on a revision gap.
 - Resolves command callbacks from `commandAck`.
-- Times commands out locally after five seconds.
+- Times commands out locally after fifteen seconds.
 - On an established connection loss, retries after one second; failed reconnect attempts retry every 2.5 seconds.
 - Settles every pending command as failed when a socket closes.
 
@@ -130,7 +130,7 @@ The client freezes the renderer's independent demo time cycle and drives lightin
 
 Browser autoplay restrictions are handled by priming menu music/assets and retrying unlock on the first real pointer/keyboard interaction. UI sample failures fall back to generated oscillator/noise cues. Ambience includes wind, rain, and proximity-driven ocean. Thunder is a spatial HRTF proof of concept.
 
-`MusicDirector` is a state machine for menu, opening, peace, and war. It avoids a recent-history window of four tracks, waits a state-specific randomized gap between tracks, and tries remote official sources before local archive fallbacks. Credits and redistribution terms are in `AUDIO_CREDITS.md`.
+`MusicDirector` is a state machine for menu, opening, peace, and war. It avoids a recent-history window of four tracks, waits a state-specific randomized gap between tracks, and tries remote official sources before local archive fallbacks.
 
 ## Preferences
 
@@ -181,7 +181,7 @@ See [Rendering](rendering.md) for GPU/world details and [Game-server protocol](.
 
 ## Responsive command UI regression check
 
-With `npm run client:dev` running, execute:
+With `npm run dev` running, execute:
 
 ```sh
 IRONFRONTS_BROWSER=/path/to/chrome node scripts/qa/command-ui-check.mjs

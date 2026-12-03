@@ -55,15 +55,20 @@ All are ignored by git. Removing `data/game.json` resets the world/seats; removi
 |---|---|
 | `npm run dev:all` | Run the Vite client, auth watcher, and world-build/game watcher as one stack |
 | `npm run dev` | Vite client at `127.0.0.1:5173` |
-| `npm run dev:fast` | Same current Vite invocation as `dev` |
 | `npm run auth:dev` | Watch/restart auth server through `tsx` |
 | `npm run game:dev` | Watch/restart game server through `tsx` |
 | `npm run reset:data` | Ask for confirmation, then reset the repository's local `data/` directory |
 | `npm run build:world` | Compile and atomically promote `public/world` |
 | `npm run pregame:dev` | Alias for world build |
+| `npm run build:europe` | Compile the Europe campaign package |
+| `npm run pregame:europe:dev` | Build and promote the Europe package |
+| `npm run game:europe:dev` | Run the Europe game server with its package |
+| `npm run build:campaign-map` | Generate the campaign map source asset |
+| `npm run build:land-models` | Build original land army models |
+| `npm run check:land-visuals` | Check land army asset visual budgets |
 | `npm run build` | Build world, check workspace builds, root TypeScript, then Vite production assets |
 | `npm run preview` | Preview Vite production output |
-| `npm run check` | Workspace checks, root TypeScript, script lint, architecture test, and full Vitest run |
+| `npm run check` | Workspace checks, root TypeScript, script lint, dead-code audit, architecture test, and full Vitest run |
 | `npm test` | Runs `pretest` (world generation), then Vitest |
 | `npm run test:architecture` | Architecture dependency tests only |
 | `npm run lint:scripts` | ESLint over generator/QA `.mjs` scripts |
@@ -89,14 +94,17 @@ The client currently relies on the root TypeScript configuration rather than its
 | `tests/server` | Auth store, game runtime/persistence/projection, tickets/protocol |
 | `tests/client` | Replica deltas, pending command behavior, interpolated clock, world integrity |
 | `tests/game` | State/scenario/world graph, commands, movement, visibility, combat/retreat, economy/construction/resources |
-| Root renderer-support tests | Camera, picking, quality, labels, environment, performance accounting, shaders, audio, UI presentation |
-| `tests/architecture.test.ts` | Cycles and layer/dependency/browser-global rules |
+| `tests/rendering` | Camera, picking, quality, labels, environment, performance accounting, shaders, and map presentation |
+| `tests/assets`, `tests/audio` | Asset integrity, generated assets, world package data, sound, and music |
+| `tests/client/ui`, `tests/client/menus`, `tests/client/debug` | Client interface, menus, debug controls, and lifecycle behavior |
+| `tests/integration` | Cross-feature startup, campaign, map, audio, and playtest flows |
+| `tests/architecture/architecture.test.ts` | Cycles and layer/dependency/browser-global rules |
 
 Tests run in Vitest. World-dependent tests use the generated package, which is why the root test lifecycle invokes generation first.
 
 ## Visual check
 
-`scripts/visual-check.mjs` launches Chromium, collects console/page errors, captures world/showcase/debug views, validates label/weather/time behavior, and writes screenshots plus `artifacts/visual-report.json`.
+`scripts/qa/visual-check.mjs` launches Chromium, collects console/page errors, captures world/showcase/debug views, validates label/weather/time behavior, and writes screenshots plus `artifacts/visual-report.json`.
 
 Browser variables:
 
@@ -111,7 +119,7 @@ Current limitation: the application requires an authenticated seat, while the QA
 
 ## Performance check
 
-`scripts/performance-check.mjs` uses authenticated debug handles to measure
+`scripts/qa/performance-check.mjs` uses authenticated debug handles to measure
 overview, dense urban, rain, regional, pan, orbit, zoom, and layer ablations.
 Outputs:
 

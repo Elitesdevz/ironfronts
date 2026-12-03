@@ -7,7 +7,7 @@ Hey! Ironfronts is an authoritative multiplayer grand-strategy prototype with a 
 - Persistent single-world multiplayer simulation at 10 authoritative ticks per second
 - Account registration/login with SQLite-backed HttpOnly sessions
 - Permanent country selection and short-lived, single-use gameplay tickets
-- Protocol-v3 WebSocket baselines, change-only deltas, resync, delivery-aware events, and revision acknowledgements
+- Protocol-v6 WebSocket baselines, change-only deltas, resync, delivery-aware events, and revision acknowledgements
 - Graph-based army movement, neutral-territory confirmation, pursuit, splitting, extraction, production, and construction
 - Directional close combat with ten-unit frontage, continuous damage, armor-specific damage, retreats, and artillery bombardment
 - Per-country fog-of-war projections and contact markers
@@ -24,9 +24,11 @@ The repository is an npm-workspace monorepo:
 | `apps/client` + `src/client`, `src/ui`, `src/renderer*` | Browser login/menu, authoritative replica, HUD, audio, WebGPU presentation |
 | `apps/auth-server` | Accounts, sessions, public lobby facade, gameplay-ticket issuance |
 | `apps/game-server` | Country seats, commands, simulation, fog projections, game persistence |
-| `packages/protocol` | Shared v3 gameplay schemas/types and ticket signing |
+| `packages/protocol` | Shared v6 gameplay schemas/types and ticket signing |
 | `packages/game-core` + `src/game` | Browser-free authoritative rules and plain game state |
-| `scripts/world`, `scripts/infrastructure` | Offline world compiler |
+| `scripts/build`, `scripts/world`, `scripts/infrastructure` | Offline world and model build pipeline |
+| `scripts/assets`, `scripts/importers` | Asset preparation, music import, and source-data importers |
+| `scripts/dev`, `scripts/qa`, `scripts/tools` | Development orchestration, visual checks, and local utilities |
 | `material` | Immutable source geometry/topology/movement/metadata |
 
 Default local ports are client `5173`, auth `3001`, and game `3002`. The browser authenticates with the auth service, claims a country, receives a 30-second game ticket, then connects directly to the authoritative gameplay WebSocket. The game server sends only that country's filtered projection.
@@ -134,7 +136,7 @@ access, and there is no visible debug button.
 
 ## World pipeline
 
-`npm run build:world` compiles immutable `material/` data into a version-12 static package. The pipeline rasterizes province topology, generates terrain, preserves/drapes movement and visual waterways, compiles direct dirt roads/cities, places props, precomputes normals/navigation/albedo/AO, chunks render data, writes audit reports, and atomically promotes the result.
+`npm run build:world` compiles immutable `material/` data into a version-13 static package. The pipeline rasterizes province topology, generates terrain, preserves/drapes movement and visual waterways, compiles direct dirt roads/cities, places props, precomputes normals/navigation/albedo/AO, chunks render data, writes audit reports, and atomically promotes the result.
 
 The game server loads a local copy for province lookup/pathfinding/resources; the browser loads the package URL announced during its handshake. They must be identical.
 
@@ -152,13 +154,13 @@ The full handbook is indexed at [docs/README.md](docs/README.md):
 - [Development and QA](docs/development.md)
 - [Deployment](docs/deployment.md)
 
-Third-party asset terms are recorded in [visual/UI credits](docs/ASSET_CREDITS.md) and [audio credits](AUDIO_CREDITS.md).
+All asset attributions, provenance, and license details are collected in [CREDITS.md](CREDITS.md).
 
 ## Production notes
 
 The two Node services bind loopback only and expect a reverse proxy. Production needs HTTPS/WSS, exact `CLIENT_ORIGIN`, private internal game routes, high-entropy independent shared secrets, writable auth/game persistence, and an immutable world package/CDN with appropriate CORS.
 
-There is currently one authoritative game process, no horizontal scaling/leader election, no offline simulation catch-up, and no supplied container/proxy/service manifests. See [Deployment](docs/deployment.md) before exposing a build.
+There is currently one authoritative game process, no horizontal scaling/leader election, offline simulation catch-up on restore, and no supplied container/proxy/service manifests. See [Deployment](docs/deployment.md) before exposing a build.
 
 ## Source-of-truth rules
 

@@ -130,7 +130,7 @@ describe('authoritative diplomacy domain', () => {
     expect(c.state.countries[4].controller).toBe('ai');
   });
 
-  it('bounds resolved proposal history while retaining transitions', () => {
+  it('bounds diplomacy proposal history while retaining transitions', () => {
     const c = commandState();
     for (let index = 0; index < MAX_DIPLOMACY_PROPOSALS_PER_PAIR + 2; index += 1) {
       c.state.simulationTick = index * 2;

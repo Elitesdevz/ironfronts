@@ -5,7 +5,7 @@ import { CATALOG_COUNTRY_BY_NAME } from '../../src/game/data/countries.generated
 import {
   aiMemory, assess, combatStrength, indexArmies, indexProvinces,
 } from '../../src/game/ai/assessment';
-import { loadWorld, type LoadedWorld } from './load-world';
+import { loadWorld, type LoadedWorld } from '../helpers/load-world';
 import { GAME_PACE } from '../../src/game/pacing';
 
 /**

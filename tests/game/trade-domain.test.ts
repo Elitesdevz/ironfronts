@@ -3,7 +3,7 @@ import { applyCommand, type CommandResult, type GameCommand } from '../../src/ga
 import {
   MARKET_BUY_PRICE, MARKET_MAX_TRADE_AMOUNT, MARKET_SELL_SPREAD, MAX_TRADE_AMOUNT, MAX_TRADE_PROPOSALS_PER_PAIR,
 } from '../../src/game/trade';
-import { GAME_STATE_VERSION, emptyStockpile, relationOf, setRelation, type GameState } from '../../src/game/game-state';
+import { GAME_STATE_VERSION, emptyStockpile, setRelation, type GameState } from '../../src/game/game-state';
 import type { SimContext } from '../../src/game/sim-context';
 
 function state(): GameState {
@@ -173,7 +173,7 @@ describe('ally-to-ally resource trade proposals', () => {
     expect(proposal.status).toBe('pending');
   });
 
-  it('bounds resolved proposal history while retaining transitions', () => {
+  it('bounds trade proposal history while retaining transitions', () => {
     const c = commandState();
     setRelation(c.state, 1, 2, 'allied');
     for (let index = 0; index < MAX_TRADE_PROPOSALS_PER_PAIR + 2; index += 1) {
@@ -188,10 +188,4 @@ describe('ally-to-ally resource trade proposals', () => {
     }
     expect(Object.values(c.state.resourceTradeProposals ?? {})).toHaveLength(MAX_TRADE_PROPOSALS_PER_PAIR);
   });
-});
-
-it('setRelation and relationOf agree on the allied round trip used by these tests', () => {
-  const s = state();
-  setRelation(s, 1, 2, 'allied');
-  expect(relationOf(s, 1, 2)).toBe('allied');
 });

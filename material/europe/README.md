@@ -1,6 +1,6 @@
 # Europe map material
 
-This directory contains the sanitized static map and opening ownership extracted from the repository-root `www.callofwar.com.har` by `node scripts/extract-europe-har.mjs`.
+This directory contains the sanitized static map and opening ownership extracted from the repository-root `www.callofwar.com.har` by `node scripts/importers/extract-europe-har.mjs`.
 
 - Map ID: `23114_3`, version 38, 5,935 × 3,950 map units.
 - 634 provinces, 665 sea points, 53 territorial countries and 4,969 exact movement connections.
@@ -8,4 +8,4 @@ This directory contains the sanitized static map and opening ownership extracted
 - The captured opening state supplies province and sea labels, country names, colors and starting owners. Account identifiers, usernames, messages and live game state are excluded.
 - This map has no region (`rg`) assignments. The matching region files are empty.
 
-The build uses `MAP_KIND=europe node scripts/build-world.mjs` (or `npm run build:europe`) and writes `public/europe`. World remains the default map.
+The build uses `MAP_KIND=europe node scripts/build/build-world.mjs` (or `npm run build:europe`) and writes `public/europe`. World remains the default map.

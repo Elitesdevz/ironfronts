@@ -2,7 +2,7 @@
 
 This directory documents the authoritative Ironfronts game server as implemented by `apps/game-server`, `packages/game-core`, and the game-facing part of `packages/protocol`.
 
-The server owns one continuously running **World at War** game. It owns the simulation, country seats, command validation, fog-of-war projections, game state persistence, and the HTTP/WebSocket interfaces used to enter and play that game. The browser is a replica and presentation layer; it is never authoritative.
+The server runs the configured campaign profile. World at War is the default; Europe can be selected with `MAP_KIND=europe`. It owns the simulation, country seats, command validation, fog-of-war projections, game state persistence, and the HTTP/WebSocket interfaces used to enter and play. The browser is a replica and presentation layer; it is never authoritative.
 
 This documentation intentionally does not cover account/session management, browser implementation, or how the world package is generated. It does cover the server's use and validation of the generated world package because that is part of starting and preserving a game.
 
@@ -10,9 +10,8 @@ This documentation intentionally does not cover account/session management, brow
 
 - [Architecture](architecture.md): process boundaries, source layout, ownership, data flow, and extension points.
 - [Configuration and operations](operations.md): environment, startup, health, logs, deployment, shutdown, and recovery.
-- [Protocol v3](protocol.md): gameplay WebSocket, commands, messages, revisions, delivery, and errors.
+- [Protocol v6](protocol.md): gameplay WebSocket, commands, messages, revisions, delivery, and errors.
 - [Authoritative simulation](simulation.md): tick order, movement, combat, retreat, artillery, economy, production, construction, extraction, capture, AI, and fog of war.
-- [State, world loading, and persistence](persistence.md): save format, atomic writes, compatibility checks, backups, seats, and restart behavior.
 - [Validation and troubleshooting](validation.md): checks, useful diagnostics, failure modes, and invariants.
 
 ## Quick start
@@ -29,15 +28,17 @@ The default process listens on `127.0.0.1:3002`, loads authoritative world data 
 
 ## Stable contracts
 
-- Protocol version: `3`
+- Gameplay protocol version: `6`
 - Game ID: `world-at-war-2`
-- Game version: `world-at-war@3`
-- Save format and runtime snapshot version: `2`
+- Default game version: `world-at-war@4`
+- Save envelope format and runtime snapshot version: `2`; contained game state version: `4`
 - Authoritative simulation cadence: 10 ticks per real second while the process is running
 - Projection publish cadence: up to 4 updates per real second
 - Combat: continuous damage integrated in fixed 100 ms simulation steps
 
 Changing a wire shape belongs in `packages/protocol`. Changing authoritative rules belongs in `packages/game-core` / `src/game`. The server process should coordinate those modules rather than duplicate their rules.
+
+Save format, compatibility checks, atomic snapshots, and restore behavior are documented in [Configuration, operations, and persistence](operations.md#state-format-and-compatibility).
 
 ## Persistent army order queues
 

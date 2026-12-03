@@ -5,7 +5,7 @@ import { GameSession } from '../../src/game/game-session';
 import { serializeGameState, deserializeGameState } from '../../src/game/game-state';
 import { stackUnitCount } from '../../src/game/units/army';
 import { CATALOG_COUNTRY_BY_NAME } from '../../src/game/data/countries.generated';
-import { loadWorld, type LoadedWorld } from './load-world';
+import { loadWorld, type LoadedWorld } from '../helpers/load-world';
 
 const SPAIN_ID = CATALOG_COUNTRY_BY_NAME.get('spain')!.id;
 

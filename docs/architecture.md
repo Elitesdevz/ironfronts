@@ -30,7 +30,7 @@ The browser never receives the game server's full state. The auth service never 
 | `apps/auth-server` | Node HTTP authentication and lobby gateway |
 | `apps/game-server` | Authoritative simulation host and gameplay WebSocket |
 | `apps/client` | Stable Vite browser entrypoints |
-| `packages/protocol` | Shared v3 gameplay wire schemas, types, and ticket signing |
+| `packages/protocol` | Shared v6 gameplay wire schemas, types, and ticket signing |
 | `packages/game-core` | Browser-free exports for authoritative game rules |
 | `src/game` | Plain game state and domain systems used by game-core |
 | `src/client` | Browser auth API, connection, replica, clock, and remote-session adapter |
@@ -38,8 +38,9 @@ The browser never receives the game server's full state. The auth service never 
 | `src/ui`, `src/menu` | In-game HUD and pre-game menu |
 | `src/rendering`, `src/renderer.ts`, `src/shaders` | WebGPU implementation, stable renderer facade, and WGSL programs |
 | `src/audio` | Web Audio buses, ambience/effects, and music state machine |
-| `scripts/world`, `scripts/infrastructure` | Deterministic world compiler stages |
-| `scripts/qa` | Shared Playwright browser/report helpers |
+| `scripts/build`, `scripts/world`, `scripts/infrastructure` | Build entrypoints and deterministic world compiler stages |
+| `scripts/assets`, `scripts/importers` | Asset preparation and source-data importers |
+| `scripts/dev`, `scripts/qa`, `scripts/tools` | Development orchestration, validation, and local utilities |
 | `material` | Immutable source geometry, topology, movement, and metadata |
 | `public` | source static assets plus ignored generated `public/world` output |
 | `tests` | Domain, server, client, renderer-support, and architecture tests |
@@ -82,7 +83,7 @@ The generator writes a versioned `world.json` plus binary artifacts. The game se
 - Complex command/combat behavior belongs in focused submodules behind stable facades.
 - UI and rendering modules may not depend on application orchestration under `src/app`.
 
-These constraints are partly enforced by `tests/architecture.test.ts`.
+These constraints are partly enforced by `tests/architecture/architecture.test.ts`.
 
 ## Version axes
 

@@ -1,6 +1,6 @@
-# Gameplay protocol v3
+# Gameplay protocol v6
 
-The game server accepts WebSocket upgrades at `/v2/game`; the route name is retained for deployment compatibility, while every ticket and message uses protocol version 3. The server sends `hello`, a filtered `baseline`, and debug-capability state after authentication.
+The game server accepts WebSocket upgrades at `/v2/game`; the route name is retained for deployment compatibility, while every ticket and message uses protocol version 6. The server sends `hello`, a filtered `baseline`, and debug-capability state after authentication.
 
 Clients send authenticated command envelopes with a unique command ID. Commands cover move, attack, retreat, split, stop, extract, produce, build, rally, diplomacy, and strategic strikes. The server validates ownership and all game rules. A successful command is published before its acknowledgement; the acknowledgement carries the applied projection revision. Duplicate command IDs return the cached acknowledgement.
 

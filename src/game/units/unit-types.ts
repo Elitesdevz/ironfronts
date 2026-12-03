@@ -58,7 +58,7 @@ export interface UnitType {
   readonly name: string;
   readonly category: UnitCategory;
   readonly armorClass: ArmorClass;
-  /** Icon atlas key (resolved to art in the UI layer; see docs/ASSET_CREDITS.md). */
+  /** Icon atlas key (resolved to art in the UI layer; see CREDITS.md). */
   readonly icon: string;
   readonly maxHp: number;
   /** World units per game-hour on open plains with no road bonus. */

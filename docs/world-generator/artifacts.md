@@ -4,7 +4,7 @@ The compiler writes `public/world/`. `world.json` is the package index; every UR
 
 ## Manifest overview
 
-Current manifest version is `12` and contains:
+Current manifest version is `13` and contains:
 
 - source map ID/version and deterministic seed;
 - world dimensions, horizontal overlap, and wrap flag;

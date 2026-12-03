@@ -4,7 +4,7 @@ import { buildLandGraph, type LandGraph } from '../../src/game/movement/graph';
 import { TERRAIN_CLASS } from '../../src/game/world-data';
 import { resolvePlayableCountries } from '../../src/game/scenario-catalog';
 import { scenarioById } from '../../src/game/scenario-catalog';
-import { loadWorld, type LoadedWorld } from './load-world';
+import { loadWorld, type LoadedWorld } from '../helpers/load-world';
 
 let world: LoadedWorld;
 beforeAll(async () => { world = await loadWorld(); }, 60_000);

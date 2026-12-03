@@ -7,7 +7,7 @@ import { remainingOrderTravelHours } from '../../src/game/units/movement';
 import { GAME_PACE } from '../../src/game/pacing';
 import { buildScenarioSelection } from '../../src/game/scenario-catalog';
 import { CATALOG_COUNTRY_BY_NAME } from '../../src/game/data/countries.generated';
-import { loadWorld, type LoadedWorld } from './load-world';
+import { loadWorld, type LoadedWorld } from '../helpers/load-world';
 
 const SPAIN = CATALOG_COUNTRY_BY_NAME.get('spain')!.id;
 let world: LoadedWorld;

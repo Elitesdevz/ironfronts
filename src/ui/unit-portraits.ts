@@ -3,7 +3,7 @@
  *
  * Two committed layers, raster wins:
  *  - painterly PNG portraits provided by the project owner under
- *    `assets/units/<id>.png` (see docs/ASSET_CREDITS.md), bundled by Vite;
+ *    `assets/units/<id>.png` (see CREDITS.md), bundled by Vite;
  *  - original WW2-style vector portraits authored for Ironfronts, inlined as
  *    SVG, used for any roster id with no PNG and as the generic fallback.
  *
@@ -20,7 +20,7 @@ const raw = import.meta.glob('./assets/units/*.svg', {
 const portrait = (stem: string): string => raw[`./assets/units/${stem}.svg`];
 
 // Committed painterly raster portraits (hand-provided by the project owner,
-// downscaled — see docs/ASSET_CREDITS.md). These are real shipped art, so the
+// downscaled — see CREDITS.md). These are real shipped art, so the
 // glob deliberately DOES pull them into the bundle; when one exists for a unit
 // id it replaces the inline SVG in every build. Ids with no raster keep the SVG.
 const rasterUrls = import.meta.glob('./assets/units/*.png', {
@@ -33,7 +33,7 @@ export const unitFamilyId = (typeId: string): string => typeId.replace(/-l[2-8]$
 const PORTRAIT_BY_TYPE: Readonly<Record<string, string>> = {
   militia: portrait('militia'),
   battleship: portrait('battleship'),
-  destroyer: portrait('destroyer'),
+  destroyer: portrait('battleship'),
   submarine: portrait('submarine'),
   transport: portrait('transport'),
   infantry: portrait('infantry'),

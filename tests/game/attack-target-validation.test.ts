@@ -102,7 +102,8 @@ describe('attack target validation', () => {
   it('does not reject an attack on a hostile-held province on ownership grounds', () => {
     const c = ctx([army('p', 1, 100, 100, 0)], { 20: 2 });
     const result = issueAttack(c, { type: 'attackArmy', countryId: 1, armyId: 'p', target: { kind: 'province', provinceId: 20 } });
-    expect(result.reason ?? '').not.toMatch(/already hold|own/i);
+    expect(result).toMatchObject({ ok: false, requiredWarCountryIds: [2] });
+    expect(c.state.armies.p.order).toBeNull();
   });
 
   it('requires confirmation before declaring war and routes to the clicked point', () => {
