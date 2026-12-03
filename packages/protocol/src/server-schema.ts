@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { ServerMessage } from './index';
+import type { ServerMessage } from './server-messages';
 
 const finite = z.number().finite();
 const nonnegative = finite.nonnegative();

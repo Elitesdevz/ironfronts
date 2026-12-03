@@ -79,7 +79,8 @@ describe('menu interaction stability', () => {
     // launch() calls it when onLaunch rejects (Return to Command).
     const launchBody = menu.slice(menu.indexOf('async function launch('), menu.indexOf('async function deploy('));
     expect(launchBody).toContain('catch (error)');
-    expect(launchBody).toContain('resetToMainScreen();');
+    expect(launchBody).toContain('show();');
+    expect(menu.slice(menu.indexOf('function show()'), menu.indexOf('async function launch('))).toContain('resetToMainScreen();');
   });
 
   it('will not start a launch while a menu transition is animating', () => {

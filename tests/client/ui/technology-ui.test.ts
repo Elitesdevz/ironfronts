@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const root = process.cwd();
-const ui = readFileSync(path.join(root, 'src/ui/shell/game-ui.ts'), 'utf8');
+const ui = readFileSync(path.join(root, 'src/ui/shell/technology-panel.ts'), 'utf8');
 const css = readFileSync(path.join(root, 'src/ui/styles/game-ui.css'), 'utf8');
 
 describe('technology tree presentation', () => {

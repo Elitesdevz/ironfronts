@@ -4,29 +4,30 @@ import { describe, expect, it } from 'vitest';
 
 const root = process.cwd();
 const audio = readFileSync(path.join(root, 'src/audio/engine/audio-manager.ts'), 'utf8');
-const main = readFileSync(path.join(root, 'src/app/bootstrap.ts'), 'utf8');
+const selection = readFileSync(path.join(root, 'src/app/selection.ts'), 'utf8');
+const combat = readFileSync(path.join(root, 'src/app/army-presentation.ts'), 'utf8');
 const sfx = path.join(root, 'public/audio/sfx');
 
 describe('0 A.D. audio integration', () => {
   it('routes selection and movement through the UI volume bus', () => {
     expect(audio).toContain("select: '/audio/sfx/0ad-army-select.ogg'");
     expect(audio).toContain("move: '/audio/sfx/0ad-move-order.ogg'");
-    expect(main).toContain("audio.playUiCue('select')");
-    expect(main).toContain("audio.playUiCue('move')");
+    expect(selection).toContain("audio.playUiCue('select')");
+    expect(selection).toContain("audio.playUiCue('move')");
   });
 
   it('plays the selection cue when a newly selected city changes', () => {
-    const start = main.indexOf('renderer.onProvinceSelected');
-    const provinceSelection = main.slice(start, main.indexOf('renderer.onTimeOfDayChange', start));
+    const start = selection.indexOf('function selectProvince(');
+    const provinceSelection = selection.slice(start, selection.indexOf('const typingInField', start));
 
     expect(provinceSelection).toContain('const isNewProvinceSelection = info.id !== selectedProvinceId;');
     expect(provinceSelection).toContain("if (isNewProvinceSelection) void audio.playUiCue('select');");
   });
   it('plays the licensed close-battle cue through the SFX bus', () => {
     expect(audio).toContain("'close-battle': { url: '/audio/sfx/0ad-close-battle.ogg'");
-    expect(main).toContain("audio.playEffectCue('close-battle')");
+    expect(combat).toContain("audio.playEffectCue('close-battle')");
     expect(audio).not.toMatch(/victory|defeat/i);
-    expect(main).not.toMatch(/campaignOutcomeShown|playEffectCue\(won/);
+    expect(combat).not.toMatch(/campaignOutcomeShown|playEffectCue\(won/);
   });
 
   it('ships real Ogg files and attribution with the game', () => {

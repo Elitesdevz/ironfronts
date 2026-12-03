@@ -130,7 +130,7 @@ If simulation appears frozen while health responds, compare `simulationTick` acr
 
 ## Adding or changing a command
 
-1. Define and validate its client payload in `packages/protocol/src/index.ts`.
+1. Define and validate its client payload in `packages/protocol/src/client-messages.ts`. The package entrypoint re-exports it.
 2. Define the country-stamped domain command in `src/game/commands/types.ts`.
 3. Put complex validation/mutation in a focused `src/game/commands/*` module.
 4. Add only ownership gating/dispatch to `src/game/commands.ts`.

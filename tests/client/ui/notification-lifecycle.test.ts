@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { createNotifications } from '../../../src/app/notifications';
+import { createInitialState, createUiStore } from '../../../src/ui/ui-state';
+import { describe, expect, it, vi } from 'vitest';
 import {
   NOTIFICATION_TTL_MS, isSticky, autoDismissDelay,
 } from '../../../src/ui/notification-lifecycle';
@@ -34,16 +34,23 @@ describe('notification lifecycle', () => {
     expect(autoDismissDelay('combat', false)).toBe(11_000);
   });
 
-  it('the HUD wiring dismisses by id and clears timers on teardown', () => {
-    const main = readFileSync(path.join(process.cwd(), 'src/app/bootstrap.ts'), 'utf8');
-    // Manual dismiss goes through the id-based remover, not a title sweep.
-    expect(main).toContain('dismissNotification: (id) => removeNotification(id)');
-    expect(main).not.toMatch(/entry\.title !== 'Command failed'/);
-    // Every scheduled timer is torn down with the session.
-    const teardown = main.slice(main.indexOf('const teardownSession'), main.indexOf('const teardownSession') + 1500);
-    expect(teardown).toContain('clearAllNotificationTimers()');
-    // Demo fixtures now flow through the normal lifecycle, not a raw patch.
-    expect(main).toContain('for (const demo of DEMO_NOTIFICATIONS) pushNotification(');
-    expect(main).not.toContain('notifications: DEMO_NOTIFICATIONS');
+  it('dismisses by id and cancels outstanding timers on teardown', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('window', globalThis);
+    try {
+      const store = createUiStore(createInitialState());
+      const notifications = createNotifications(store);
+      notifications.pushNotification('information', 'Order received');
+      notifications.pushNotification('information', 'Another order');
+      const [first, second] = store.get().notifications;
+      notifications.removeNotification(first.id);
+      expect(store.get().notifications).toEqual([second]);
+      notifications.clearAllNotificationTimers();
+      vi.runAllTimers();
+      expect(store.get().notifications).toEqual([second]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
   });
 });

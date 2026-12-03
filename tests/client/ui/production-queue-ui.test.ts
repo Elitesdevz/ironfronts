@@ -3,8 +3,9 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const root = process.cwd();
-const gameUi = readFileSync(path.join(root, 'src/ui/shell/game-ui.ts'), 'utf8');
-const mainTs = readFileSync(path.join(root, 'src/app/bootstrap.ts'), 'utf8');
+const gameUi = readFileSync(path.join(root, 'src/ui/shell/province-panel.ts'), 'utf8');
+const catalog = readFileSync(path.join(root, 'src/app/catalog-presentation.ts'), 'utf8');
+const mainTs = readFileSync(path.join(root, 'src/app/selection-views.ts'), 'utf8');
 
 describe('0 A.D.-style production/construction queue', () => {
   it('updates persistent progress nodes instead of rebuilding them on every tick', () => {
@@ -42,8 +43,8 @@ describe('0 A.D.-style production/construction queue', () => {
   });
 
   it('computes eta from the centralized simulation rate and unified multiplier', () => {
-    expect(mainTs).toContain('GAME_PACE.clock.simulationHoursPerRealSecond');
-    expect(mainTs).toContain('(activeSession?.devSimSpeed ?? 1)');
+    expect(catalog).toContain('GAME_PACE.clock.simulationHoursPerRealSecond');
+    expect(catalog).toContain('session.devSimSpeed');
   });
 
   it('disables province actions while intent is pending and uses server affordability', () => {

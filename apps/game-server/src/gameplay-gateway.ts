@@ -1,7 +1,6 @@
 /** Gameplay WebSocket transport: upgrades, authentication, commands, and connections. */
 
 import type { IncomingMessage, Server as HttpServer } from 'node:http';
-import { timingSafeEqual } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import {
   PROTOCOL_VERSION, clientMessageSchema,
@@ -9,6 +8,7 @@ import {
 } from '@ironfronts/protocol';
 import { verifyGameTicket } from '@ironfronts/protocol/ticket';
 import type { GameRuntime } from './runtime';
+import { createAuthenticatedDispatch } from './authenticated-dispatch';
 import { config } from './config';
 import type { AuthoritativeGameClock } from './game-clock';
 import { TicketNonceStore } from './ticket-nonces';
@@ -23,13 +23,6 @@ const BACKPRESSURE_GRACE_MILLISECONDS = 10_000;
 function requestedMessageType(value: unknown): string | null {
   if (!value || typeof value !== 'object' || !('type' in value)) return null;
   return typeof value.type === 'string' ? value.type : null;
-}
-
-function passwordMatches(supplied: string, expected: string | undefined): boolean {
-  if (!expected) return false;
-  const a = Buffer.from(supplied, 'utf8');
-  const b = Buffer.from(expected, 'utf8');
-  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 export interface GameplayConnection {
@@ -74,13 +67,19 @@ export class GameplayGateway {
 
   private readonly sockets = new WebSocketServer({ noServer: true, maxPayload: 32_768 });
   private readonly usedNonces = new TicketNonceStore();
-  private readonly recentCommands = new Map<string, Map<string, ServerMessage>>();
+  private readonly dispatch: ReturnType<typeof createAuthenticatedDispatch>;
   private readonly socketIds = new WeakMap<WebSocket, number>();
   private readonly backpressureStartedAt = new WeakMap<WebSocket, number>();
   private readonly skippedSendLogged = new WeakSet<WebSocket>();
   private nextSocketId = 1;
 
   constructor(private readonly options: GameplayGatewayOptions) {
+    this.dispatch = createAuthenticatedDispatch(options, {
+      send: (connection, message) => this.send(connection, message),
+      broadcast: (message) => this.broadcast(message),
+      sendDebugState: (connection) => this.sendDebugState(connection),
+      broadcastDebugState: () => this.broadcastDebugState(),
+    });
     options.server.on('upgrade', (request, socket, head) => {
       const url = new URL(request.url ?? '/', `http://${request.headers.host ?? 'localhost'}`);
       if (url.pathname !== '/v2/game' || request.headers.origin !== options.clientOrigin) {
@@ -311,123 +310,7 @@ export class GameplayGateway {
           }
           return;
         }
-        if (message.type === 'devUnlockDebug') {
-          if (!connection.debugEntitled) {
-            this.sendSocket(socket, {
-              type: 'error', code: 'unauthorized_debug',
-              message: 'This account is not entitled to debug controls.',
-            });
-            return;
-          }
-          if (!passwordMatches(message.password, this.options.debugPassword)) {
-            this.options.log('warn', 'debug_unlock_failed', { accountId: connection.accountId, countryId: connection.countryId });
-            this.send(connection, { type: 'devDebugAccess', enabled: false, message: 'Incorrect debug password.' });
-            return;
-          }
-          if (!connection.debugEnabled) {
-            connection.debugEnabled = true;
-            connection.revision = this.options.revision();
-            connection.projection = this.options.runtime.projection(
-              connection.countryId, this.options.devSimSpeed.get(), true,
-            );
-            this.send(connection, {
-              type: 'baseline', revision: connection.revision, state: connection.projection,
-              catalogs: this.options.runtime.catalogs, clock: this.options.clock.snapshot(),
-            });
-            this.options.log('info', 'debug_unlocked', { accountId: connection.accountId, countryId: connection.countryId });
-          }
-          this.send(connection, { type: 'devDebugAccess', enabled: true, message: 'World Inspector unlocked.' });
-          this.sendDebugState(connection);
-          return;
-        }
-        if (message.type === 'devSetSimSpeed' || message.type === 'devSetClock' || message.type === 'devLinkClockTimezone') {
-          if (!connection.debugEnabled) {
-            this.sendSocket(socket, {
-              type: 'error', code: 'unauthorized_debug',
-              message: 'Debug controls are disabled on this deployment.',
-            });
-            return;
-          }
-          this.options.beforeDebugChange();
-          if (message.type === 'devSetSimSpeed') this.options.devSimSpeed.set(message.multiplier);
-          else if (message.type === 'devSetClock') this.options.clock.setEpoch(message.epochMs);
-          else this.options.clock.linkTimezone(message.timeZone);
-          this.options.publishNow();
-          this.broadcast({ type: 'clockSync', clock: this.options.clock.snapshot() });
-          this.options.saveGameInBackground();
-          this.broadcastDebugState();
-          return;
-        }
-        if (message.type === 'devSetWeather') {
-          this.options.runtime.setWeatherMode(message.mode);
-          this.options.publishNow();
-          this.options.saveGameInBackground();
-          return;
-        }
-        if (message.type === 'devCheatBuild' || message.type === 'devCheatSpawnUnit'
-          || message.type === 'devCheatGiveResource') {
-          const result = message.type === 'devCheatBuild'
-            ? this.options.runtime.cheatBuild(message.provinceId, message.buildingId, message.level)
-            : message.type === 'devCheatSpawnUnit'
-              ? this.options.runtime.cheatSpawnUnit(message.provinceId, message.countryId, message.unitTypeId)
-              : this.options.runtime.cheatGiveResource(message.countryId, message.resource, message.amount);
-          const action = message.type === 'devCheatBuild' ? 'build'
-            : message.type === 'devCheatSpawnUnit' ? 'spawn' : 'resource';
-          this.options.log(result.ok ? 'info' : 'warn', 'debug_cheat', {
-            action, accountId: connection.accountId, countryId: connection.countryId, result: result.message,
-          });
-          if (result.ok) {
-            this.options.publishNow();
-            this.options.saveGameInBackground();
-          }
-          this.send(connection, { type: 'devCheatResult', action, ...result });
-          return;
-        }
-        if (message.type === 'resync') {
-          this.options.log('warn', 'client_resync_requested', {
-            socketId, accountId: connection.accountId, countryId: connection.countryId,
-            clientRevision: message.afterRevision ?? null, serverRevision: this.options.revision(),
-            bufferedAmount: socket.bufferedAmount,
-          });
-          const projection = this.options.runtime.projection(
-            connection.countryId, this.options.devSimSpeed.get(), connection.debugEnabled,
-          );
-          connection.projection = projection;
-          connection.revision = this.options.revision();
-          this.sendSocket(socket, {
-            type: 'baseline', revision: connection.revision, state: projection,
-            catalogs: this.options.runtime.catalogs, clock: this.options.clock.snapshot(),
-          });
-          return;
-        }
-
-        const accountCommands = this.recentCommands.get(connection.accountId)
-          ?? new Map<string, ServerMessage>();
-        this.recentCommands.set(connection.accountId, accountCommands);
-        const existing = accountCommands.get(message.commandId);
-        if (existing) {
-          this.sendSocket(socket, existing);
-          return;
-        }
-        const commandStarted = performance.now();
-        const result = this.options.runtime.command(connection.countryId, message.command);
-        if (result.ok) { this.options.publishNow(); this.options.saveGameInBackground(); }
-        const acknowledgement: ServerMessage = {
-          type: 'commandAck', commandId: message.commandId, ok: result.ok,
-          ...(result.ok ? { appliedRevision: connection.revision } : {}),
-          ...(result.reason ? { reason: result.reason } : {}),
-          ...(result.requiredWarCountryIds?.length
-            ? { requiredWarCountryIds: result.requiredWarCountryIds } : {}),
-        };
-        accountCommands.set(message.commandId, acknowledgement);
-        if (accountCommands.size > 256) accountCommands.delete(accountCommands.keys().next().value!);
-        this.sendSocket(socket, acknowledgement);
-        this.options.log(result.ok ? 'info' : 'warn', 'command_processed', {
-          socketId, accountId: connection.accountId, countryId: connection.countryId,
-          commandId: message.commandId, commandType: message.command.type, ok: result.ok,
-          reason: result.reason ?? null, revision: connection.revision,
-          milliseconds: performance.now() - commandStarted,
-        });
+        this.dispatch(connection, socketId, message);
       } catch (error) {
         this.options.log('warn', 'invalid_client_message', {
           socketId,

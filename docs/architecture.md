@@ -34,7 +34,7 @@ The browser never receives the game server's full state. The auth service never 
 | `packages/game-core` | Browser-free exports for authoritative game rules |
 | `src/game` | Plain game state and domain systems used by game-core |
 | `src/client` | Browser auth API, connection, replica, clock, and remote-session adapter |
-| `src/app` | Browser bootstrap, launch lifecycle, and game orchestration |
+| `src/app` | Lobby bootstrap, per-campaign lifetime, input, and projection presentation |
 | `src/ui`, `src/menu` | In-game HUD and pre-game menu |
 | `src/rendering`, `src/renderer.ts`, `src/shaders` | WebGPU implementation, stable renderer facade, and WGSL programs |
 | `src/audio` | Web Audio buses, ambience/effects, and music state machine |
@@ -60,6 +60,14 @@ The browser never receives the game server's full state. The auth service never 
 `GameState` is plain serializable domain data. GPU handles, DOM objects, sockets, account password data, and world compiler structures never enter it.
 
 ## Shared boundaries
+
+### Browser launch and presentation
+
+`src/app/bootstrap.ts` mounts the lobby and delegates campaign launch. The launcher owns the pending menu request and the current attempt. Each attempt owns its socket, remote session, renderer, HUD, timers, dialogs, and listeners. Its abort signal invalidates late work. The renderer is imported when the player launches, and each campaign uses its own world asset reader and verification cache.
+
+The selection controller owns map targeting and submits commands through `RemoteGameSession`. Session presentation applies projections to the map and HUD, with separate owners for army animation, combat feedback, diplomacy, and notifications. The HUD shell mounts panels and forwards store updates through one subscription. Province, technology, and settings panels own their local DOM state.
+
+`WorldRenderer` owns the device, canvas, and drawing order. Scene geometry creates static meshes, army overlays own dynamic instance uploads and model culling, and frame submission owns command encoding and optional timestamp readback.
 
 ### `@ironfronts/protocol`
 

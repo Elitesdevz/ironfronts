@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const gameUi = readFileSync(path.join(process.cwd(), 'src/ui/shell/game-ui.ts'), 'utf8');
-const mainTs = readFileSync(path.join(process.cwd(), 'src/app/bootstrap.ts'), 'utf8');
+const gameUi = readFileSync(path.join(process.cwd(), 'src/ui/shell/settings-overlay.ts'), 'utf8');
+const mainTs = readFileSync(path.join(process.cwd(), 'src/app/campaign-inspector.ts'), 'utf8');
 
 describe('World Inspector unlock UI', () => {
   it('offers an entitled user a visible password unlock in the System menu', () => {

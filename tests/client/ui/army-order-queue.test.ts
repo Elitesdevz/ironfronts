@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const bootstrap = readFileSync(path.join(process.cwd(), 'src/app/bootstrap.ts'), 'utf8');
+const bootstrap = readFileSync(path.join(process.cwd(), 'src/app/selection.ts'), 'utf8');
 
 describe('map attack targeting and Shift order queue', () => {
   it('gives an enemy province centre priority over a co-located army marker', () => {

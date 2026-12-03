@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 /**
  * The number of building archetypes must agree in three unrelated places:
- * how many meshes the renderer allocates (src/rendering/renderer.ts), how many
+ * how many meshes the renderer allocates (src/rendering/scene-geometry.ts), how many
  * archetype bins scripts/build/build-world.mjs's chunker groups building instances
  * into, and how many branches src/rendering/scene-meshes.ts actually implements. A
  * mismatch does not error — chunk-visibility.ts's buildPropVisibility clamps
@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest';
  * whichever materials that mesh happens to have. This is a cheap, GPU-free
  * regression test against exactly that mismatch.
  */
-const renderer = readFileSync(path.join(process.cwd(), 'src/rendering/renderer.ts'), 'utf8');
+const renderer = readFileSync(path.join(process.cwd(), 'src/rendering/scene-geometry.ts'), 'utf8');
 const buildWorld = readFileSync(path.join(process.cwd(), 'scripts/build/build-world.mjs'), 'utf8');
 const sceneMeshes = readFileSync(path.join(process.cwd(), 'src/rendering/scene-meshes.ts'), 'utf8');
 
@@ -23,7 +23,7 @@ describe('building archetype count agrees across renderer, world-build chunker, 
   it('renderer buildingMeshes length matches build-world.mjs\'s chunker groupCount for buildings', () => {
     const rendererMatch = renderer.match(/buildingMeshes = Array\.from\(\{ length: (\d+) \}/);
     const chunkerMatch = buildWorld.match(/chunkInstanceRecords\(generatedInstances\.buildings,[\s\S]*?,\s*(\d+)\)/);
-    expect(rendererMatch, 'could not find buildingMeshes allocation in renderer.ts').not.toBeNull();
+    expect(rendererMatch, 'could not find buildingMeshes allocation in scene-geometry.ts').not.toBeNull();
     expect(chunkerMatch, 'could not find the buildings chunker call in build-world.mjs').not.toBeNull();
     expect(Number(rendererMatch![1])).toBe(Number(chunkerMatch![1]));
   });

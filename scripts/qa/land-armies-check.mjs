@@ -69,7 +69,7 @@ try {
   await page.waitForTimeout(1500);
   await page.screenshot({path:fileURLToPath(new URL('in-game-close.png',output))});
   const report=await page.evaluate(()=>({
-    loaded:window.landRenderer.landUnits.map(unit=>({family:unit.family,loaded:!!unit.model,
+    loaded:window.landRenderer.armyOverlays.landUnits.map(unit=>({family:unit.family,loaded:!!unit.model,
       triangles:unit.model?.lods.map(lod=>lod.indexCount/3),socket:unit.model?.fireMuzzle})),
     performance:window.landRenderer.getPerformanceSnapshot(),
     effectsPeak:window.landFxPeak??0,
@@ -122,7 +122,7 @@ try {
   await page.screenshot({path:fileURLToPath(new URL('in-game-crowded.png',output))});
   await page.evaluate(()=>{
     const r=window.landRenderer,m=window.landModels.slice(0,16);
-    r.landGhosts=[];
+    r.armyOverlays.landGhosts=[];
     const ground=r.sampleHeight(m[0],m[1]);
     m[6]=8;m[7]=Math.PI;m[11]=Math.PI;
     r.camera.minDistance=10;r.camera.minimumAltitude=ground+12;r.camera.target[1]=ground+1.7;
@@ -144,7 +144,7 @@ try {
     const m=new Float32Array([x,z,0x547b80,5,1,1,2,0,0,.27,0,0,x,z-35,12,0]);
     r.setArmyMarkers(new Float32Array(28),0,[],m,1);r.focus(x,z,55,-.8,.85);
     window.transportFixture=m;
-    return {position:sea,loaded:!!r.landUnits.find(unit=>unit.family==='transport')?.model};
+    return {position:sea,loaded:!!r.armyOverlays.landUnits.find(unit=>unit.family==='transport')?.model};
   });
   await page.waitForTimeout(1600);
   await page.screenshot({path:fileURLToPath(new URL('in-game-transport.png',output))});
@@ -158,13 +158,13 @@ try {
     const r=window.landRenderer,m=new Float32Array(9*16);
     m.set(window.landModels);m.set(window.transportFixture,8*16);
     for(let i=0;i<9;i++)m[i*16+6]=0;
-    r.landGhosts=[];r.setPerformanceLayerVisibility({trees:true,buildings:true});
+    r.armyOverlays.landGhosts=[];r.setPerformanceLayerVisibility({trees:true,buildings:true});
     r.setArmyMarkers(new Float32Array(28),0,[],m,9);
     const [x,z]=window.landCenter,ship=window.transportFixture;
     r.focus((x+ship[0])/2,(z+ship[1])/2,300,-.2,.95);
   });
   await page.waitForTimeout(1200);
-  report.combinedVisible=await page.evaluate(()=>window.landRenderer.landUnits.map(unit=>({family:unit.family,count:unit.layer.count})));
+  report.combinedVisible=await page.evaluate(()=>window.landRenderer.armyOverlays.landUnits.map(unit=>({family:unit.family,count:unit.layer.count})));
   await page.screenshot({path:fileURLToPath(new URL('in-game-combined.png',output))});
   await page.evaluate(()=>window.landRenderer.dispose());
   await writeFile(new URL('runtime-report.json',output),JSON.stringify({...report,errors},null,2));
@@ -188,6 +188,9 @@ try {
     These local timings are not a guarantee for other devices. <a href="runtime-report.json">Full runtime report</a>.</p>
     <section>${views.map(([title,file])=>`<figure><a href="${file}"><img loading="lazy" src="${file}" alt="${title}"></a><figcaption>${title}</figcaption></figure>`).join('')}</section></main></html>`);
   console.log(JSON.stringify({loaded:report.loaded,errors},null,2));
+  const combinedFamilies = ['infantry', 'armored-car', 'tank', 'artillery', 'transport'];
+  const missingCombinedFamily = combinedFamilies.some(family =>
+    !report.combinedVisible.some(unit => unit.family === family && unit.count > 0));
   if(errors.length||report.firedFamilies.length!==4||!report.effectsPeak||!report.transport.loaded
-    ||report.loaded.some(unit=>!unit.loaded)||report.combinedVisible.some(unit=>!unit.count))process.exitCode=1;
+    ||report.loaded.some(unit=>!unit.loaded)||missingCombinedFamily)process.exitCode=1;
 } finally {await browser.close();}

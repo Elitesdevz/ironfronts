@@ -3,12 +3,14 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const root = process.cwd();
-const main = readFileSync(path.join(root, 'src/app/bootstrap.ts'), 'utf8');
+const selection = readFileSync(path.join(root, 'src/app/selection.ts'), 'utf8');
+const main = readFileSync(path.join(root, 'src/app/army-presentation.ts'), 'utf8');
+const feedback = readFileSync(path.join(root, 'src/app/combat-feedback.ts'), 'utf8');
 const notifications = readFileSync(path.join(root, 'src/ui/notifications.ts'), 'utf8');
 
 describe('attack-order feedback', () => {
   it('shows the attack cursor for both identified enemies and contact-only blips', () => {
-    const fn = main.slice(main.indexOf('const updateWorldCursor ='), main.indexOf('canvas.addEventListener(\'pointermove\''));
+    const fn = selection.slice(selection.indexOf('function updateWorldCursor'), selection.indexOf('function selectProvince'));
     expect(fn).toContain('Boolean(hovered && !hovered.own)');
     expect(fn).not.toMatch(/hovered\.contact === 'visible'/);
     expect(fn).toContain('action-attack.png');
@@ -16,14 +18,14 @@ describe('attack-order feedback', () => {
   });
 
   it('lets armed attack mode pass contact-only army targets to the server', () => {
-    const branch = main.slice(main.indexOf("targetingMode === 'attack' && selectedArmyId"), main.indexOf("targetingMode === 'retreat'", main.indexOf("targetingMode === 'attack' && selectedArmyId")));
+    const branch = selection.slice(selection.indexOf("targetingMode === 'attack' && selectedArmyId"), selection.indexOf("targetingMode === 'retreat'", selection.indexOf("targetingMode === 'attack' && selectedArmyId")));
     expect(branch).toContain('session.orderAttackArmy(selectedArmyId, targetArmyId, acknowledgeAttack)');
     expect(branch).not.toContain("pickedTarget.contact !== 'visible'");
     expect(branch).not.toContain('Only a force in direct view can be attacked');
   });
 
   it('drives distinct world cursors for rally placement and ground-order aiming', () => {
-    const fn = main.slice(main.indexOf('const updateWorldCursor ='), main.indexOf('canvas.addEventListener(\'pointermove\''));
+    const fn = selection.slice(selection.indexOf('function updateWorldCursor'), selection.indexOf('function selectProvince'));
     expect(fn).toContain('cursors/cursor-rally.png');
     // Shown whenever an own city is selected and no army is armed for an
     // order — right-click sets/clears the rally directly, no arm step.
@@ -33,8 +35,8 @@ describe('attack-order feedback', () => {
   });
 
   it('acknowledges an attack on server-accept (after any war confirm), not optimistically', () => {
-    const start = main.indexOf("targetingMode === 'attack' && selectedArmyId");
-    const branch = main.slice(start, main.indexOf("targetingMode === 'retreat'", start));
+    const start = selection.indexOf("targetingMode === 'attack' && selectedArmyId");
+    const branch = selection.slice(start, selection.indexOf("targetingMode === 'retreat'", start));
     // The reticle / cue / toast live in one closure...
     expect(branch).toContain('const acknowledgeAttack = ()');
     expect(branch).toContain('flashAttackTarget(clientX, clientY)');
@@ -56,27 +58,27 @@ describe('attack-order feedback', () => {
   });
 
   it('rate-limits the under-attack alert so simultaneous battles cannot stack it', () => {
-    const fn = main.slice(main.indexOf('function maybePlayCombatAlert'), main.indexOf('function drainSessionEvents'));
+    const fn = feedback.slice(feedback.indexOf('function maybePlayCombatAlert'), feedback.indexOf('function drainSessionEvents'));
     expect(fn).toMatch(/now - lastCombatAlertAt < 3_000/);
     expect(fn).toContain('audio.playCombatAlert()');
   });
 
   it('locates an "under attack" toast on a friendly engaged stack for click-to-focus', () => {
-    const block = main.slice(main.indexOf("// Locate the fight on one of the player's engaged stacks"));
+    const block = feedback.slice(feedback.indexOf("// Locate the fight on one of the player's engaged stacks"));
     expect(block.slice(0, 700)).toMatch(/a\.own && a\.status === 'engaged'/);
     expect(block.slice(0, 700)).toMatch(/focus: \{ x: spot\.x, z: spot\.z \}/);
     expect(block.slice(0, 700)).toContain('maybePlayCombatAlert()');
   });
 
   it('spawns pooled world-space effects from the same combat events (LOD-gated)', () => {
-    const block = main.slice(main.indexOf('const fxDensity = effectDensityForDistance'),
-      main.indexOf('for (const cap of session.pendingCaptures'));
+    const block = feedback.slice(feedback.indexOf('const fxDensity = effectDensityForDistance'),
+      feedback.indexOf('for (const cap of session.pendingCaptures'));
     expect(block).not.toContain("combatEffects.spawnVolley(");
     expect(block).toContain('showArmyDestruction(last.records)');
     expect(block).toContain('EFFECT_KIND.explosion');
     expect(block).toContain("ev.kind === 'bombardment'");
     // markers reconcile off engaged armies, not per event
-    expect(main).toContain('combatEffects.syncBattles([...seen.values()])');
+    expect(feedback).toContain('combatEffects.syncBattles([...seen.values()])');
     // per-frame repack + upload lives in onStats
     expect(main).toContain('combatEffects.collect(');
     expect(main).toContain('renderer.setCombatEffects(packed.floats, packed.count)');
@@ -110,7 +112,7 @@ describe('combat huddle (visual-only positioning)', () => {
     expect(block).not.toMatch(/army\.z\s*=/);
   });
 
-  it('never reassigns session.state.armies coordinates anywhere in main.ts', () => {
+  it('never reassigns session.state.armies coordinates in army presentation', () => {
     // The huddle offset must be a pure render-layer transform: grep the whole
     // file for any write to an army's authoritative x/z (armyMotion/huddle
     // locals are fine; session.state.armies entries must never be mutated).
@@ -123,7 +125,7 @@ describe('combat huddle (visual-only positioning)', () => {
 describe('continuous battle FX attached to visible models', () => {
   it('gates muzzle shots on visibility, an identified opponent, and the skeletal animation clock', () => {
     const start = main.indexOf('function spawnOngoingBattleFx');
-    const block = main.slice(start, main.indexOf('\nfunction drainSessionEvents', start));
+    const block = main.slice(start, main.indexOf('const feedback =', start));
     expect(block).toContain('effectDensityForDistance(lastCombatCameraDistance)');
     expect(block).toContain('renderer.isWorldPointVisible(visual.x,visual.z,30)');
     expect(block).toContain('nextLandShot(nowSeconds,visual.phase,visual.kind)');
@@ -135,9 +137,10 @@ describe('continuous battle FX attached to visible models', () => {
   });
 
   it('is wired into the 400ms HUD timer alongside syncCombatMarkers', () => {
-    const timerStart = main.indexOf('const hudTimer = window.setInterval(');
-    const timerBlock = main.slice(timerStart, main.indexOf('}, 400);', timerStart));
-    expect(timerBlock).toContain('syncCombatMarkers(session);');
-    expect(timerBlock).toContain('spawnOngoingBattleFx(session, renderer);');
+    const session = readFileSync(path.join(root, 'src/app/session-presentation.ts'), 'utf8');
+    const timerStart = session.indexOf('const hudTimer = window.setInterval(');
+    const timerBlock = session.slice(timerStart, session.indexOf('}, 400);', timerStart));
+    expect(timerBlock).toContain('presentation.syncCombatMarkers();');
+    expect(timerBlock).toContain('presentation.spawnOngoingBattleFx();');
   });
 });

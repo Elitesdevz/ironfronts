@@ -481,7 +481,7 @@ Three active cues are copied unmodified from the 0 A.D. public audio tree:
 | `0ad-move-order.ogg` | `interface/ui/rally_click_01.ogg` | Move-order confirmation |
 | `0ad-close-battle.ogg` | `attack/weapon/sword_attack_08.ogg` | Close-combat cue |
 
-`alarmattackunit_1.ogg` remains in the audio bundle for the under-attack alert. The upstream audio asset tree is licensed CC BY-SA 3.0 (see its `audio/LICENSE.txt`). The source and CC BY-SA 3.0 notice are recorded in [`0ad-AUDIO-CREDITS.txt`](public/audio/sfx/0ad-AUDIO-CREDITS.txt) and [`0ad-AUDIO-LICENSE.txt`](public/audio/sfx/0ad-AUDIO-LICENSE.txt).
+`alarmattackunit_1.ogg` comes from `audio/interface/alarm/alarmattackunit_1.ogg` and plays the under-attack alert. The upstream audio asset tree is licensed CC BY-SA 3.0 (see its `audio/LICENSE.txt`). The source and CC BY-SA 3.0 notice are recorded in [`0ad-AUDIO-CREDITS.txt`](public/audio/sfx/0ad-AUDIO-CREDITS.txt) and [`0ad-AUDIO-LICENSE.txt`](public/audio/sfx/0ad-AUDIO-LICENSE.txt).
 
 ### Other sound effects and ambience
 

@@ -39,7 +39,9 @@ describe('campaign-map country eligibility (#3)', () => {
 });
 
 describe('order failure feedback (#5)', () => {
-  const main = readFileSync(path.join(root, 'src/app/bootstrap.ts'), 'utf8');
+  const selection = readFileSync(path.join(root, 'src/app/selection.ts'), 'utf8');
+  const campaign = readFileSync(path.join(root, 'src/app/campaign.ts'), 'utf8');
+  const main = selection + campaign;
 
   it.each([
     ['Target is not reachable.', 'Target is not reachable'],

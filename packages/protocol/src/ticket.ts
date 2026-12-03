@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { PROTOCOL_VERSION, type GameTicketClaims } from './index';
+import { PROTOCOL_VERSION } from './version';
+import type { GameTicketClaims } from './lobby';
 
 function encode(value: string): string {
   return Buffer.from(value, 'utf8').toString('base64url');

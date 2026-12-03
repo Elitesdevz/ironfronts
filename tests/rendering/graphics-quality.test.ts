@@ -87,10 +87,10 @@ describe('graphics quality presets', () => {
     expect(renderer).toContain('get qualityReadout()');
     expect(renderer).toContain('armyModelRange');
     // the 3D-army LOD swap distance is preset-scaled, not a bare constant
-    expect(renderer).toContain('this.camera.distance < this.armyModelDrawDistance');
+    expect(renderer).toContain('pass, this.armyPipelines, this.armyModelDrawDistance');
     expect(renderer).toContain('ARMY_MODEL_RANGE_BASE * this.qualityPreset.propDistanceScale');
-    const main = readFileSync(new URL('../../src/app/bootstrap.ts', import.meta.url), 'utf8');
-    expect(main).toContain('activeRenderer.qualityReadout');
+    const main = readFileSync(new URL('../../src/app/campaign-inspector.ts', import.meta.url), 'utf8');
+    expect(main).toContain('renderer.qualityReadout');
     expect(main).toMatch(/preset\s+prop .*lod .*detail .*furniture/);
   });
 });

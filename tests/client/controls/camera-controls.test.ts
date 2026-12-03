@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 const root = process.cwd();
 const camera = readFileSync(path.join(root, 'src/rendering/camera.ts'), 'utf8');
 const renderer = readFileSync(path.join(root, 'src/rendering/renderer.ts'), 'utf8');
-const main = readFileSync(path.join(root, 'src/app/bootstrap.ts'), 'utf8');
+const main = readFileSync(path.join(root, 'src/app/selection.ts'), 'utf8');
 
 /** Playtest #2 + #6: deterministic top-down spawn, and right-click issues orders. */
 describe('camera + order controls', () => {
@@ -28,8 +28,9 @@ describe('camera + order controls', () => {
     expect(renderer).toMatch(/const PLAYER_START_PITCH = 1\.4[0-9]?;/);
     expect(renderer).toContain('focusPlayerStart(x: number, z: number, distance: number)');
     // The launch path uses it instead of the angled generic default.
-    expect(main).toContain('renderer.focusPlayerStart(x, z, distance)');
-    expect(main).not.toMatch(/renderer\.focus\(x, z, distance\)\s*;/);
+    const session = readFileSync(path.join(root, 'src/app/session-presentation.ts'), 'utf8');
+    expect(session).toContain('renderer.focusPlayerStart(x, z, distance)');
+    expect(session).not.toMatch(/renderer\.focus\(x, z, distance\)\s*;/);
   });
 
   it('right-click orders the selected army (attack detected hostile, else move)', () => {
