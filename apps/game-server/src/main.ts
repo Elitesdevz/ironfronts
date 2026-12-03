@@ -115,16 +115,10 @@ const server = createInternalApiServer({
   afterJoin: saveGame,
   log,
 });
-// devSimSpeed is 1 in production; a local tester can set IRONFRONTS_DEV_SIM_SPEED
-// (startup default) or the in-session debug-panel control to fast-forward the
-// simulation (movement/production/combat) without touching any balance
-// constant. The multiplier is a single live value shared by the whole server
-// process — every connected player sees the same pace, which is expected for
-// a one-tester dev/QA lever, not a per-player setting.
+// One live speed drives the authoritative simulation and every player's projection.
 const devControlsEnabled = config.debugControlsEnabled;
-let simSpeedMultiplier = config.devSimSpeed;
-if (simSpeedMultiplier !== 1) log('warn', 'dev_sim_speed_active', { multiplier: simSpeedMultiplier });
-/** Clamped to 1–10000x. No-op outside dev, no matter who calls it. */
+let simSpeedMultiplier = config.simulationSpeed;
+/** Debug changes are clamped to the supported absolute speed range. */
 function setDevSimSpeed(multiplier: number): void {
   if (!devControlsEnabled) return;
   simSpeedMultiplier = clampSimSpeed(multiplier);
@@ -133,7 +127,7 @@ function setDevSimSpeed(multiplier: number): void {
 
 let lastPumpSteps = 0;
 let lastPumpMilliseconds = 0;
-let effectiveSpeed = 1;
+let effectiveSpeed = simSpeedMultiplier;
 let previousPumpAt = performance.now();
 function pumpSimulation(): void {
   const started = performance.now();

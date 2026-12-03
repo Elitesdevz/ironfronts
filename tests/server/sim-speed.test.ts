@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_SIM_SPEED, MIN_SIM_SPEED, clampSimSpeed } from '../../apps/game-server/src/timing';
+import { NORMAL_GAME_SPEED } from '../../src/game/pacing';
 
 describe('clampSimSpeed', () => {
   it('keeps every in-range unified multiplier as-is', () => {
@@ -13,8 +14,8 @@ describe('clampSimSpeed', () => {
     expect(clampSimSpeed(99_999)).toBe(MAX_SIM_SPEED);
   });
 
-  it('falls back to 1 for a non-finite request', () => {
-    expect(clampSimSpeed(Number.NaN)).toBe(1);
-    expect(clampSimSpeed(Number.POSITIVE_INFINITY)).toBe(1);
+  it('falls back to the default campaign speed for a non-finite request', () => {
+    expect(clampSimSpeed(Number.NaN)).toBe(NORMAL_GAME_SPEED);
+    expect(clampSimSpeed(Number.POSITIVE_INFINITY)).toBe(NORMAL_GAME_SPEED);
   });
 });

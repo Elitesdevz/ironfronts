@@ -1,7 +1,8 @@
 # Campaign pacing and opening-economy audit
 
-The campaign target is 14–21 real days at normal speed. Gameplay time remains
-1:1 with real time; debug speed is a QA tool, not a balance multiplier.
+The balance target is 14–21 simulation days. At the live 100× rate, that
+corresponds to roughly 3 hours 22 minutes to 5 hours 2 minutes of real play.
+Daylight follows the separate real-time visual clock.
 
 The reliability pass first fixed browser-only order queues, missing queued-route
 arrows, discarded exact road endpoints, and a restore validator that rejected

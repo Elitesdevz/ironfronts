@@ -120,7 +120,7 @@ An army formation uses at most four 3D model slots. Visual categories are infant
 
 ## Clock and environment
 
-The civil clock derives from the persisted simulation timeline. `InterpolatedGameClock` interpolates server samples at the announced simulation speed and freezes stale prediction. Debug epoch changes snap by generation. New samples correct drift gradually at at most 10% faster/slower display speed, avoiding hand jumps. The fixed server UTC offset is used for day/hour/minute display.
+The HUD time and sunlight follow the visual clock, which defaults to the server's real time and timezone. The campaign day counter uses elapsed gameplay time at 100×. The client interpolates visual clock samples at 1×, corrects drift gradually, and freezes when the connection goes stale. Inspector changes to the visual clock apply immediately.
 
 The client freezes the renderer's independent demo time cycle and drives lighting from the interpolated server clock. Rain is currently a presentation/debug control rather than an authoritative gameplay system.
 
@@ -155,10 +155,10 @@ Storage reads/writes are guarded so privacy modes or unavailable local storage d
 | E with an army selected | Extract |
 | Escape | Deselect army/cancel selection context |
 
-Debug controls are available to authenticated players only on a deployment
-with `IRONFRONTS_DEBUG_CONTROLS_ENABLED=true`:
+Debug controls are available to the authenticated admin account on a deployment
+with `IRONFRONTS_DEBUG_CONTROLS_ENABLED=true`.
 
-- Ctrl+D+E opens/closes the inspector; there is no visible debug button.
+- Press **Ctrl+D**, then **E**, to toggle the World Inspector. The System menu also offers inspector access when available.
 - `[` and `]` cycle renderer debug views while it is open.
 - Inspector tabs cover world layers and graphs, the unified world clock and
   persistent weather, server health, explicit cheats, and renderer/audio diagnostics.

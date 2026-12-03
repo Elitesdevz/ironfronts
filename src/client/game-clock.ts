@@ -15,7 +15,7 @@ export interface GameClockReading {
 }
 
 /**
- * Advances sparse server time locally at the authoritative simulation speed. A later sample
+ * Advances sparse visual clock samples locally at their announced speed. A later sample
  * changes the target, never the displayed hand position: ordinary drift is
  * recovered at no more than 10% extra/slower speed and therefore cannot jump.
  */

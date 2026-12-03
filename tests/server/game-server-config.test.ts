@@ -37,3 +37,18 @@ describe('game server diagnostics configuration', () => {
       .toBe(path.resolve(process.cwd(), 'data/local-diagnostics.jsonl'));
   });
 });
+
+describe('campaign speed configuration', () => {
+  it.each([undefined, 'europe'])('defaults to 100× for map profile %s', async (mapKind) => {
+    vi.stubEnv('MAP_KIND', mapKind);
+    vi.stubEnv('IRONFRONTS_DEBUG_CONTROLS_ENABLED', 'false');
+    vi.stubEnv('IRONFRONTS_DEV_SIM_SPEED', '4');
+    expect((await import('../../apps/game-server/src/config')).config.simulationSpeed).toBe(100);
+  });
+
+  it('allows an explicit speed override on debug deployments', async () => {
+    vi.stubEnv('IRONFRONTS_DEBUG_CONTROLS_ENABLED', 'true');
+    vi.stubEnv('IRONFRONTS_DEV_SIM_SPEED', '4');
+    expect((await import('../../apps/game-server/src/config')).config.simulationSpeed).toBe(4);
+  });
+});

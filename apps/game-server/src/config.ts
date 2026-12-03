@@ -1,4 +1,6 @@
 import path from 'node:path';
+import { NORMAL_GAME_SPEED } from '@ironfronts/game-core';
+import { clampSimSpeed } from './timing';
 
 function numberEnv(name: string, fallback: number): number {
   const value = Number(process.env[name] ?? fallback);
@@ -42,13 +44,8 @@ export const config = {
   debugControlsEnabled,
   /** Optional compatibility secret for older inspector clients; admin access uses authenticated tickets. */
   debugPassword: debugPassword ?? '',
-  /**
-   * DEV / TESTING ONLY. Multiplies simulation time (movement, production,
-   * combat, clock all scale together — it just advances game-time faster).
-   * Deterministic; touches no balance constant. Ignored in production and
-   * clamped to [1, 10000]. Set IRONFRONTS_DEV_SIM_SPEED=100 to fast-forward.
-   */
-  devSimSpeed: !debugControlsEnabled
-    ? 1
-    : Math.max(1, Math.min(10_000, Number(process.env.IRONFRONTS_DEV_SIM_SPEED ?? 1) || 1)),
+  /** Shared live campaign speed. Debug deployments can override it for QA. */
+  simulationSpeed: debugControlsEnabled
+    ? clampSimSpeed(Number(process.env.IRONFRONTS_DEV_SIM_SPEED?.trim() || NORMAL_GAME_SPEED))
+    : NORMAL_GAME_SPEED,
 } as const;

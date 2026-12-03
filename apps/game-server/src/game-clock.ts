@@ -1,6 +1,7 @@
 import type { GameClockSync } from '@ironfronts/protocol';
 import { INITIAL_GAME_EPOCH_MS, type GameState } from '@ironfronts/game-core';
 export const GAME_UTC_OFFSET_MINUTES = 120;
+const SERVER_TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
 function timezoneOffsetMinutes(timeZone: string, epochMs: number): number {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -20,10 +21,23 @@ function timezoneOffsetMinutes(timeZone: string, epochMs: number): number {
  * both continue across server downtime from real epoch anchors in the save.
  */
 export class AuthoritativeGameClock {
-  constructor(private readonly state: () => GameState) {}
+  constructor(
+    private readonly state: () => GameState,
+    private readonly defaultTimeZone = SERVER_TIME_ZONE,
+  ) {}
   get gameStartedAtEpochMs(): number { return this.state().clock.initialEpochMs ?? INITIAL_GAME_EPOCH_MS; }
   snapshot(serverEpochMs = Date.now()): GameClockSync {
     const clock = this.state().clock;
+    // Older saves anchored the default clock to the scenario's starting hour.
+    // Upgrade those and new games to real time while retaining inspector overrides.
+    const untouchedLegacyClock = clock.visualEpochMs === this.gameStartedAtEpochMs
+      && (clock.visualGeneration ?? 0) === 0;
+    if (!clock.visualTimezoneLinked && (clock.visualEpochMs === undefined || untouchedLegacyClock)) {
+      clock.visualEpochMs = serverEpochMs;
+      clock.visualAnchorRealEpochMs = serverEpochMs;
+      clock.visualTimeZone = this.defaultTimeZone;
+      clock.visualTimezoneLinked = true;
+    }
     clock.visualEpochMs ??= this.gameStartedAtEpochMs;
     clock.visualAnchorRealEpochMs ??= serverEpochMs;
     clock.visualUtcOffsetMinutes ??= GAME_UTC_OFFSET_MINUTES;

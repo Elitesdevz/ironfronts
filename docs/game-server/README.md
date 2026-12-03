@@ -32,9 +32,11 @@ The default process listens on `127.0.0.1:3002`, loads authoritative world data 
 - Game ID: `world-at-war-2`
 - Default game version: `world-at-war@4`
 - Save envelope format and runtime snapshot version: `2`; contained game state version: `4`
-- Authoritative simulation cadence: 10 ticks per real second while the process is running
+- Live campaign speed: 100 simulation seconds per real second
+- Authoritative simulation scheduler cadence: 10 pumps per real second
+- Day and night cycle: real wall-clock time in the server's timezone by default
 - Projection publish cadence: up to 4 updates per real second
-- Combat: continuous damage integrated in fixed 100 ms simulation steps
+- Combat: continuous damage integrated over authoritative simulation steps
 
 Changing a wire shape belongs in `packages/protocol`. Changing authoritative rules belongs in `packages/game-core` / `src/game`. The server process should coordinate those modules rather than duplicate their rules.
 
