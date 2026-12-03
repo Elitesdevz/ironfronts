@@ -10,7 +10,7 @@ import type { WorldData } from '../../src/game/world-data';
 function army(id: string, ownerCountryId: number, x: number, node: number): ArmyStack {
   return {
     id, ownerCountryId, name: id, x, z: 100, graphNodeId: node,
-    units: [makeGroup('infantry', 4)], status: 'idle', order: null, extractingNodeId: null,
+    units: [makeGroup('infantry', 4)], status: 'idle', order: null,
   };
 }
 
@@ -32,7 +32,7 @@ function context(): SimContext {
       { id: 2, name: 'B', color: '#000', capitalProvinceId: -1 },
     ],
     provinceOwner: () => 0, provinceAt: () => -1, terrainClassAt: () => 0,
-    connections: new Float32Array(0), resourceNodes: [],
+    connections: new Float32Array(0)
   };
   const state: GameState = {
     version: GAME_STATE_VERSION, seed: 1, scenarioId: 'OP-1939-01', mode: 'campaign',
@@ -43,7 +43,7 @@ function context(): SimContext {
       2: { id: 2, name: 'B', color: '#000', controller: 'ai', stockpile: emptyStockpile(), income: emptyStockpile(), industryCapacity: 1 },
     },
     provinceOwners: {}, provinceBuildings: {}, productionQueues: {}, constructionQueues: {}, rallyPoints: {},
-    armies: { attackers, defenders }, battles: {}, battleFronts: {}, resourceNodes: {}, relations: { '1:2': 'war' },
+    armies: { attackers, defenders }, battles: {}, battleFronts: {}, relations: { '1:2': 'war' },
     nextArmyId: 10, nextBattleId: 1, nextOrderId: 1, nextEventId: 1,
   };
   return { state, graph, world };

@@ -36,21 +36,20 @@ export type IconName =
   | 'funds' | 'manpower' | 'food' | 'metal' | 'oil' | 'industry'
   | 'mode-strategic' | 'mode-political' | 'mode-diplomacy' | 'mode-terrain'
   | 'diplomacy' | 'economy' | 'objectives' | 'events' | 'provinces' | 'trade'
-  | 'resource-overlay' | 'close' | 'focus' | 'expand' | 'system' | 'rally'
+  | 'close' | 'focus' | 'expand' | 'system' | 'rally'
   | 'weather-clear' | 'weather-rain'
   | 'note-warning' | 'note-combat' | 'note-completed' | 'note-diplomacy' | 'note-information'
   | 'node-stone' | 'node-metal' | 'node-oil' | 'resource-water'
-  | 'cmd-move' | 'cmd-attack' | 'cmd-retreat' | 'cmd-split' | 'cmd-stop' | 'cmd-extract'
+  | 'cmd-move' | 'cmd-attack' | 'cmd-retreat' | 'cmd-split' | 'cmd-stop'
   | 'cmd-upgrade'
-  | 'unit-militia' | 'unit-engineer' | 'unit-infantry' | 'unit-armored-car' | 'unit-light-tank' | 'unit-medium-tank' | 'unit-artillery'
-  | 'marker-infantry' | 'marker-engineer' | 'marker-armored-car'
+  | 'unit-militia' | 'unit-infantry' | 'unit-armored-car' | 'unit-light-tank' | 'unit-medium-tank' | 'unit-artillery'
+  | 'marker-infantry' | 'marker-armored-car'
   | 'marker-light-tank' | 'marker-medium-tank' | 'marker-artillery'
   | 'tech-militia' | 'tech-commandos'
   | 'tech-navy' | 'tech-airforce'
   | 'stat-health' | 'stat-attack' | 'stat-defence' | 'stat-speed' | 'stat-troops' | 'supply'
   | 'activity-embark' | 'activity-disembark'
   | 'structure-barracks' | 'structure-plant' | 'structure-ordnance' | 'structure-missile'
-  | 'building-fields' | 'building-quarry' | 'building-mine' | 'building-oil-pump'
   | 'stance-attack' | 'stance-attack-defend' | 'stance-defend'
   | 'stance-retreat' | 'stance-defend-retreat'
   | 'note-attacked';
@@ -77,7 +76,6 @@ const ICONS: Record<IconName, IconDef> = {
   provinces: { kind: 'svg', value: svg('provinces') },
   trade: { kind: 'svg', value: svg('trade') },
   rally: { kind: 'img', value: png('focus-rally') },
-  'resource-overlay': { kind: 'svg', value: svg('pickaxe') },
   close: { kind: 'svg', value: svg('close') },
   focus: { kind: 'svg', value: svg('focus') },
   expand: { kind: 'svg', value: svg('expand') },
@@ -100,15 +98,12 @@ const ICONS: Record<IconName, IconDef> = {
   'cmd-retreat': { kind: 'img', value: ironfrontsPng('command-retreat') },
   'cmd-split': { kind: 'img', value: ironfrontsPng('command-split') },
   'cmd-stop': { kind: 'img', value: ironfrontsPng('command-stop') },
-  'cmd-extract': { kind: 'img', value: ironfrontsPng('command-extract') },
-  'unit-engineer': { kind: 'img', value: ironfrontsPng('unit-engineer-icon') },
   'unit-infantry': { kind: 'img', value: infantryTechUrl },
   'unit-armored-car': { kind: 'img', value: ironfrontsPng('unit-armored-car-icon') },
   'unit-light-tank': { kind: 'img', value: ironfrontsPng('unit-light-tank-icon') },
   'unit-medium-tank': { kind: 'img', value: ironfrontsPng('unit-medium-tank-icon') },
   'unit-artillery': { kind: 'img', value: ironfrontsPng('unit-artillery-icon') },
   'marker-infantry': { kind: 'img', value: ironfrontsPng('marker-infantry') },
-  'marker-engineer': { kind: 'img', value: ironfrontsPng('marker-engineer') },
   'marker-armored-car': { kind: 'img', value: ironfrontsPng('marker-armored-car') },
   'marker-light-tank': { kind: 'img', value: ironfrontsPng('marker-light-tank') },
   'marker-medium-tank': { kind: 'img', value: ironfrontsPng('marker-medium-tank') },
@@ -132,10 +127,6 @@ const ICONS: Record<IconName, IconDef> = {
   // them distinct lets each structure/level receive its own art later without
   // changing technology, province, or dossier code.
   'structure-missile': { kind: 'img', value: ironfrontsPng('structure-ordnance-icon') },
-  'building-fields': { kind: 'img', value: png('food') },
-  'building-quarry': { kind: 'img', value: png('stone') },
-  'building-mine': { kind: 'img', value: png('metal') },
-  'building-oil-pump': { kind: 'svg', value: svg('oil') },
   'stance-attack': { kind: 'img', value: ironfrontsPng('stance-attack') },
   'stance-attack-defend': { kind: 'img', value: ironfrontsPng('stance-attack-defend') },
   'stance-defend': { kind: 'img', value: ironfrontsPng('stance-defend') },

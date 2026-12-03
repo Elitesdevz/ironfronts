@@ -145,7 +145,6 @@ export function armyActivityLabel(status: string, awaitingMoveTarget: boolean, o
   if (status === 'moving') return 'Moving to destination';
   if (status === 'engaged') return 'Engaged in combat';
   if (status === 'retreating') return 'Withdrawing';
-  if (status === 'extracting') return 'Extracting resources';
   if (status === 'embarking') return 'Embarking…';
   if (status === 'atSea') return 'At sea';
   if (status === 'disembarking') return 'Disembarking…';

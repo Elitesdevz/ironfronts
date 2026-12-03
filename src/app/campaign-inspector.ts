@@ -1,4 +1,5 @@
 import { setDebugHandles } from '../client/debug-access';
+import { MAX_DEBUG_GAME_SPEED, MIN_DEBUG_GAME_SPEED } from '../game/pacing';
 import { AudioManager } from '../audio/audio-manager';
 import type { UiStore } from '../ui/ui-state';
 import type { WorldRenderer, TimeOfDayState } from '../renderer';
@@ -124,14 +125,16 @@ export function bindCampaignInspector(
     }, attemptListener);
   }
 
-  const buildingIds: BuildingId[] = ['barracks', 'tankPlant', 'ordnance', 'missileSite', 'fields', 'quarry', 'mine', 'oilPump'];
-  debugCheatBuildingChoice.replaceChildren(...buildingIds.flatMap((buildingId) =>
-    Array.from({ length: 8 }, (_, index) => {
+  debugCheatBuildingChoice.replaceChildren(...session.catalogs.buildings.flatMap((definition) => {
+    const buildingId = definition.id as BuildingId;
+    const tiers = Array.isArray(definition.tiers) ? definition.tiers.length : 0;
+    return Array.from({ length: tiers }, (_, index) => {
       const option = document.createElement('option');
       option.value = `${buildingId}:${index + 1}`;
       option.textContent = `${buildingLabel(buildingId)} — Level ${index + 1}`;
       return option;
-    })));
+    });
+  }));
   debugCheatUnitChoice.replaceChildren(...session.catalogs.units.map((definition) => {
     const unitId = String(definition.id);
     const option = document.createElement('option');
@@ -233,15 +236,12 @@ export function bindCampaignInspector(
     debugTimeState.textContent = `${state.stage} · ${state.clock}`;
   }
 
-  const simSpeedGroup = debugSimSpeedButtons[0]?.closest<HTMLElement>('.sim-speed-controls');
-  const clampDebugSpeed = (value: number): number => Math.max(1, Math.min(10_000, Math.round(value * 10) / 10));
-  /**
-   * Dev-only simulation-speed control: server-authoritative, shared by every
-   * connected player. Hidden (not just disabled) against a production server so
-   * it never offers a lever that would silently do nothing.
-   */
+  const simSpeedGroup = required<HTMLElement>('debug-sim-speed-controls');
+  const clampDebugSpeed = (value: number): number =>
+    Math.max(MIN_DEBUG_GAME_SPEED, Math.min(MAX_DEBUG_GAME_SPEED, Math.round(value * 10) / 10));
+
   function syncSimSpeedUi(): void {
-    if (simSpeedGroup) simSpeedGroup.hidden = !session.devSimSpeedEnabled;
+    simSpeedGroup.hidden = !session.devSimSpeedEnabled;
     debugSimSpeedState.textContent = `${session.devSimSpeed.toLocaleString(undefined, { maximumFractionDigits: 1 })}×`;
     if (document.activeElement !== debugSimSpeedInput) debugSimSpeedInput.value = String(Math.log10(session.devSimSpeed));
     if (document.activeElement !== debugSimSpeedNumber) debugSimSpeedNumber.value = session.devSimSpeed.toFixed(1);
@@ -249,17 +249,22 @@ export function bindCampaignInspector(
       button.setAttribute('aria-pressed', String(Number(button.dataset.simSpeed) === session.devSimSpeed));
     }
   }
+  syncSimSpeedUi();
   debugSimSpeedInput.addEventListener('input', () => {
     const multiplier = clampDebugSpeed(10 ** Number(debugSimSpeedInput.value));
     debugSimSpeedNumber.value = multiplier.toFixed(1);
-    debugSimSpeedState.textContent = `${multiplier.toLocaleString(undefined, { maximumFractionDigits: 1 })}×`;
   }, attemptListener);
   debugSimSpeedInput.addEventListener('change', () => {
     const multiplier = clampDebugSpeed(10 ** Number(debugSimSpeedInput.value));
     session.setDevSimSpeed(multiplier);
   }, attemptListener);
   debugSimSpeedNumber.addEventListener('change', () => {
-    const multiplier = clampDebugSpeed(Number(debugSimSpeedNumber.value) || 1);
+    const entered = debugSimSpeedNumber.valueAsNumber;
+    if (!Number.isFinite(entered)) {
+      debugSimSpeedNumber.value = session.devSimSpeed.toFixed(1);
+      return;
+    }
+    const multiplier = clampDebugSpeed(entered);
     debugSimSpeedNumber.value = multiplier.toFixed(1);
     debugSimSpeedInput.value = String(Math.log10(multiplier));
     session.setDevSimSpeed(multiplier);
@@ -375,10 +380,6 @@ export function bindCampaignInspector(
     7: { description: 'Static land/coast classification and open-water depth.', legend: [['land', '#299e4c'], ['coast', '#bd6b29'], ['deep water', '#041c47']] },
     8: { description: 'Full dirt-road core and verge footprint independent of nearby 3D geometry.', legend: [['verge', '#ef9e1a'], ['core', '#f22e14']] },
     9: { description: 'Navigation composite for comparing roads, static water, rivers, and canals.', legend: [['road', '#f59c1e'], ['river', '#05c7f9'], ['canal', '#c46bf5'], ['ocean/lake', '#062e66']] },
-    10: { description: 'Server-generated food potential. Exact foreign values require a debug-enabled deployment.', legend: [['low', '#071017'], ['medium', '#1abcaa'], ['world class', '#ffca1f']] },
-    11: { description: 'Server-generated stone potential. Exact foreign values require a debug-enabled deployment.', legend: [['low', '#071017'], ['medium', '#1abcaa'], ['world class', '#ffca1f']] },
-    12: { description: 'Server-generated metal potential. Exact foreign values require a debug-enabled deployment.', legend: [['low', '#071017'], ['medium', '#1abcaa'], ['world class', '#ffca1f']] },
-    13: { description: 'Server-generated oil potential. Exact foreign values require a debug-enabled deployment.', legend: [['low', '#071017'], ['medium', '#1abcaa'], ['world class', '#ffca1f']] },
   };
 
   function updateDebugHelp(mode: number): void {

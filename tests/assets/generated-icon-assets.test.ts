@@ -10,7 +10,6 @@ const menuKitDirectory = path.join(root, 'public/menu/kit');
 const iconRegistry = readFileSync(path.join(root, 'src/ui/icons.ts'), 'utf8');
 
 const paintedIcons = [
-  'unit-engineer-icon.png',
   'unit-armored-car-icon.png',
   'unit-light-tank-icon.png',
   'unit-medium-tank-icon.png',
@@ -22,7 +21,6 @@ const paintedIcons = [
   'command-retreat.png',
   'command-split.png',
   'command-stop.png',
-  'command-extract.png',
 ] as const;
 
 const generatedSkins = [

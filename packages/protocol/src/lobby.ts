@@ -1,3 +1,4 @@
+import type { PROTOCOL_VERSION } from './version';
 import { z } from 'zod';
 
 export interface GameTicketClaims {
@@ -7,7 +8,7 @@ export interface GameTicketClaims {
   gameId: string;
   countryId: number;
   audience: 'game-server';
-  protocolVersion: 6;
+  protocolVersion: typeof PROTOCOL_VERSION;
   expiresAt: number;
   nonce: string;
 }
@@ -17,7 +18,7 @@ export interface GameLobby {
   gameId: string;
   name: string;
   gameVersion: string;
-  protocolVersion: 6;
+  protocolVersion: typeof PROTOCOL_VERSION;
   assignedCountryId: number | null;
   countries: LobbyCountry[];
 }
@@ -72,7 +73,7 @@ export interface SessionResponse {
   assignment?: { gameId: string; countryId: number } | null;
   profile?: CommanderProfile;
 }
-export interface ConnectResponse { ticket: string; websocketUrl: string; protocolVersion: 6 }
+export interface ConnectResponse { ticket: string; websocketUrl: string; protocolVersion: typeof PROTOCOL_VERSION }
 
 export const credentialsSchema = z.object({
   username: z.string().trim().min(3).max(32),

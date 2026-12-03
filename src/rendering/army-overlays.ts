@@ -41,8 +41,8 @@ export class ArmyOverlays {
   private readonly landUnits: Array<{
     kind: number; family: string; model?: LandModel; layer?: InstanceLayer;
     state: { sourceRevision: number; cameraRevision: number; copyMask?:number }; scratch: Float32Array;
-  }> = ['infantry','armored-car','tank','artillery','transport','engineer','militia','light-tank','battleship','destroyer','submarine'].map((family,index) => ({
-    family, kind: index >= 4 ? index + 1 : index, state: { sourceRevision: -1, cameraRevision: -1 }, scratch: new Float32Array(4096*16),
+  }> = ['infantry','armored-car','tank','artillery','transport','militia','light-tank','battleship','destroyer','submarine'].map((family,index) => ({
+    family, kind: index >= 5 ? index + 2 : index === 4 ? 5 : index, state: { sourceRevision: -1, cameraRevision: -1 }, scratch: new Float32Array(4096*16),
   }));
   /** One bit per loaded model family, including naval transport. */
   private armyModelMode = 0;
@@ -57,11 +57,6 @@ export class ArmyOverlays {
   private armyModelSourceRevision = 0;
   private readonly visibleArmyModelState = { sourceRevision: -1, cameraRevision: -1 };
   private readonly visibleArmyModelScratch = new Float32Array(ArmyOverlays.ARMY_MODEL_CAPACITY * 16);
-  /** The ONLY resource-deposit marker layer: fed the player-visible authoritative
-   *  set (natural + scenario-guaranteed, fog-filtered) via `setGameResourceMarkers`.
-   *  The static `mapMarkers` layer carries junctions/towns only. */
-  private gameResourceMarkers?: InstanceLayer;
-  private static readonly RESOURCE_MARKER_CAPACITY = 4_096;
   /** Pooled world-space combat effects (see CombatEffectPool). 12 floats each. */
   private combatEffects?: InstanceLayer;
   private static readonly COMBAT_EFFECT_CAPACITY = 384;
@@ -102,10 +97,6 @@ export class ArmyOverlays {
     for (const unit of this.landUnits) {
       unit.layer = createInstanceLayer(this.device, `visible ${unit.family}`,zeroModels.buffer as ArrayBuffer,0,unit.kind,this.lineLayout);
     }
-    const zeroR = new Float32Array(ArmyOverlays.RESOURCE_MARKER_CAPACITY * 4);
-    this.gameResourceMarkers = createInstanceLayer(this.device,
-      'game resource markers', zeroR.buffer as ArrayBuffer, 0, 0, this.lineLayout,
-    );
     const zeroRoutes = new Float32Array(ArmyOverlays.ROUTE_SEGMENT_CAPACITY * 8);
     this.routeLines = createInstanceLayer(this.device,
       'order routes', zeroRoutes.buffer as ArrayBuffer, 0, 3, this.lineLayout,
@@ -153,23 +144,6 @@ export class ArmyOverlays {
       this.routeLines.params, 0, new Uint32Array([Math.max(1, capped), 3, 1, 0]),
     );
     this.routeLines.count = capped;
-  }
-
-  /** Replace the authoritative resource-deposit markers. `records` is 4 floats
-   *  per node: (worldX, worldZ, kind[0 stone/1 metal/2 oil], richness 0..1). */
-  setGameResourceMarkers(records: Float32Array, count: number): void {
-    if (!this.gameResourceMarkers) return;
-    const capped = Math.min(count, ArmyOverlays.RESOURCE_MARKER_CAPACITY);
-    if (capped > 0) {
-      this.device.queue.writeBuffer(
-        this.gameResourceMarkers.buffer, 0,
-        records.buffer as ArrayBuffer, records.byteOffset, capped * 4 * 4,
-      );
-    }
-    this.device.queue.writeBuffer(
-      this.gameResourceMarkers.params, 0, new Uint32Array([Math.max(1, capped), 0, 1, 0]),
-    );
-    this.gameResourceMarkers.count = capped;
   }
 
   /**
@@ -332,13 +306,6 @@ export class ArmyOverlays {
     if (this.routeLines && this.routeLines.count > 0 && this.camera.distance < ArmyOverlays.ROUTE_MAX_DISTANCE) {
       pass.setBindGroup(1, this.routeLines.bindGroup);
       drawCopies(pass, 6, this.routeLines.count, 'debugLines');
-    }
-  }
-
-  drawResourceMarkers(pass: GPURenderPassEncoder, drawCopies: DrawCopies): void {
-    if (this.gameResourceMarkers && this.gameResourceMarkers.count > 0) {
-      pass.setBindGroup(1, this.gameResourceMarkers.bindGroup);
-      drawCopies(pass, 6, this.gameResourceMarkers.count, 'debugLines');
     }
   }
 

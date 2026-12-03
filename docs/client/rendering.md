@@ -70,7 +70,7 @@ Country labels use their own canvas-backed atlas preparation and a WebGPU instan
 
 ## Armies and resources
 
-Static generator-derived deposits are used for CPU sampling, but player-visible resource markers come from the fog-filtered game projection through `setGameResourceMarkers`.
+The province card displays daily funds, manpower, and one resource using the server's production projection.
 
 Army uploads use dynamic typed-array buffers for:
 

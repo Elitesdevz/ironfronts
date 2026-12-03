@@ -50,14 +50,7 @@ describe('Spain "World at War" initialisation', () => {
       expect(army.graphNodeId).toBeGreaterThanOrEqual(0);
     }
 
-    // capital-region army carries engineer-capable units for province extraction
-    const engineerArmies = playerArmies.filter(
-      (army) => army.units.some((g) => g.typeId === 'engineer' || g.typeId === 'infantry'),
-    );
-    expect(engineerArmies.length).toBeGreaterThanOrEqual(1);
-
-    // The current economy is province-based; legacy point nodes stay empty.
-    expect(state.resourceNodes).toEqual({});
+    expect(playerArmies.flatMap(army => army.units.map(group => group.typeId))).toContain('infantry');
     expect(Object.keys(state.provinceEconomies ?? {})).toHaveLength(world.provinces.length);
 
     // Spain receives at least one undeveloped stone and metal source.

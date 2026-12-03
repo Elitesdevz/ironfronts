@@ -2,12 +2,11 @@
  * The first playable roster. Six data-driven types, no more.
  *
  * Tuning intent:
- *  - Infantry: cheap, slow, holds ground, modest extraction.
- *  - Engineers: weak in a fight, best extraction, economic backbone.
- *  - Armored Car: fast scout, big view range, light punch.
+ *  - Infantry: cheap, slow, holds ground.
+ * *  - Armored Car: fast scout, big view range, light punch.
  *  - Light Tank: fast armour, strong vs infantry/light, mid cost.
  *  - Medium Tank: expensive frontline armour, slower, heavy metal/oil use.
- *  - Artillery: slow ranged support (engagementRange > 0), no extraction.
+ *  - Artillery: slow ranged support (engagementRange > 0).
  *
  * Speeds are world-units per authoritative simulation hour. Their shared 1x
  * balance lives in pacing.ts; debug speed is applied only by the server clock.
@@ -42,7 +41,6 @@ const LAND_UNIT_TYPES: readonly UnitType[] = [
     defense: damagePerHour(6, 3.3, 1.8),
     visionOuter: 180,
     visionInner: 90,
-    extractionRate: 0,
     engagementRange: 0,
     buildCost: { funds: 350, manpower: 45, food: 35 },
     buildWork: 0.5,
@@ -51,29 +49,6 @@ const LAND_UNIT_TYPES: readonly UnitType[] = [
     buildTimeHours: 0.5,
     requiredBuilding: 'barracks',
     stackPriority: 10,
-  },
-  {
-    id: 'engineer',
-    baseId: 'engineer', level: 1, technology: 'resources',
-    name: 'Engineers',
-    category: 'engineer',
-    armorClass: 'soft',
-    icon: 'unit-engineer',
-    maxHp: 80,
-    speed: GAME_PACE.movement.unitWorldUnitsPerHour.engineer,
-    attack: damagePerHour(1.8, 0.9, 0.45),
-    defense: damagePerHour(2.4, 1.2, 0.6),
-    visionOuter: 160,
-    visionInner: 80,
-    extractionRate: 0.75,
-    engagementRange: 0,
-    buildCost: { funds: 450, manpower: 35, food: 30, metal: 10 },
-    buildWork: 0.5,
-    upkeep: { fundsPerHour: 0.7, foodPerHour: 0.5, metalPerHour: 0.05 },
-    cost: { funds: 450, manpower: 35, food: 30, metal: 10 },
-    buildTimeHours: 0.5,
-    requiredBuilding: 'barracks',
-    stackPriority: 8,
   },
   {
     id: 'armored-car',
@@ -88,7 +63,6 @@ const LAND_UNIT_TYPES: readonly UnitType[] = [
     defense: damagePerHour(7.7, 4.9, 2.45),
     visionOuter: 300,
     visionInner: 160,
-    extractionRate: 0,
     engagementRange: 0,
     buildCost: { funds: 650, manpower: 20, metal: 70, oil: 25 },
     buildWork: 0.75,
@@ -111,7 +85,6 @@ const LAND_UNIT_TYPES: readonly UnitType[] = [
     defense: damagePerHour(14.4, 12.6, 8.4),
     visionOuter: 220,
     visionInner: 110,
-    extractionRate: 0,
     engagementRange: 0,
     buildCost: { funds: 1100, manpower: 30, metal: 140, oil: 55 },
     buildWork: 1,
@@ -134,7 +107,6 @@ const LAND_UNIT_TYPES: readonly UnitType[] = [
     defense: damagePerHour(24, 21, 14),
     visionOuter: 200,
     visionInner: 100,
-    extractionRate: 0,
     engagementRange: 0,
     buildCost: { funds: 2000, manpower: 45, metal: 260, oil: 110 },
     buildWork: 1.25,
@@ -157,7 +129,6 @@ const LAND_UNIT_TYPES: readonly UnitType[] = [
     defense: damagePerHour(3.45, 2.7, 3.75),
     visionOuter: 170,
     visionInner: 70,
-    extractionRate: 0,
     engagementRange: 140,
     buildCost: { funds: 1400, manpower: 35, food: 15, metal: 180, oil: 20 },
     buildWork: 1,
@@ -225,7 +196,6 @@ export const UNIT_TYPES: readonly UnitType[] = BASE_UNIT_TYPES.flatMap((base) =>
       speed: scaled(base.speed, 1 + statStep * 0.025),
       attack: scaleRecord(base.attack, damageFactor),
       defense: scaleRecord(base.defense, damageFactor),
-      extractionRate: scaled(base.extractionRate, damageFactor),
       buildCost,
       cost: buildCost,
       buildWork: work,
@@ -236,7 +206,7 @@ export const UNIT_TYPES: readonly UnitType[] = BASE_UNIT_TYPES.flatMap((base) =>
   }),
 );
 
-export const BASE_UNIT_IDS = BASE_UNIT_TYPES.map((unit) => unit.id);
+export const BASE_UNIT_IDS = BASE_UNIT_TYPES.map(unit => unit.id);
 
 export function baseUnitId(id: string): string {
   return id.replace(/-l[2-8]$/, '');

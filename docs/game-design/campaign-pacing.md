@@ -1,54 +1,30 @@
-# Campaign pacing and opening-economy audit
+# Campaign pacing and opening economy
 
-The balance target is 14–21 simulation days. At the live 100× rate, that
-corresponds to roughly 3 hours 22 minutes to 5 hours 2 minutes of real play.
-Daylight follows the separate real-time visual clock.
+The target campaign length is 14 to 21 simulation days, or about 3 hours 22 minutes to 5 hours 2 minutes at the normal 100x simulation speed. Daylight follows the separate real-time visual clock.
 
-The reliability pass first fixed browser-only order queues, missing queued-route
-arrows, discarded exact road endpoints, and a restore validator that rejected
-legitimate Level VI–VIII resource buildings.
+Phase II and III become available through military development or at the day 3 and day 7 fallbacks. Military research has two concurrent slots and a full branch takes 176 game hours.
 
-## Opening development
+## Provincial economy
 
-An audit of the compiled world found that 68 of 102 selectable countries had no
-rural province eligible for even Level I Fields; 79 had no eligible Oil Pump site.
-The previous guarantee could put passive output in an urban province or leave its
-resource potential below every construction threshold. A 21-day unmodified Finland
-run exhausted its opening food around day 4 and oil around day 19 without expansion.
+Every province produces funds, manpower, and one of food, stone, metal, or oil. Output varies by population and geography. Nations with at least four provinces start with a producer for each resource. Smaller nations can buy resources they lack through the market.
 
-Every selectable country now has a deterministic rural source supporting Fields
-through Level III and Quarry, Mine and Oil Pump through at least Level II. Natural
-sites above these floors are preserved. The guarantee raises source potential; it
-does not build anything, grant research, change upkeep, refill stockpiles, or issue
-units. Players still pay for development, and richer sites remain strategic goals.
+Occupied provinces produce 50% of their funds and resource output and 25% of their manpower. These rates apply until the original owner recaptures the province. The province panel displays income per game day.
 
-Existing saves receive the same repair using original province ownership. Capturing
-a source cannot cause a new replacement to appear in the original owner's remaining
-land on reload. Army counts, seats, ownership, cash, research and built tiers persist.
-The change is idempotent and does not alter the compiled world identity.
+Industry can be built in any owned province. It increases local resource and funds output while manpower follows the province's base rate. Each level requires more materials and work.
 
-The complete compiled-world regression checks the actual construction quotes for
-every physical resource in every selectable country, rather than merely checking
-that some passive national income exists.
+| Industry level | Resource bonus | Funds bonus | Construction time |
+| --- | ---: | ---: | ---: |
+| I | +20% | +30% | 8 game hours |
+| II | +50% | +65% | 18 game hours |
+| III | +115% | +135% | 36 game hours |
+| IV | +240% | +260% | 72 game hours |
+| V | +500% | +500% | 144 game hours |
 
-## Pacing retained
+The Technology panel continues to govern military facilities, unit tiers, refits, and naval logistics. Industry is available from the province Build menu.
 
-Current phase fallbacks are day 3 and day 7. A full branch of research requires 176
-hours before costs and prerequisites, with two paid research slots; specializing
-before completing every branch remains intentional. Combat timing has separate
-integration tests for a roughly 1.5-hour equal infantry duel, larger battles and
-numerical stability. No unit, combat, movement, research or production rates were
-changed by the opening-source correction.
 
-## Measured managed opening
+## Opening balance and saves
 
-A full-world Finland campaign was advanced for 21 days using ordinary paid commands:
-resource research through Level III, Fields through Level III, and one Level I Oil
-Pump. No developer grants, free construction, free units, or conquest were used.
-Food never fell below 135.00 and oil never fell below 218.00. At day 21 the campaign
-held 2276.25 food and 968.00 oil, with net rates of +5 food/hour and +1.5 oil/hour.
-This validates a viable home-economy opening; it is not a claim that every wartime
-strategy or multiplayer matchup is balanced.
+Opening reserves give countries room to build and trade, and local income supports their starting garrisons. The balance check covers every nation with territory on both compiled maps.
 
-Both compiled maps were audited: 102 selectable world countries and 22 selectable
-European countries have buildable rural sources for all four physical resources.
+Older saves retain their stockpiles, ownership, military facilities, and military research. Existing engineers become infantry at the same level. Retired extraction construction and research orders are cleared, and base production is regenerated from the original map.

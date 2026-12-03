@@ -5,7 +5,7 @@
 import type { SimContext } from '../../sim-context';
 import { aiMemory, assess, indexArmies, indexProvinces } from '../assessment';
 import { defendCities, reinforceThreatenedFronts, retreatBrokenStack } from './defense';
-import { buildIndustry, developResources, produceUnits, workDeposits } from './economy';
+import { buildMilitaryFacilities, developIndustry, produceUnits } from './economy';
 import { assault, concentrate, mobilise, recaptureLostTerritory, strategicStrike } from './offense';
 import { negotiate } from './diplomacy';
 
@@ -24,10 +24,9 @@ export function stepAi(session: SimContext, _dtHours: number): void {
     const situation = assess(session, memory, country.id, armiesByOwner, provincesByOwner);
     retreatBrokenStack(session, situation);
     defendCities(session, situation);
-    workDeposits(session, situation);
-    developResources(session, situation);
+    developIndustry(session, situation);
     produceUnits(session, situation);
-    buildIndustry(session, situation);
+    buildMilitaryFacilities(session, situation);
     if (!situation.atWar) continue;
     mobilise(session, memory, situation);
     reinforceThreatenedFronts(session, situation);

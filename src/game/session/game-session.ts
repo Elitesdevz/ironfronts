@@ -7,7 +7,7 @@ import { stepArmyUpgrades } from '../units/upgrades';
  * truth. `main.ts` drives `tick(dtHours)` from a fixed-step accumulator at a
  * lower rate than the render frame.
  *
- * Phase A implements the clock and the passive economy. Movement, extraction,
+ * Phase A implements the clock and the passive economy. Movement,
  * production, combat and capture are added by later phases as additional
  * `tick` systems; their hooks are marked below.
  */
@@ -16,7 +16,7 @@ import { parseGameState } from '../state-schema';
 import { validateWorldState } from '../state-invariants';
 import { MAX_SIMULATION_STEP_HOURS } from './time';
 import { GAME_PACE } from './pacing';
-import type { GameState, PhysicalResource } from '../game-state';
+import type { GameState } from '../game-state';
 import { cloneGameState, relationOf, serializeGameState, setRelation } from '../game-state';
 import type { LandGraph } from '../movement/graph';
 import type { ScenarioSelection } from '../scenario';
@@ -25,7 +25,6 @@ import { initGameState, type InitResult } from '../scenario-init';
 import type { WorldData } from '../world-data';
 import { applyIncome, recomputeIncome } from '../economy';
 import { stepMovement } from '../units/movement';
-import { stepExtraction } from '../extraction';
 import { stepProduction, type UnitCompletion } from '../production';
 import { stepConstruction, type BuildingCompletion } from '../construction';
 import { stepCombat, stepCapture, type CaptureEvent, type CombatEvent } from '../combat';
@@ -36,7 +35,6 @@ import { stepTechnology } from '../technology';
 import { stepAi } from '../ai/simple-ai';
 import { advanceQueuedArmyOrders, applyCommand as runCommand, type CommandResult, type GameCommand } from '../commands';
 import { wrappedDistance } from '../geometry';
-import { ensureCountryProvinceResourceBaseline, ensureWorldOpeningResourceBaseline } from '../economy/resource-generation';
 
 /** Longest game-time step a single `tick` will integrate; larger dt is accumulated
  *  so a stall can't teleport armies through provinces. */
@@ -66,7 +64,7 @@ export class GameSession {
     this.graph = init.graph;
     this.world = world;
     this.diagnostics = init.diagnostics;
-    recomputeIncome(this.state, this.world, this.graph);
+    recomputeIncome(this.state, this.world);
   }
 
   static create(selection: ScenarioSelection, world: WorldData): GameSession {
@@ -85,8 +83,9 @@ export class GameSession {
       playerCountryId: 0,
       sandbox: restored.mode === 'sandbox',
     }, scenario, world);
-    if (restored.provinceEconomies && Object.keys(restored.provinceEconomies).length) {
-      ensureWorldOpeningResourceBaseline(restored.provinceEconomies, world, scaffold.diagnostics.eligibleCountryIds);
+    restored.provinceEconomies ??= {};
+    for (const [id, economy] of Object.entries(scaffold.state.provinceEconomies ?? {})) {
+      if (!restored.provinceEconomies[Number(id)]?.resource) restored.provinceEconomies[Number(id)] = economy;
     }
     const session = new GameSession({ ...scaffold, state: restored }, world);
     validateWorldState(session);
@@ -99,7 +98,7 @@ export class GameSession {
 
   /** Recompute economy immediately after an authorized developer mutation. */
   refreshDerivedState(): void {
-    recomputeIncome(this.state, this.world, this.graph);
+    recomputeIncome(this.state, this.world);
     stepSupply(this);
   }
 
@@ -129,7 +128,7 @@ export class GameSession {
     if (this.state.economyEnabled) {
       if (cadence.incomeHours + 1e-12 >= INCOME_RECOMPUTE_INTERVAL) {
         cadence.incomeHours %= INCOME_RECOMPUTE_INTERVAL;
-        recomputeIncome(this.state, this.world, this.graph);
+        recomputeIncome(this.state, this.world);
         stepPhaseProgression(this);
       }
       applyIncome(this.state, dtHours);
@@ -137,6 +136,7 @@ export class GameSession {
 
     // --- gameplay systems, fixed order ------------------------------
     advanceQueuedArmyOrders(this);
+    const captureCount = this.pendingCaptures.length;
     const contactTimes = new Map<string,number>();
     for (const cap of stepMovement(this, dtHours, contactTimes)) this.pendingCaptures.push(cap);
     if (cadence.supplyHours + 1e-12 >= SUPPLY_INTERVAL) {
@@ -144,14 +144,18 @@ export class GameSession {
       cadence.supplyHours %= SUPPLY_INTERVAL;
       stepSupply(this, elapsedSupplyHours);
     }
-    stepExtraction(this, dtHours);
-    for (const b of stepConstruction(this, dtHours)) this.pendingBuildings.push(b);
+    const completed = stepConstruction(this, dtHours);
+    this.pendingBuildings.push(...completed);
     stepWarheads(this, dtHours);
     stepTechnology(this.state.countries, dtHours);
     for (const done of stepProduction(this, dtHours)) this.pendingCompletions.push(done);
     for (const ev of stepCombat(this, dtHours, contactTimes)) this.pendingCombat.push(ev);
     stepArmyUpgrades(this, dtHours);
     for (const cap of stepCapture(this)) this.pendingCaptures.push(cap);
+    if (this.state.economyEnabled && (this.pendingCaptures.length > captureCount
+      || completed.some(building => building.buildingId === 'industry'))) {
+      recomputeIncome(this.state, this.world);
+    }
     // --- simple defensive AI (slow cadence) -----------------------
     if (cadence.aiHours + 1e-12 >= AI_INTERVAL) {
       const elapsedAiHours = cadence.aiHours;
@@ -167,49 +171,6 @@ export class GameSession {
 
   ownsProvince(countryId: number, provinceId: number): boolean {
     return this.state.provinceOwners[provinceId] === countryId;
-  }
-
-  /**
-   * Player-facing summary of a province, fog-aware. Deposit detail is
-   * withheld for provinces the player does not own while fog of war is active.
-   */
-  describeProvince(viewerCountryId: number, provinceId: number): {
-    ownerId: number;
-    ownerName: string;
-    ownerColor: string;
-    isOwn: boolean;
-    resources: { stone: number; metal: number; oil: number } | null;
-    controlled: boolean;
-    extracting: boolean;
-  } {
-    const ownerId = this.state.provinceOwners[provinceId] ?? 0;
-    const owner = this.state.countries[ownerId];
-    const isOwn = ownerId === viewerCountryId;
-    const fullDetail = isOwn || !this.state.fogOfWar;
-
-    // Deposits shown here must match what the map overlay shows: own/sandbox
-    // reveal everything in the province; otherwise only deposits the player can
-    // actually see (inside friendly vision) count — so the tooltip never
-    // contradicts a deposit chip the player is looking at.
-    let resources: { stone: number; metal: number; oil: number } | null = null;
-    let controlled = false;
-    let extracting = false;
-    const economy = this.state.provinceEconomies?.[provinceId];
-    if (economy && fullDetail) {
-      resources = { stone: economy.baseProduction.stone, metal: economy.baseProduction.metal, oil: economy.baseProduction.oil };
-      controlled = isOwn;
-      extracting = Object.values(this.state.armies).some((army) => army.extractionAssignment?.provinceId === provinceId);
-    }
-
-    return {
-      ownerId,
-      ownerName: owner?.name ?? `Country ${ownerId}`,
-      ownerColor: owner?.color ?? '#888888',
-      isOwn,
-      resources,
-      controlled,
-      extracting,
-    };
   }
 
   isAtWar(a: number, b: number): boolean {
@@ -259,12 +220,6 @@ export class GameSession {
     return this.applyCommand({
       type: 'stopArmy', countryId, armyId,
     }).ok;
-  }
-
-  orderExtract(countryId: number, armyId: string, resource: PhysicalResource = 'food') {
-    return this.applyCommand({
-      type: 'extract', countryId, armyId, resource,
-    });
   }
 
   produce(countryId: number, provinceId: number, unitTypeId: string) {
@@ -317,19 +272,7 @@ export class GameSession {
       );
       if (d < bestDist) { bestDist = d; best = country.id; }
     }
-    if (best !== null) {
-      this.state.countries[best].controller = 'ai';
-      if (this.state.provinceEconomies) {
-        ensureCountryProvinceResourceBaseline(
-          this.state.provinceEconomies, this.world, this.state.provinceOwners,
-          best, ['stone', 'metal'],
-        );
-        recomputeIncome(this.state, this.world, this.graph);
-      }
-      // The AI opponent now needs an economy too — give it the same strategic
-      // baseline the player got at init (idempotent if its natural geography
-      // already covers stone + metal).
-    }
+    if (best !== null) this.state.countries[best].controller = 'ai';
     return best;
   }
 

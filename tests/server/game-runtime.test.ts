@@ -27,8 +27,7 @@ function tinyWorld(): WorldData {
     provinceOwner: (id) => owners[id] ?? 0,
     provinceAt: (x) => Math.max(0, Math.min(11, Math.round((x - 80) / 70))),
     terrainClassAt: () => 4,
-    connections: Float32Array.from(edges),
-    resourceNodes: [],
+    connections: Float32Array.from(edges)
   };
 }
 
@@ -144,6 +143,23 @@ describe('single authoritative game runtime', () => {
     expect(runtime.projection(1).provinceActions[provinceId].production.length).toBeGreaterThan(0);
   });
 
+  it('projects daily production with Industry and redacts it when the province is lost', () => {
+    const runtime = new GameRuntime(tinyWorld());
+    const before = runtime.projection(1).provinceEconomies![0];
+    expect(before).toMatchObject({ resource: expect.any(String), amount: expect.any(Number) });
+    expect(runtime.cheatBuild(0, 'industry', 1).ok).toBe(true);
+    const developed = runtime.projection(1).provinceEconomies![0];
+    expect(developed.funds).toBeCloseTo(before.funds * 1.3);
+    expect(developed.amount).toBeCloseTo(before.amount * 1.2);
+    expect(developed.manpower).toBe(before.manpower);
+    runtime.session.state.provinceOwners[0] = 2;
+    expect(runtime.projection(1).provinceEconomies![0]).toBeUndefined();
+    const occupied = runtime.projection(2).provinceEconomies![0];
+    expect(occupied.funds).toBeCloseTo(developed.funds * 0.5);
+    expect(occupied.amount).toBeCloseTo(developed.amount * 0.5);
+    expect(occupied.manpower).toBeCloseTo(developed.manpower * 0.25);
+  });
+
   it('applies validated authoritative debug cheats', () => {
     const runtime = new GameRuntime(tinyWorld());
     expect(runtime.cheatBuild(0, 'barracks', 5)).toMatchObject({ ok: true });
@@ -154,7 +170,7 @@ describe('single authoritative game runtime', () => {
     const beforeFunds = runtime.session.state.countries[2].stockpile.funds;
     expect(runtime.cheatGiveResource(2, 'funds', 1234.5)).toMatchObject({ ok: true });
     expect(runtime.session.state.countries[2].stockpile.funds).toBe(beforeFunds + 1234.5);
-    expect(runtime.cheatBuild(999, 'mine', 5)).toMatchObject({ ok: false });
+    expect(runtime.cheatBuild(999, 'industry', 5)).toMatchObject({ ok: false });
   });
 
   it('round-trips authoritative state and permanent seats through game.json', async () => {

@@ -31,7 +31,7 @@ function setup(webGpu = true) {
   const launcher = createCampaignLauncher(store, audio, music, showMenu);
   const lobby: GameLobby = {
     gameId: 'world-at-war-2', gameVersion: 'world-at-war@4', name: 'World at War',
-    assignedCountryId: 7, countries: [], protocolVersion: 6,
+    assignedCountryId: 7, countries: [], protocolVersion: 7,
   };
   return { ...launcher, lobby, showMenu };
 }

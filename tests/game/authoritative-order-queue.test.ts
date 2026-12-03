@@ -28,11 +28,6 @@ describe('authoritative army queues',()=>{
   expect(restored.state.armies.a?.x).toBeCloseTo(500,3);
   expect(restored.state.armies.a?.queuedOrders).toHaveLength(0);
  });
- it('leaves renewable extraction immediately instead of queuing forever',()=>{
-  const c=setup();c.state.armies.a.status='extracting';
-  expect(applyCommand(c,move(300,true)).ok).toBe(true);
-  expect(c.state.armies.a.status).toBe('moving');
- });
  it('round-trips queues through the actual disk persistence envelope',async()=>{
   const c=setup();applyCommand(c,move(300));applyCommand(c,move(500,true));
   const dir=await mkdtemp(path.join(tmpdir(),'ironfronts-queue-'));

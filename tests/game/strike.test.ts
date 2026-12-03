@@ -102,7 +102,7 @@ describe('strategic strike', () => {
     s.state.armies['victim'] = {
       id: 'victim', ownerCountryId: ownerId, name: 'Garrison', x, z,
       graphNodeId: 0, units: [{ typeId: 'infantry', count: 3, hp: 240, experience: 0 }],
-      status: 'idle', order: null, extractingNodeId: null,
+      status: 'idle', order: null,
     } as never;
 
     const res = s.applyCommand({ type: 'strike', countryId: SPAIN, provinceId: province.id, x, z });

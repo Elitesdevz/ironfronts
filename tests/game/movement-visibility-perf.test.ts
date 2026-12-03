@@ -33,7 +33,7 @@ describe('stepMovement visibility cost', () => {
         { id: 1, name: 'A', color: '#fff', capitalProvinceId: 10 },
       ],
       provinceOwner: () => 0, provinceAt: () => -1, terrainClassAt: () => 0,
-      connections: new Float32Array(0), resourceNodes: [],
+      connections: new Float32Array(0)
     };
     const state: GameState = {
       version: GAME_STATE_VERSION, seed: 1, scenarioId: 'OP-1939-01', mode: 'campaign',
@@ -48,11 +48,11 @@ describe('stepMovement visibility cost', () => {
         marcher: {
           id: 'marcher', ownerCountryId: 1, name: 'Marcher', x: 100, z: 100, graphNodeId: 0,
           units: [{ typeId: 'infantry', count: 1, hp: 100, experience: 0 }],
-          status: 'moving', extractingNodeId: null,
+          status: 'moving',
           order: { path: [1], destX: 900, destZ: 100, intent: 'move', edgeProgress: 0 },
         } satisfies ArmyStack,
       },
-      resourceNodes: {}, relations: {}, battles: {}, battleFronts: {},
+      relations: {}, battles: {}, battleFronts: {},
       nextArmyId: 1, nextBattleId: 1, nextOrderId: 1, nextEventId: 1,
     };
     const ctx: SimContext = { state, graph: graph(), world };

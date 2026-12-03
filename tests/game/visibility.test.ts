@@ -7,7 +7,7 @@ import { makeGroup, type ArmyStack } from '../../src/game/units/army';
 function army(id: string, owner: number, x: number, z: number, typeId = 'infantry'): ArmyStack {
   return {
     id, ownerCountryId: owner, name: id, x, z, graphNodeId: 0,
-    units: [makeGroup(typeId, 3)], status: 'idle', order: null, extractingNodeId: null,
+    units: [makeGroup(typeId, 3)], status: 'idle', order: null,
   };
 }
 
@@ -23,7 +23,7 @@ function state(fog: boolean, armies: ArmyStack[]): GameState {
     },
     provinceOwners: {}, provinceBuildings: {}, productionQueues: {}, constructionQueues: {}, rallyPoints: {},
     armies: Object.fromEntries(armies.map((a) => [a.id, a])),
-    resourceNodes: {}, relations: {}, battles: {}, battleFronts: {},
+    relations: {}, battles: {}, battleFronts: {},
     nextArmyId: 99, nextBattleId: 1, nextOrderId: 1, nextEventId: 1,
   };
 }
@@ -31,7 +31,7 @@ function state(fog: boolean, armies: ArmyStack[]): GameState {
 const world: WorldData = {
   width: 10_000, height: 5_000, provinces: [], countries: [],
   provinceOwner: () => 0, provinceAt: () => -1, terrainClassAt: () => -1,
-  connections: new Float32Array(0), resourceNodes: [],
+  connections: new Float32Array(0)
 };
 
 // Infantry: visionOuter 180, visionInner 90 (unit-catalog).

@@ -20,7 +20,6 @@ describe('selected army presentation', () => {
   it('describes authoritative activities in player-facing language', () => {
     expect(armyActivityLabel('idle', false, true)).toBe('Holding position');
     expect(armyActivityLabel('moving', false, true)).toBe('Moving to destination');
-    expect(armyActivityLabel('extracting', false, true)).toBe('Extracting resources');
     expect(armyActivityLabel('engaged', false, true)).toBe('Engaged in combat');
     expect(armyActivityLabel('idle', true, true)).toBe('Awaiting destination');
     expect(armyActivityLabel('idle', true, false)).toBe('Holding position');

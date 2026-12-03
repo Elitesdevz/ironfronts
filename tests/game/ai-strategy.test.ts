@@ -60,8 +60,7 @@ function corridorWorld(): WorldData {
     provinceOwner: (id: number) => (id < 13 ? 1 : 2),
     provinceAt,
     terrainClassAt: () => TERRAIN_CLASS.plain,
-    connections: new Float32Array(0),
-    resourceNodes: [],
+    connections: new Float32Array(0)
   } as unknown as WorldData;
 }
 
@@ -77,7 +76,7 @@ function stack(id: string, owner: number, node: number, count: number): ArmyStac
   return {
     id, ownerCountryId: owner, name: id, x: CENTERS[node], z: 100, graphNodeId: node,
     units: [makeGroup('infantry', count)],
-    status: 'idle', order: null, extractingNodeId: null,
+    status: 'idle', order: null,
   } as unknown as ArmyStack;
 }
 
@@ -93,8 +92,7 @@ function makeCtx(armies: ArmyStack[]): SimContext {
     provinceOwners: { 10: 1, 11: 1, 12: 1, 13: 2, 14: 2, 15: 2, 16: 2 },
     provinceBuildings: {}, productionQueues: {}, constructionQueues: {}, rallyPoints: {},
     armies: Object.fromEntries(armies.map((army) => [army.id, army])),
-    battles: {}, battleFronts: {}, resourceNodes: {},
-    relations: { '1:2': 'war' },
+    battles: {}, battleFronts: {}, relations: { '1:2': 'war' },
     diplomacyProposals: {}, diplomacyMessages: {}, nextDiplomacyId: 1,
     nextArmyId: 90, nextBattleId: 1, nextOrderId: 1, nextEventId: 1,
   } as unknown as GameState;

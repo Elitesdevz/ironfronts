@@ -1,7 +1,8 @@
 import {describe,expect,it} from 'vitest';
 import {loadWorld} from '../../apps/game-server/src/world-loader';
 import {GameRuntime} from '../../apps/game-server/src/runtime';
-import {maximumResourceTier,BUILDING_FOR_RESOURCE,OPENING_RESOURCE_MIN_TIERS,PHYSICAL_RESOURCES} from '../../src/game/economy/resources';
+import { PHYSICAL_RESOURCES } from '../../src/game/economy/resources';
+import { computeUpkeep } from '../../src/game/economy/shortages';
 import {buildOptions} from '../../src/game/construction';
 
 describe('compiled campaign opening economies',()=>{
@@ -11,7 +12,7 @@ describe('compiled campaign opening economies',()=>{
   expect(rt.join('campaign-qa',country.id).ok).toBe(true);
   const snapshot=rt.snapshot();snapshot.state.clock.gameTimeHours=14*24;
   const original=world.provinces.filter(p=>!p.urban&&world.provinceOwner(p.id)===country.id).sort((a,b)=>a.id-b.id);
-  for(const p of original)snapshot.state.provinceEconomies![p.id].resourcePotential.food=0;
+  for(const p of original)snapshot.state.provinceEconomies![p.id].resource=undefined;
   const captor=Object.keys(snapshot.state.countries).map(Number).find(id=>id!==country.id)!;
   snapshot.state.provinceOwners[original[0].id]=captor;
   const resources=structuredClone(snapshot.state.countries[country.id].stockpile);
@@ -26,16 +27,29 @@ describe('compiled campaign opening economies',()=>{
   expect(again.session.state.provinceEconomies).toEqual(migrated);
  },30000);
 
- it.each(['public/world','public/europe'])('gives every selectable country affordable rural development in %s',async directory=>{
+ it.each(['public/world','public/europe'])('seeds every province with one resource and affordable Industry in %s',async directory=>{
   const {world}=await loadWorld(directory);const rt=new GameRuntime(world);
   const countries=rt.lobby().countries.filter(c=>c.startingCities>=5&&c.alive);
   expect(countries.length).toBeGreaterThan(0);
-  for(const c of countries)for(const resource of PHYSICAL_RESOURCES){
-   const building=BUILDING_FOR_RESOURCE[resource];
-   const site=world.provinces.find(p=>!p.urban&&rt.session.state.provinceOwners[p.id]===c.id
-    &&maximumResourceTier(building,rt.session.state.provinceEconomies![p.id].resourcePotential[resource])>=OPENING_RESOURCE_MIN_TIERS[resource]);
-   expect(site,`${c.name}: ${resource} development site`).toBeDefined();
-   expect(buildOptions(rt.session,site!.id,c.id).find(b=>b.id===building),`${c.name}: ${building} is buildable`).toMatchObject({affordable:true,targetTier:1});
+  const openingUpkeep = computeUpkeep(rt.session.state);
+  for (const country of rt.lobby().countries.filter(c => c.alive)) {
+    const owned = world.provinces.filter(p => world.provinceOwner(p.id) === country.id);
+    const produced = new Set(owned.map(p => {
+      const economy = rt.session.state.provinceEconomies![p.id];
+      expect(economy.baseProduction.funds).toBeGreaterThan(0);
+      expect(economy.baseProduction.manpower).toBeGreaterThan(0);
+      expect(PHYSICAL_RESOURCES.filter(resource => economy.baseProduction[resource] > 0)).toEqual([economy.resource]);
+      return economy.resource;
+    }));
+    expect(produced.size).toBe(Math.min(owned.length, PHYSICAL_RESOURCES.length));
+    const { income } = rt.session.state.countries[country.id];
+    const upkeep = openingUpkeep.get(country.id)!;
+    for (const resource of ['funds', 'food', 'metal', 'oil'] as const) {
+      expect(income[resource], `${country.name} opening ${resource} upkeep`).toBeGreaterThanOrEqual(upkeep[resource]);
+    }
+    expect(PHYSICAL_RESOURCES.filter(resource => income[resource] > 0)).toHaveLength(produced.size);
+    expect(buildOptions(rt.session, owned[0].id, country.id).find(option => option.id === 'industry'))
+      .toMatchObject({ affordable: true, targetTier: 1 });
   }
  },30000);
 });

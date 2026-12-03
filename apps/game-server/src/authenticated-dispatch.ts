@@ -62,8 +62,13 @@ export function createAuthenticatedDispatch(options: GameplayGatewayOptions, tra
         return;
       }
       options.beforeDebugChange();
-      if (message.type === 'devSetSimSpeed') options.devSimSpeed.set(message.multiplier);
-      else if (message.type === 'devSetClock') options.clock.setEpoch(message.epochMs);
+      if (message.type === 'devSetSimSpeed') {
+        options.devSimSpeed.set(message.multiplier);
+        options.publishNow();
+        transport.broadcastDebugState();
+        return;
+      }
+      if (message.type === 'devSetClock') options.clock.setEpoch(message.epochMs);
       else options.clock.linkTimezone(message.timeZone);
       options.publishNow();
       transport.broadcast({ type: 'clockSync', clock: options.clock.snapshot() });

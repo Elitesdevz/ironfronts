@@ -45,14 +45,14 @@ describe('stepSupply', () => {
 
 describe('supply effects', () => {
   it('uses one capacity and one upkeep rate for the whole army', () => {
-    const plan = armySupplyPlan(army('a', 1, 100, 100, 0, 'engineer', 1));
+    const plan = armySupplyPlan(army('a', 1, 100, 100, 0, 'infantry', 1));
     expect(plan.capacity).toBe(100);
-    expect(plan.upkeepPerHour).toBeCloseTo(1.25);
+    expect(plan.upkeepPerHour).toBeCloseTo(1);
   });
 
   it('consumes the single reserve while disconnected', () => {
     const ctx = fixture();
-    const cutOff = army('cutOff', 1, 100 + SUPPLY_RANGE * 3, 100 + SUPPLY_RANGE * 3, 0, 'engineer');
+    const cutOff = army('cutOff', 1, 100 + SUPPLY_RANGE * 3, 100 + SUPPLY_RANGE * 3, 0, 'infantry');
     ctx.state.armies = { cutOff };
     stepSupply(ctx, 1_000);
     expect(cutOff.inSupply).toBe(false);
@@ -62,7 +62,7 @@ describe('supply effects', () => {
 
   it('reduces refill by 20% for each empty resource with negative flow', () => {
     const ctx = fixture();
-    const supplied = army('supplied', 1, 100, 100, 0, 'engineer', 1);
+    const supplied = army('supplied', 1, 100, 100, 0, 'infantry', 1);
     supplied.supply = 0;
     ctx.state.armies = { supplied };
     const country = ctx.state.countries[1];
@@ -96,7 +96,7 @@ describe('supply effects', () => {
 
   it('combines reserves when armies merge', () => {
     const target = army('target', 1, 100, 100, 0, 'infantry', 1);
-    const source = army('source', 1, 100, 100, 0, 'engineer', 1);
+    const source = army('source', 1, 100, 100, 0, 'infantry', 1);
     target.supply = 40;
     source.supply = 25;
     mergeStacks(target, source);

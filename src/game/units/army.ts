@@ -7,7 +7,6 @@
  */
 
 import type { UnitType } from './unit-types';
-import type { PhysicalResource } from '../game-state';
 import { unitType } from './unit-catalog';
 import type { TransportManifestation } from '../naval/transport';
 
@@ -31,7 +30,6 @@ export type ArmyStance = 'attack' | 'attack-defend' | 'defend' | 'defend-retreat
 export type ArmyStatus =
   | 'idle'
   | 'moving'
-  | 'extracting'
   | 'engaged'
   | 'retreating'
   /** Boarding transport at the coastal node before a sea/ferry crossing. */
@@ -101,10 +99,6 @@ export interface ArmyStack {
   navalTargetArmyId?: string | null;
   navalCombatTargetArmyId?: string | null;
   upgrade?: import('./upgrades').ArmyUpgrade | null;
-  /** Resource node id this stack is extracting, or null. */
-  extractingNodeId: number | null;
-  /** V4 renewable production assignment. */
-  extractionAssignment?: { provinceId: number; resource: PhysicalResource } | null;
   /** Node occupied before graphNodeId; defines the back edge for retreat. */
   lastGraphNodeId?: number | null;
   /** Order paused by close combat and resumed when every joined front clears. */
@@ -164,7 +158,6 @@ export function ensureArmyRuntimeState(stack: ArmyStack): void {
   stack.stance ??= 'attack-defend';
   stack.inSupply ??= true;
   stack.supplyCapacity ??= 0;
-  stack.extractionAssignment ??= null;
 }
 
 export function stackUnitCount(stack: ArmyStack): number {
@@ -224,19 +217,6 @@ export function stackBaseSpeed(stack: ArmyStack): number {
     slowest = Math.min(slowest, type.speed);
   }
   return Number.isFinite(slowest) ? slowest : 0;
-}
-
-/** Total per-game-hour extraction capacity of the stack. */
-export function stackExtractionRate(stack: ArmyStack): number {
-  let rate = 0;
-  for (const group of stack.units) {
-    rate += group.count * unitType(group.typeId).extractionRate;
-  }
-  return rate;
-}
-
-export function canExtract(stack: ArmyStack): boolean {
-  return stackExtractionRate(stack) > 0;
 }
 
 /**

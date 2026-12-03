@@ -79,6 +79,7 @@ export async function startCampaign(
   );
   attempt.onDispose(inspector.dispose);
   connection.addEventListener('debug-access', inspector.syncDebugAccess, attemptListener);
+  connection.addEventListener('dev-sim-speed', inspector.syncSimSpeedUi, attemptListener);
 
   // The connection reconnects on its own (1s, then every 2.5s) but did so
   // silently — an unstable link just looked like a frozen game. Surface it, and
@@ -137,12 +138,7 @@ export async function startCampaign(
   }, { ...attemptListener, capture: true, passive: true });
 
   const hover = createWorldTooltip(session, () => inspector.enabled);
-  renderer.onHover = (info, x, y) => {
-    const economy = info
-      ? session.state.provinceEconomies?.[info.id] as { resourcePotential?: Record<string, number> } | undefined
-      : undefined;
-    hover.update(info, x, y, economy?.resourcePotential ?? null);
-  };
+  renderer.onHover = hover.update;
   attempt.onDispose(hover.clear);
 
   canvas.addEventListener('pointermove', (event) => selection.updateWorldCursor(event.clientX, event.clientY), attemptListener);

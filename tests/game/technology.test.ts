@@ -3,7 +3,6 @@ import { inferLegacyTechnologyLevels, startResearch, stepTechnology, TECHNOLOGY_
 import { producibleUnits, queueUnit } from '../../src/game/production';
 import { UNIT_TYPE_BY_ID } from '../../src/game/units/unit-catalog';
 import { parseGameState } from '../../src/game/state-schema';
-import { emptyStockpile } from '../../src/game/game-state';
 import { army, fixture } from '../helpers/simulation';
 
 describe('technology progression', () => {
@@ -60,21 +59,10 @@ describe('technology progression', () => {
     expect(country.researchSlots).toEqual([null, null]);
   });
 
-  it('requires resource infrastructure before advanced engineer research', () => {
-    const ctx = fixture();
-    const country = ctx.state.countries[1];
-    Object.assign(country.stockpile, { funds: 100_000, food: 100_000, metal: 100_000, oil: 100_000 });
-    country.technologies = { infantry: 1, resources: 2, resourceBuildings: 1, training: 1, hybrid: 1, armored: 1, navy: 1 };
-    expect(startResearch(country, 'resources')).toMatchObject({
-      ok: false, reason: 'Requires Resource Infrastructure Level 2.',
-    });
-    expect(startResearch(country, 'resourceBuildings')).toMatchObject({ ok: true });
-  });
-
   it('trains only the highest level supported by both technology and barracks', () => {
     const ctx = fixture();
     Object.assign(ctx.state.countries[1].stockpile, { funds: 1_000_000, manpower: 1_000_000, food: 1_000_000, metal: 1_000_000, oil: 1_000_000 });
-    ctx.state.countries[1].technologies = { infantry: 4, resources: 1, resourceBuildings: 1, training: 4, hybrid: 1, armored: 1, navy: 1 };
+    ctx.state.countries[1].technologies = { infantry: 4, training: 4, hybrid: 1, armored: 1, navy: 1 };
     ctx.state.provinceBuildings[10].barracks = 3;
     expect(producibleUnits(ctx, 10, 1)).toContain('infantry-l3');
     expect(producibleUnits(ctx, 10, 1)).not.toContain('infantry');
@@ -93,24 +81,13 @@ describe('technology progression', () => {
   });
 
 
-  it('infers legacy technology floors from buildings, resources, units, and missile prerequisites', () => {
+  it('infers legacy technology floors from buildings, units, and missile prerequisites', () => {
     const ctx = fixture();
     ctx.state.provinceBuildings[10] = { barracks: 5, tankPlant: 3, ordnance: 2, missileSite: 1 };
-    ctx.state.provinceEconomies = {
-      10: {
-        resourcePotential: { food: 1, stone: 1, metal: 1, oil: 1 },
-        baseProduction: emptyStockpile(),
-        resourceBuildings: { fields: 2, quarry: 4, mine: 3, oilPump: 1 },
-        productionCapacity: 1,
-        constructionCapacity: 1,
-      },
-    };
     ctx.state.armies.legacyArmor = army('legacyArmor', 1, 100, 100, 0, 'medium-tank-l6', 1);
 
     expect(inferLegacyTechnologyLevels(ctx.state, 1)).toEqual({
       infantry: 1,
-      resources: 4,
-      resourceBuildings: 4,
       navy: 1,
       training: 5,
       hybrid: 8,
@@ -127,7 +104,7 @@ describe('technology progression', () => {
     expect(migrated.countries[1].technologies?.training).toBe(4);
 
     ctx.state.countries[1].technologies = {
-      infantry: 2, resources: 2, resourceBuildings: 2, training: 2, hybrid: 2, armored: 2, navy: 2,
+      infantry: 2, training: 2, hybrid: 2, armored: 2, navy: 2,
     };
     const existingLedger = parseGameState(structuredClone(ctx.state));
     expect(existingLedger.countries[1].technologies?.training).toBe(2);

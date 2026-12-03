@@ -49,7 +49,6 @@ centered on 256x256 transparent RGBA canvases for runtime use.
 
 | Runtime file | Slot |
 |---|---|
-| `src/ui/assets/icons/ironfronts/unit-engineer-icon.png` | Engineer production button |
 | `src/ui/assets/icons/ironfronts/unit-armored-car-icon.png` | Armored-car production button |
 | `src/ui/assets/icons/ironfronts/unit-light-tank-icon.png` | Light-tank production button |
 | `src/ui/assets/icons/ironfronts/unit-medium-tank-icon.png` | Medium-tank production button |
@@ -62,7 +61,6 @@ centered on 256x256 transparent RGBA canvases for runtime use.
 | `src/ui/assets/icons/ironfronts/command-retreat.png` | Retreat command |
 | `src/ui/assets/icons/ironfronts/command-split.png` | Split command |
 | `src/ui/assets/icons/ironfronts/command-stop.png` | Stop command |
-| `src/ui/assets/icons/ironfronts/command-extract.png` | Extract command |
 
 #### Strategic army-counter art
 
@@ -150,7 +148,6 @@ Lanczos-downscaled with Pillow — portraits to 384 px, icons to 256 px
 | Runtime file | Slot | Wired? |
 |---|---|---|
 | `src/ui/assets/units/infantry.png` | Infantry composition portrait | yes (raster beats the SVG) |
-| `src/ui/assets/units/engineer.png` | Engineer / pioneer portrait | yes |
 | `src/ui/assets/units/armored-car.png` | Armoured-car portrait | yes |
 | `src/ui/assets/units/light-tank.png` | Light-tank portrait | yes |
 | `src/ui/assets/units/medium-tank.png` | Medium-tank portrait | yes |

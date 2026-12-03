@@ -8,7 +8,6 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { WorldData } from '../../src/game/world-data';
 import { buildWorldData } from '../../src/game/world-data-loader';
-import { generateResourceNodes } from '../../src/rendering/resource-nodes';
 
 const WORLD_DIR = path.resolve(__dirname, '../../public/world');
 
@@ -29,17 +28,8 @@ export async function loadWorld(): Promise<LoadedWorld> {
   const roadNetwork = JSON.parse(await readFile(path.join(WORLD_DIR, 'road-network.json'), 'utf8'));
 
   const surface = new Uint8Array(await bin('surface.rgba8'));
-  const height = new Float32Array(await bin('height.f32'));
   const worldWidth: number = manifest.world.width;
   const worldHeight: number = manifest.world.height;
-
-  const resourceNodes = generateResourceNodes({
-    surface,
-    surfaceField: manifest.fields.surface,
-    height,
-    heightField: manifest.fields.height,
-    world: { width: worldWidth, height: worldHeight },
-  }).map((node) => ({ id: node.id, kind: node.kind, x: node.x, z: node.z, amount: node.amount }));
 
   const world = buildWorldData({
     worldWidth,
@@ -53,7 +43,6 @@ export async function loadWorld(): Promise<LoadedWorld> {
     surfaceField: manifest.fields.surface,
     connections: new Float32Array(await bin('connections.f32')),
     roadNetwork: { ...roadNetwork, centerlines: new Float32Array(await bin('road-centerlines.f32')) },
-    resourceNodes,
   });
 
   return {

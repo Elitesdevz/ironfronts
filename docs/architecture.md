@@ -30,7 +30,7 @@ The browser never receives the game server's full state. The auth service never 
 | `apps/auth-server` | Node HTTP authentication and lobby gateway |
 | `apps/game-server` | Authoritative simulation host and gameplay WebSocket |
 | `apps/client` | Stable Vite browser entrypoints |
-| `packages/protocol` | Shared v6 gameplay wire schemas, types, and ticket signing |
+| `packages/protocol` | Shared v7 gameplay wire schemas, types, and ticket signing |
 | `packages/game-core` | Browser-free exports for authoritative game rules |
 | `src/game` | Plain game state and domain systems used by game-core |
 | `src/client` | Browser auth API, connection, replica, clock, and remote-session adapter |

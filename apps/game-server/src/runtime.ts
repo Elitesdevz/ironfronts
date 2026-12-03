@@ -92,11 +92,11 @@ export class GameRuntime {
   snapshot(): GameRuntimeSnapshot {
     return { version: 2, state: this.session.snapshot(), seats: [...this.seatsByAccount.entries()] };
   }
-  projection(countryId: number, simulationSpeedMultiplier = 1, debugPotential = false): PlayerProjection {
+  projection(countryId: number, simulationSpeedMultiplier = 1, debugProduction = false): PlayerProjection {
     const gameHoursPerRealSecond = SIMULATION_TICK_HOURS * 1_000 / SIMULATION_INTERVAL_MS
       * simulationSpeedMultiplier;
     return projectFor(this.session.state, this.world, this.session.graph, countryId,
-      gameHoursPerRealSecond, Date.now(), debugPotential);
+      gameHoursPerRealSecond, Date.now(), debugProduction);
   }
 
   command(countryId: number, payload: CommandPayload) {
@@ -131,25 +131,18 @@ export class GameRuntime {
     const province = this.world.provinces.find((entry) => entry.id === provinceId);
     if (!province) return { ok: false, message: `Province ${provinceId} does not exist.` };
     const definition = BUILDINGS[buildingId];
-    if (!definition || !Number.isInteger(level) || level < 1 || level > 8) {
+    if (!definition || !Number.isInteger(level) || level < 1 || level > definition.tiers.length) {
       return { ok: false, message: 'Invalid building or level.' };
     }
-    if (definition.kind === 'military') {
-      const buildings = this.session.state.provinceBuildings[provinceId] ??= {
-        barracks: 0, tankPlant: 0, ordnance: 0, missileSite: 0,
-      };
-      buildings[buildingId as 'barracks'] = Math.max(buildings[buildingId as 'barracks'], level);
-    } else {
-      const economy = this.session.state.provinceEconomies?.[provinceId];
-      if (!economy) return { ok: false, message: `Province ${provinceId} has no economy record.` };
-      economy.resourceBuildings[buildingId as 'fields'] = Math.max(
-        economy.resourceBuildings[buildingId as 'fields'], level,
-      );
-    }
-    const queue = this.session.state.constructionQueues[provinceId];
-    if (queue) this.session.state.constructionQueues[provinceId] = queue.filter(
-      (order) => order.buildingId !== buildingId || (order.targetTier ?? 1) > level,
+    const buildings = this.session.state.provinceBuildings[provinceId] ??= {
+      barracks: 0, tankPlant: 0, ordnance: 0, missileSite: 0,
+    };
+    buildings[buildingId] = Math.max(buildings[buildingId] ?? 0, level);
+    const queue = this.session.state.constructionQueues[provinceId]?.filter(
+      order => order.buildingId !== buildingId || (order.targetTier ?? 1) > level,
     );
+    if (queue?.length) this.session.state.constructionQueues[provinceId] = queue;
+    else delete this.session.state.constructionQueues[provinceId];
     this.session.refreshDerivedState();
     return { ok: true, message: `${definition.label} Level ${level} completed in province ${provinceId}.` };
   }
@@ -170,7 +163,7 @@ export class GameRuntime {
       id, ownerCountryId: countryId, name: `${definition.name} ${id}`,
       x: launch?.x ?? this.session.graph.nodeX[nodeId], z: launch?.z ?? this.session.graph.nodeZ[nodeId], graphNodeId: nodeId,
       edge: null, units: [{ typeId: unitTypeId, count: 1, hp: unitType(unitTypeId).maxHp, experience: 0 }],
-      status: definition.domain === 'naval' ? 'atSea' : 'idle', order: null, extractingNodeId: null, extractionAssignment: null,
+      status: definition.domain === 'naval' ? 'atSea' : 'idle', order: null,
       lastGraphNodeId: null,
       suspendedOrder: null, battleFrontIds: [], retreat: null,
       artillery: { targetArmyId: null, manualTarget: false }, navalCrossing: null, transport: null,

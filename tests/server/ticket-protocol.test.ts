@@ -75,7 +75,7 @@ describe('game tickets and command wire schema', () => {
       pendingSimulationSeconds: 0, lastPumpSteps: 2, lastPumpMilliseconds: 1,
       overloaded: false, devControlsEnabled: true,
     })).toMatchObject({ type: 'devDiagnostics', requestedSpeed: 100 });
-    expect(clientMessageSchema.parse({ type: 'devCheatBuild', provinceId: 4, buildingId: 'mine', level: 5 }))
+    expect(clientMessageSchema.parse({ type: 'devCheatBuild', provinceId: 4, buildingId: 'industry', level: 5 }))
       .toMatchObject({ type: 'devCheatBuild', level: 5 });
   });
 

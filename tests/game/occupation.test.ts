@@ -17,15 +17,13 @@ function world(originalOwnerOf: Record<number, number>): WorldData {
     provinceAt: () => -1,
     terrainClassAt: () => 0,
     connections: new Float32Array(0),
-    resourceNodes: [],
   } as unknown as WorldData;
 }
 
 function state(owners: Record<number, number>): GameState {
   const economy = (funds: number) => ({
-    resourcePotential: { food: 0, stone: 0, metal: 0, oil: 0 },
-    baseProduction: { ...emptyStockpile(), funds },
-    resourceBuildings: { fields: 0, quarry: 0, mine: 0, oilPump: 0 },
+    resource: 'stone' as const,
+    baseProduction: { ...emptyStockpile(), funds, manpower: 4, stone: 8 },
     productionCapacity: 1, constructionCapacity: 1,
   });
   return {
@@ -39,7 +37,7 @@ function state(owners: Record<number, number>): GameState {
     provinceOwners: owners,
     provinceBuildings: {}, productionQueues: {}, constructionQueues: {}, rallyPoints: {},
     armies: {}, provinceEconomies: { 1: economy(10), 2: economy(10) },
-    resourceNodes: {}, relations: {}, battles: {}, battleFronts: {},
+    relations: {}, battles: {}, battleFronts: {},
     nextArmyId: 1, nextBattleId: 1, nextFrontId: 1, nextOrderId: 1, nextEventId: 1,
   } as unknown as GameState;
 }
@@ -49,12 +47,12 @@ describe('occupied territory produces less', () => {
     const w = world({ 1: 1 });
     const s = state({ 1: 1 });
     recomputeIncome(s, w);
-    const coreFunds = s.countries[1].income.funds;
+    expect(s.countries[1].income).toMatchObject({ funds: 10, manpower: 4, stone: 8 });
 
     const wOccupied = world({ 1: 2 }); // originally country 2's, now held by 1
     const sOccupied = state({ 1: 1 });
     recomputeIncome(sOccupied, wOccupied);
-    expect(sOccupied.countries[1].income.funds).toBeLessThan(coreFunds);
+    expect(sOccupied.countries[1].income).toMatchObject({ funds: 5, manpower: 1, stone: 4 });
   });
 
   it('claiming previously-unowned ground is not treated as occupation', () => {
@@ -66,5 +64,16 @@ describe('occupied territory produces less', () => {
     const core = state({ 1: 1 });
     recomputeIncome(core, wCore);
     expect(claimed.countries[1].income.funds).toBe(core.countries[1].income.funds);
+  });
+
+  it('applies Industry bonuses before occupation and leaves manpower at its occupation rate', () => {
+    const w = world({ 1: 2 });
+    const s = state({ 1: 1 });
+    s.provinceBuildings[1] = { barracks: 0, tankPlant: 0, ordnance: 0, missileSite: 0, industry: 1 };
+    recomputeIncome(s, w);
+    expect(s.countries[1].income).toMatchObject({ funds: 6.5, manpower: 1, stone: 4.8 });
+    s.provinceBuildings[1].industry = 5;
+    recomputeIncome(s, w);
+    expect(s.countries[1].income).toMatchObject({ funds: 30, manpower: 1, stone: 24 });
   });
 });

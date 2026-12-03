@@ -2,10 +2,7 @@ import type { ResourceLine, TechnologyBranch, UiStore } from '../ui/ui-state';
 import type { WorldRenderer } from '../renderer';
 import { RemoteGameSession } from '../client/remote-session';
 import { GAME_PACE } from '../game/pacing';
-import {
-  TECHNOLOGY_BRANCHES, TECHNOLOGY_HOURS_BY_LEVEL, TECHNOLOGY_LABELS,
-  researchPrerequisiteReason, technologyCost,
-} from '../game/technology';
+import { TECHNOLOGY_BRANCHES, TECHNOLOGY_HOURS_BY_LEVEL, TECHNOLOGY_LABELS, technologyCost } from '../game/technology';
 import { required } from './dom';
 import { createDiplomacyPresentation } from './diplomacy-presentation';
 import type { Selection } from './selection';
@@ -32,7 +29,6 @@ export function bindSessionPresentation(
   renderer.setProvinceOwners(Object.entries(session.state.provinceOwners).map(([provinceId, countryId]) => ({
     provinceId: Number(provinceId), countryId,
   })));
-  renderer.setProvinceResourcePotentials(session.state.provinceEconomies);
   renderer.setPlayerCountryByName(player.name);
   renderer.setDiplomaticRelations(session.state.relations);
   const { x, z, distance } = session.state.startCamera;
@@ -60,7 +56,6 @@ export function bindSessionPresentation(
   const syncDiplomaticRelations = (): void => {
     renderer.setDiplomaticRelations(session.state.relations);
     renderer.setProvinceOwners(Object.entries(session.state.provinceOwners).map(([provinceId, countryId]) => ({ provinceId: Number(provinceId), countryId })));
-    renderer.setProvinceResourcePotentials(session.state.provinceEconomies);
     if (presentationGeneration !== session.baselineGeneration) {
       presentation.resetBaseline(); presentationGeneration = session.baselineGeneration;
     }
@@ -74,7 +69,6 @@ export function bindSessionPresentation(
   uiStore.patch({
     playerCountry: { name: player.name, color: player.color },
     resources: playerResourceLines(session),
-    resourceOverlay: false,
     countryPhase: session.ownCountry.phase,
     technology: technologyView(session),
   });
@@ -118,7 +112,6 @@ export function bindSessionPresentation(
     selection.refreshArmy();
     selection.refreshProvince(); // keep production / construction % live
     presentation.drainSessionEvents();
-    inspector.syncSimSpeedUi();
     inspector.syncWeatherUi(session, renderer);
     inspector.syncServerDiagnostics(session);
   }, 400);
@@ -132,7 +125,7 @@ export function bindSessionPresentation(
 
 const technologyView = (session: RemoteGameSession) => {
   const levels = {
-    infantry: 1, resources: 1, resourceBuildings: 1, training: 1, hybrid: 1, armored: 1, navy: 1,
+    infantry: 1, training: 1, hybrid: 1, armored: 1, navy: 1,
     ...(session.ownCountry.technologies ?? {}),
   };
   const stockpile = session.ownCountry.stockpile;
@@ -143,8 +136,6 @@ const technologyView = (session: RemoteGameSession) => {
     return {
       level: targetLevel, hours: TECHNOLOGY_HOURS_BY_LEVEL[targetLevel],
       cost: cost as Partial<Record<'funds' | 'food' | 'metal' | 'oil', number>>, affordable,
-      ...(targetLevel > levels[branch]
-        ? { lockedReason: researchPrerequisiteReason(levels, branch, targetLevel) } : {}),
     };
   };
   const levelQuotes = Object.fromEntries(TECHNOLOGY_BRANCHES.map((branch) => [branch,
@@ -178,8 +169,7 @@ function playerResourceLines(session: RemoteGameSession): ResourceLine[] {
   const country = session.ownCountry;
   const s = country.stockpile;
   const inc = country.income;
-  // Authoritative production and upkeep include passive sources, developed
-  // buildings and assigned engineers; net rates drive the displayed trend.
+  // Net rates account for military upkeep.
   const line = (
     id: ResourceLine['id'], label: string, value: number, key?: keyof typeof s,
   ): ResourceLine => ({
@@ -195,7 +185,6 @@ function playerResourceLines(session: RemoteGameSession): ResourceLine[] {
     line('money', 'Funds', s.funds, 'funds'),
     line('manpower', 'Manpower', s.manpower, 'manpower'),
     line('food', 'Food', s.food, 'food'),
-    // Physical resources include passive source/building output and engineers.
     line('stone', 'Stone', s.stone, 'stone'),
     line('metal', 'Metal', s.metal, 'metal'),
     line('oil', 'Oil', s.oil, 'oil'),

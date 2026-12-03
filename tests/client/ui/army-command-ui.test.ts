@@ -9,7 +9,7 @@ const icons = readFileSync(path.join(root, 'src/ui/icons.ts'), 'utf8');
 describe('icon-first army command strip', () => {
   it('registers authored monochrome glyphs for every command and stat', () => {
     for (const name of [
-      'cmd-move', 'cmd-attack', 'cmd-retreat', 'cmd-split', 'cmd-stop', 'cmd-extract',
+      'cmd-move', 'cmd-attack', 'cmd-retreat', 'cmd-split', 'cmd-stop',
       'stat-health', 'stat-attack', 'stat-defence', 'stat-speed', 'stat-troops',
     ]) {
       expect(icons, name).toContain(`'${name}'`);
@@ -33,7 +33,6 @@ describe('icon-first army command strip', () => {
     for (const reason of [
       'No visible hostile target in range.',
       'This force is too small to divide.',
-      'No extractable resource deposit at this position.',
     ]) expect(army, reason).toContain(reason);
     expect(army).toContain('disabledReason: army.moveDisabledReason');
     expect(army).not.toContain('shortcut:');

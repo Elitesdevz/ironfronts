@@ -483,14 +483,6 @@ export function createSelection(
       refreshSelectedArmy(session);
       return;
     }
-    if (command.startsWith('extract-')) {
-      const resource = command.slice('extract-'.length) as 'food' | 'stone' | 'metal' | 'oil';
-      const result = session.orderExtract(selectedArmyId, resource);
-      if (!result.ok) pushNotification('warning', 'Extract', result.reason ?? 'Cannot extract here.');
-      else pushNotification('information', 'Production amplified', `Engineers are increasing ${resource} output.`);
-      refreshSelectedArmy(session);
-      return;
-    }
     if (command.startsWith('stance-')) {
       session.orderStance(selectedArmyId, command.slice('stance-'.length) as Parameters<typeof session.orderStance>[1]);
       refreshSelectedArmy(session);

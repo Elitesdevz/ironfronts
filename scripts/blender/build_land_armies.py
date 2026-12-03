@@ -271,18 +271,6 @@ def humanoid(kind):
         strap('Diagonal militia bandolier',[(-.17,-.12,1.39),(.16,-.14,.99)],.045,.014,2,'Chest')
         for j in range(8):box('Bandolier cartridge',(-.12+j*.035,-.145,1.33-j*.042),(.019,.02,.055),9,'Chest',.003)
         metadata['stride']=.9
-    elif kind=='engineer':
-        box('Engineer reinforced tool chest',(0,.25,1.21),(.27,.15,.30),6,'Chest',.02)
-        for x in [-.10,.10]:box('Tool chest strap',(x,.332,1.21),(.023,.012,.29),2,'Chest',.003)
-        cylinder('Entrenching shovel handle',(.22,.20,.90),(.22,.20,1.52),.018,5,'Chest',16)
-        box('Entrenching shovel blade',(.22,.20,.86),(.13,.035,.20),4,'Chest',.012)
-        cylinder('Pickaxe shaft',(-.22,.2,.92),(-.22,.2,1.52),.018,5,'Chest',16)
-        cylinder('Pickaxe steel head',(-.38,.2,1.51),(-.06,.2,1.51),.027,4,'Chest',16)
-        for j in range(6):
-            bpy.ops.mesh.primitive_torus_add(major_segments=24,minor_segments=8,location=(0,.35,1.21),major_radius=.105+j*.003,minor_radius=.009)
-            ob=bpy.context.object;ob.rotation_euler.x=math.pi/2
-            finish(ob,'Engineer wire reel',8,'Chest')
-        box('Helmet engineer band',(0,-.098,1.70),(.115,.012,.028),11,'Head',.003)
     else:
         for j in range(5):
             y=-.07+j*.035
@@ -633,7 +621,7 @@ def animate(arm,kind):
         for f in range(0,last+1):
             t=f/last;wave=math.sin(t*math.tau)
             for p in arm.pose.bones:p.rotation_euler=(0,0,0);p.location=(0,0,0)
-            if kind in ('infantry','engineer','militia'):
+            if kind in ('infantry','militia'):
                 if name in ('Walk','Reverse','Run'):
                     amount=.48 if name=='Run' else .32
                     if name=='Reverse':amount=-.23
@@ -711,11 +699,11 @@ def preview(mesh,arm,kind):
     bpy.ops.mesh.primitive_plane_add(size=200)
     floor=bpy.context.object;floor.name='Preview floor'
     mat=bpy.data.materials.new('Preview floor');mat.diffuse_color=(.105,.12,.13,1);floor.data.materials.append(mat)
-    scale=1 if kind in ('infantry','engineer','militia') else 17 if kind=='battleship' else 12 if kind in ('destroyer','submarine','transport') else 3.0
-    target=Vector((0,0,.9 if kind in ('infantry','engineer','militia') else 1))
+    scale=1 if kind in ('infantry','militia') else 17 if kind=='battleship' else 12 if kind in ('destroyer','submarine','transport') else 3.0
+    target=Vector((0,0,.9 if kind in ('infantry','militia') else 1))
     bpy.ops.object.camera_add(location=(2.7*scale,-4.4*scale,2.35*scale))
     camera=bpy.context.object;camera.rotation_euler=(target-camera.location).to_track_quat('-Z','Y').to_euler()
-    camera.data.type='ORTHO';camera.data.ortho_scale=2.22 if kind in ('infantry','engineer','militia') else 55 if kind=='battleship' else 40 if kind in ('destroyer','submarine') else 31 if kind=='transport' else 7.6
+    camera.data.type='ORTHO';camera.data.ortho_scale=2.22 if kind in ('infantry','militia') else 55 if kind=='battleship' else 40 if kind in ('destroyer','submarine') else 31 if kind=='transport' else 7.6
     scene.camera=camera
     for loc,power,size in [((-3,-4,6),550,4),((4,-1,3),220,3),((0,4,5),700,3)]:
         bpy.ops.object.light_add(type='AREA',location=tuple(v*scale for v in loc))
@@ -729,7 +717,7 @@ def preview(mesh,arm,kind):
         if image.filepath and image.name.startswith('Land shared '):image.filepath='//../../public/models/land/'+Path(image.filepath).name
     bpy.ops.wm.save_as_mainfile(filepath=str(SOURCE/(kind+'.blend')))
     bpy.ops.render.render(write_still=True)
-    if kind in ('infantry','engineer','militia'):
+    if kind in ('infantry','militia'):
         arm.animation_data.action=bpy.data.actions.get('Fire');scene.frame_set(10)
         scene.render.filepath=str(PREVIEW/(kind+'-fire.png'));bpy.ops.render.render(write_still=True)
 
@@ -739,8 +727,8 @@ def build(kind):
     for action in list(bpy.data.actions):bpy.data.actions.remove(action)
     PARTS=[];DETAILS=[]
     if MAT is None:MAT=textures()
-    arm,metadata=humanoid(kind) if kind in ('infantry','engineer','militia') else transport_ship() if kind=='transport' else warship(kind) if kind in ('battleship','destroyer','submarine') else vehicle(kind)
-    if kind in ('infantry','engineer','militia'):
+    arm,metadata=humanoid(kind) if kind in ('infantry','militia') else transport_ship() if kind=='transport' else warship(kind) if kind in ('battleship','destroyer','submarine') else vehicle(kind)
+    if kind in ('infantry','militia'):
         # Unite the tailored garment across shoulders, elbows and knees. Preserve
         # softly blended skin weights rather than leaving visible primitive seams.
         cloth=[ob for ob in PARTS if any(word in ob.name.lower() for word in
@@ -814,4 +802,4 @@ def build(kind):
     print('IRONFRONTS_ASSET '+json.dumps(metadata),flush=True)
 
 args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
-for kind in args or ['infantry','engineer','militia','armored-car','light-tank','tank','artillery','transport','battleship','destroyer','submarine']:build(kind)
+for kind in args or ['infantry','militia','armored-car','light-tank','tank','artillery','transport','battleship','destroyer','submarine']:build(kind)

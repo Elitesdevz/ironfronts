@@ -18,7 +18,7 @@ function state(): GameState {
     countries: { 1: country(1), 2: country(2), 3: country(3, 'ai'), 4: country(4) },
     provinceOwners: { 10: 1, 20: 2, 30: 3 },
     provinceBuildings: {}, productionQueues: {}, constructionQueues: {}, rallyPoints: {},
-    armies: {}, battles: {}, battleFronts: {}, resourceNodes: {}, relations: {},
+    armies: {}, battles: {}, battleFronts: {}, relations: {},
     diplomacyMessages: {}, diplomacyProposals: {}, resourceTradeProposals: {}, nextDiplomacyId: 1,
     nextArmyId: 1, nextBattleId: 1, nextOrderId: 1, nextEventId: 1,
   };

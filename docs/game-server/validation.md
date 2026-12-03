@@ -26,7 +26,7 @@ The root command runs workspace TypeScript checks, the root strict/no-unused Typ
 Server-focused coverage currently lives in:
 
 - `tests/server/game-runtime.test.ts`: seats, lobby, projections, delta behavior, snapshot save/restore.
-- `tests/server/ticket-protocol.test.ts`: ticket signing/verification, nonce replay, and v6 command/event schemas.
+- `tests/server/ticket-protocol.test.ts`: ticket signing/verification, nonce replay, and v7 command/event schemas.
 - `tests/server/publisher-delivery.test.ts` and `gateway-backpressure.test.ts`: event-only publication, retry identity, and overload handling.
 - `tests/client/game-connection-lifecycle.test.ts`: baseline timeout, malformed messages, reconnect, resync, and cleanup.
 - `tests/client/game-clock.test.ts`: shared server timing and clock constants.
@@ -136,7 +136,7 @@ If simulation appears frozen while health responds, compare `simulationTick` acr
 4. Add only ownership gating/dispatch to `src/game/commands.ts`.
 5. Adapt the protocol payload in `GameRuntime.command` without accepting client country identity.
 6. Project any required authoritative result without leaking unrelated state.
-7. Update [Protocol v6](protocol.md), relevant simulation documentation, and focused coverage.
+7. Update [Protocol v7](protocol.md), relevant simulation documentation, and focused coverage.
 
 ## Adding a simulation system
 

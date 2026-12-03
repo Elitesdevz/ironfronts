@@ -20,7 +20,6 @@ function state(armies: Record<string, ProjectedArmy>): PlayerProjection {
     provinceOwners: {}, provinceBuildings: {}, provinceActions: {}, productionQueues: {}, constructionQueues: {},
     rallyPoints: {},
     armies,
-    resourceNodes: {},
     ownCountry: {
       id: 1, name: 'A', color: '#fff', controller: 'player',
       stockpile: { funds: 0, manpower: 0, food: 0, stone: 0, metal: 0, oil: 0 },

@@ -5,17 +5,17 @@ export function canPresentArtilleryFire(
   shooter: { x:number; z:number; status:string; artillery?: { range:number } | null },
   target: { x:number; z:number; status:string; composition?: { domain?:string } | null }, width:number,
 ): boolean {
-  return (shooter.status === 'idle' || shooter.status === 'extracting' || shooter.status === 'atSea') && !!shooter.artillery
+  return (shooter.status === 'idle' || shooter.status === 'atSea') && !!shooter.artillery
     && wrappedDistance(shooter.x,shooter.z,target.x,target.z,width) <= shooter.artillery.range;
 }
 
-/** Strategic counter silhouettes. Infantry, engineers, and artillery share one
+/** Strategic counter silhouettes. Infantry and artillery share one
  * icon; armored cars and tanks share another so the compact counter always
  * stays within its two-icon space. */
 export type ArmyVisualKind = 0 | 1 | 2 | 3 | 4 | 5;
-/** Seven distinct land families and three native warship families.
+/** Six distinct land families and three native warship families.
  * Kind 5 is the transport manifestation. */
-export type ArmyModelKind = 0 | 1 | 2 | 3 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
+export type ArmyModelKind = 0 | 1 | 2 | 3 | 5 | 7 | 8 | 9 | 10 | 11;
 
 export interface ProjectedTroopGroup {
   readonly typeId: string;
@@ -38,7 +38,6 @@ export interface ArmyCompositionRow {
 export function visualKindForUnit(typeId: string): ArmyVisualKind {
   typeId = typeId.replace(/-l[2-8]$/, '');
   if (['battleship','destroyer','submarine','transport'].includes(typeId)) return 5;
-  if (typeId === 'engineer' || typeId === 'artillery') return 0;
   if (typeId === 'armored-car' || typeId === 'light-tank' || typeId === 'medium-tank') return 2;
   return 0;
 }
@@ -46,7 +45,6 @@ export function visualKindForUnit(typeId: string): ArmyVisualKind {
 function modelKindForUnit(typeId: string): ArmyModelKind {
   typeId = typeId.replace(/-l[2-8]$/, '');
   if (typeId === 'armored-car') return 1;
-  if (typeId === 'engineer') return 6;
   if (typeId === 'militia') return 7;
   if (typeId === 'light-tank') return 8;
   if (typeId === 'battleship') return 9;

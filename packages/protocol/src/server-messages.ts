@@ -1,7 +1,8 @@
+import type { PROTOCOL_VERSION } from './version';
 import type { GameClockSync, PlayerProjection, PresentationCatalogs, ProjectionDelta, WorldDescriptor } from './projection';
 
 export type ServerMessage =
-  | { type: 'hello'; gameId: string; gameVersion: string; protocolVersion: 6; capabilities: string[]; world: WorldDescriptor; countryId: number; debugEnabled: boolean; debugUnlockAvailable?: boolean }
+  | { type: 'hello'; gameId: string; gameVersion: string; protocolVersion: typeof PROTOCOL_VERSION; capabilities: string[]; world: WorldDescriptor; countryId: number; debugEnabled: boolean; debugUnlockAvailable?: boolean }
   | { type: 'baseline'; revision: number; state: PlayerProjection; catalogs: PresentationCatalogs; clock: GameClockSync }
   | { type: 'delta'; fromRevision: number; revision: number; delta: ProjectionDelta; events: FilteredEvent[] }
   | { type: 'clockSync'; clock: GameClockSync }
@@ -24,7 +25,7 @@ type LocatedEvent = EventBase & { x: number; z: number };
 type CombatCountries = { attacker: number; defender: number };
 export type FilteredEvent =
   | LocatedEvent & { kind: 'unitCompleted'; ownerCountryId: number; provinceId: number; unitTypeId: string; armyId: string }
-  | LocatedEvent & { kind: 'buildingCompleted'; ownerCountryId: number; provinceId: number; buildingId: 'barracks' | 'tankPlant' | 'ordnance' | 'missileSite' | 'fields' | 'quarry' | 'mine' | 'oilPump' }
+  | LocatedEvent & { kind: 'buildingCompleted'; ownerCountryId: number; provinceId: number; buildingId: 'barracks' | 'tankPlant' | 'ordnance' | 'missileSite' | 'industry' }
   | LocatedEvent & { kind: 'capture'; provinceId: number; fromCountryId: number; toCountryId: number }
   | LocatedEvent & CombatCountries & { kind: 'engaged' | 'combatPulse' | 'retreat' | 'battleEnded'; battleId: string; frontId: string }
   | LocatedEvent & CombatCountries & { kind: 'reinforced'; battleId: string; frontId: string; armyId: string }

@@ -73,7 +73,6 @@ export async function loadWorld(directory: string): Promise<{ world: WorldData; 
       surfaceField: manifest.fields.surface,
       connections: new Float32Array(connections),
       ...(roadNetwork ? { roadNetwork: { ...roadNetwork, centerlines: new Float32Array(roadCenterlines) } } : {}),
-      resourceNodes: [],
     }),
     version: String(manifest.version),
     legacyHash: createHash('sha256').update(manifestBytes).digest('hex'),

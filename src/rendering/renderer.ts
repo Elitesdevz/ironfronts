@@ -26,9 +26,6 @@ import {
 } from './performance-monitor';
 import { createHoverInfo, gameplayProvinceId, pickTerrainPoint, resolvePrimaryClick } from './picking';
 import { PoliticalCache } from './political-cache';
-import {
-  aggregateProvinceResources, generateResourceNodes, type ProvinceResources, type ResourceNode,
-} from './resource-nodes';
 import { createRendererLayouts, createRendererPipelines } from './renderer-pipelines';
 import { FrameSubmission } from './renderer-frame';
 import type { InstanceLayer, PerformanceLayerVisibility } from './renderer-types';
@@ -128,8 +125,6 @@ export class WorldRenderer {
   private heightTexture!: GPUTexture;
   private surfaceTexture!: GPUTexture;
   private terrainAlbedoTexture!: GPUTexture;
-  private provinceResourcePotentialTexture!: GPUTexture;
-  private provinceResourcePotentialWidth = 1;
   private provinceTexture!: GPUTexture;
   private coastTexture!: GPUTexture;
   private navigationTexture!: GPUTexture;
@@ -150,13 +145,8 @@ export class WorldRenderer {
   private frustumPlanesRevision = -1;
   private heightData!: Float32Array;
   private provinceData!: Uint16Array;
-  private resourceNodeList: readonly ResourceNode[] = [];
-  private provinceResources = new Map<number, ProvinceResources>();
-  /** Static settlement markers: road junctions + unnamed towns only (no
-   *  deposits — those live in `gameResourceMarkers`). Drawn at map zoom
-   *  regardless of the resource-overlay toggle. */
+  /** Static road junction and small-town markers. */
   private mapMarkers?: InstanceLayer;
-  private showResourceOverlay = false;
   private armyOverlays?: ArmyOverlays;
   private static readonly ARMY_MODEL_RANGE_BASE = 1_900;
   /** Flat (ax, az, bx, bz) edges of the movement/road graph — junction input. */
@@ -290,11 +280,6 @@ export class WorldRenderer {
     };
   }
 
-  /** Deterministic visual resource-deposit layer (no economy wiring). */
-  get resourceNodes(): readonly ResourceNode[] {
-    return this.resourceNodeList;
-  }
-
   /**
    * Read-only world facts the authoritative game layer needs. The renderer is a
    * data source here, not the game authority — `main.ts` adapts these into a
@@ -369,24 +354,6 @@ export class WorldRenderer {
       }
     }
     return result;
-  }
-
-  /**
-   * Show / hide the GPU resource-deposit overlay. Cheap boolean flip — the
-   * markers are already resident on the GPU; this only gates that one instanced
-   * draw. Junction / town (settlement) markers are independent and stay on.
-   */
-  setResourceOverlay(enabled: boolean): void {
-    this.showResourceOverlay = enabled;
-  }
-
-  /**
-   * Precomputed deposit quantities for a province (abstract strategic units,
-   * not production/day). Returns null when the province holds no known
-   * deposits. O(1) map lookup — no node scan.
-   */
-  getProvinceResources(provinceId: number): ProvinceResources | null {
-    return this.provinceResources.get(provinceId) ?? null;
   }
 
   /**
@@ -474,20 +441,6 @@ export class WorldRenderer {
     this.roadNetwork = await this.assets.fetchWorldJson<CanonicalRoadNetworkMetadata>(this.manifest.sidecars.roadNetwork.url);
     this.ensureLive();
     this.provinceData = new Uint16Array(provinceBuffer);
-    this.resourceNodeList = generateResourceNodes({
-      surface: new Uint8Array(surfaceBuffer),
-      surfaceField: this.manifest.fields.surface,
-      height: this.heightData,
-      heightField: this.manifest.fields.height,
-      world: this.manifest.world,
-    });
-    this.provinceResources = aggregateProvinceResources(
-      this.resourceNodeList,
-      (x, z) => {
-        const encoded = this.sampleProvince(x, z);
-        return encoded ? encoded - 1 : 0;
-      },
-    );
     try {
       const graph = await this.assets.fetchWorldBinary(this.manifest.buffers.connections.url);
       this.connectionGraph = new Float32Array(graph);
@@ -513,7 +466,6 @@ export class WorldRenderer {
     }
     this.waterwayMask = buildWaterwayMask(new Uint8Array(navigationBuffer), this.provinceData.length);
     this.provinceOwners = new Uint32Array(provinceOwnerData);
-    this.provinceResourcePotentialWidth = Math.max(1, this.provinceOwners.length + 1);
     this.countryColors = buildCountryColorBuffer(this.manifest.politics.countries);
     this.politicalCache = new PoliticalCache(
       this.manifest,
@@ -554,11 +506,6 @@ export class WorldRenderer {
     this.provincePoliticalColorTexture = uploadTexture(this.device,
       'province political colors', this.politicalCache.width, this.politicalCache.height,
       'rgba8unorm', this.politicalCache.colors, this.politicalCache.width * 4,
-    );
-    this.provinceResourcePotentialTexture = uploadTexture(this.device,
-      'province resource potential', this.provinceResourcePotentialWidth, 1,
-      'rgba8unorm', new Uint8Array(this.provinceResourcePotentialWidth * 4),
-      this.provinceResourcePotentialWidth * 4,
     );
     const diplomacyColors = buildDiplomacyColorData(
       this.manifest.politics.countries,
@@ -623,7 +570,6 @@ export class WorldRenderer {
         }) },
         { binding: 16, resource: this.armyUnitSilhouettesTexture.createView() },
         { binding: 17, resource: this.armyRosterPlateTexture.createView() },
-        { binding: 18, resource: this.provinceResourcePotentialTexture.createView() },
       ],
     });
 
@@ -723,27 +669,6 @@ export class WorldRenderer {
 
   setDebugView(mode: number): void {
     this.debugView = mode;
-  }
-
-  /** Uploads only the server-projected records. Normal players therefore see
-   * owned values; debug-enabled deployments receive the complete heatmap. */
-  setProvinceResourcePotentials(records: Record<number, unknown> | undefined): void {
-    if (!this.deviceReady || !this.provinceResourcePotentialTexture) return;
-    const pixels = new Uint8Array(this.provinceResourcePotentialWidth * 4);
-    for (const [rawId, raw] of Object.entries(records ?? {})) {
-      const id = Number(rawId) + 1;
-      if (!Number.isInteger(id) || id <= 0 || id >= this.provinceResourcePotentialWidth) continue;
-      const potential = (raw as { resourcePotential?: Record<string, number> })?.resourcePotential;
-      if (!potential) continue;
-      for (const [channel, resource] of ['food', 'stone', 'metal', 'oil'].entries()) {
-        pixels[id * 4 + channel] = Math.round(Math.max(0, Math.min(1, potential[resource] ?? 0)) * 255);
-      }
-    }
-    this.device.queue.writeTexture(
-      { texture: this.provinceResourcePotentialTexture }, pixels,
-      { bytesPerRow: this.provinceResourcePotentialWidth * 4 },
-      { width: this.provinceResourcePotentialWidth, height: 1 },
-    );
   }
 
   setTimeOfDay(hour: number): void {
@@ -1011,12 +936,7 @@ export class WorldRenderer {
 
   /**
    * Pack the static settlement layer — road junctions and unnamed towns only —
-   * into one instance storage buffer, uploaded once. Resource deposits are NOT
-   * here: they are authoritative game state and are drawn from the separate
-   * `gameResourceMarkers` layer fed by `setGameResourceMarkers`. Keeping them
-   * apart stops a deposit rendering twice and lets the resource overlay toggle
-   * gate resources without hiding the junction/town markers.
-   *
+   * Uploaded once into an instance buffer.
    * Marker record = f32x4 (worldX, worldZ, kind, richness).
    *   kind: 3 road junction, 4 small town
    */
@@ -1059,10 +979,6 @@ export class WorldRenderer {
 
   setOrderRoutes(records: Float32Array, count: number): void {
     this.armyOverlays?.setOrderRoutes(records, count);
-  }
-
-  setGameResourceMarkers(records: Float32Array, count: number): void {
-    this.armyOverlays?.setGameResourceMarkers(records, count);
   }
 
   setArmyMarkers(
@@ -1509,14 +1425,12 @@ export class WorldRenderer {
     // the GPU — locked to the terrain while panning, no CPU/DOM cost, only below
     // strategic altitude (the shader fades the last stretch so nothing pops).
     //   - settlement markers (junctions/towns): always shown at map zoom;
-    //   - resource deposits: gated by the resource-overlay toggle.
     if (this.camera.distance < MAP_MARKER_MAX_DISTANCE) {
       pass.setPipeline(this.mapMarkerPipeline);
       if (this.mapMarkers && this.mapMarkers.count > 0) {
         pass.setBindGroup(1, this.mapMarkers.bindGroup);
         this.drawWorldCopies(pass, 6, this.mapMarkers.count, 'debugLines');
       }
-      if (this.showResourceOverlay) this.armyOverlays?.drawResourceMarkers(pass, this.drawCopies);
     }
     this.armyOverlays?.drawArmies(
       pass, this.armyPipelines, this.armyModelDrawDistance, this.debugView, this.drawCopies, this.drawIndexedCopies,
@@ -1629,7 +1543,7 @@ export class WorldRenderer {
   /**
    * Which of the three horizontally-wrapped world copies (west/-1, center/0,
    * east/+1) can actually land on screen right now. Every unchunked instanced
-   * layer (map/resource markers, connections, waterways, routes, combat
+   * layer (map markers, connections, waterways, routes, combat
    * effects, army markers/models) used to unconditionally submit all three to
    * the GPU every frame — center is the only one usually in frame; the other
    * two only matter when the camera is near the horizontal wrap seam or
@@ -1639,8 +1553,8 @@ export class WorldRenderer {
     if (!this.manifest.world.wrapX) return worldCopies(false);
     if (this.worldCopyCache.revision === this.camera.revision) return this.worldCopyCache.copies;
     const width = this.manifest.world.width;
-    // Generous margin over the farthest any of these layers draws (routes /
-    // resource markers reach ~6_400) plus camera distance itself, so this
+    // Generous margin over the farthest any of these layers draws (routes
+    // reach ~6_400) plus camera distance itself, so this
     // never under-culls a copy that could genuinely still be in view.
     const reach = this.camera.distance * 2.2 + 6_500;
     let copies: readonly number[];

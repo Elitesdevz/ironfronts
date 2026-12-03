@@ -1,7 +1,6 @@
 import type { SimContext } from '../../sim-context';
 import { applyCommand } from '../../commands';
 import type { ArmyStack } from '../../units/army';
-import { unitType } from '../../units/unit-catalog';
 import type { WorldProvince } from '../../world-data';
 import { wrappedDistance } from '../../geometry';
 import {
@@ -68,7 +67,7 @@ export function mobilise(session: SimContext, memory: AiMemory, situation: Asses
     if (spare < MIN_ASSAULT_STRENGTH) continue;
     // Only stacks too big to march off on their own need cutting down.
     const parent = city.garrison.find((army) => !army.order && army.status === 'idle'
-      && army.extractingNodeId === null && combatStrength(army) > spare);
+      && combatStrength(army) > spare);
     if (!parent) continue;
     // A city that IS the staging point cannot march a detachment to itself, so
     // aim that one at the front — but only when the detachment on its own
@@ -89,14 +88,14 @@ export function mobilise(session: SimContext, memory: AiMemory, situation: Asses
   }
 }
 
-/** Up to `budget` worth of fighting units; engineers stay home and mine. */
+/** Up to `budget` worth of fighting units. */
 function detachment(
   stack: ArmyStack, budget: number,
 ): { typeId: string; count: number }[] {
   const groups: { typeId: string; count: number }[] = [];
   let remaining = budget;
   for (const group of stack.units) {
-    if (group.count <= 0 || unitType(group.typeId).category === 'engineer') continue;
+    if (group.count <= 0) continue;
     const perUnit = group.hp / group.count;
     const take = Math.min(group.count, Math.floor(remaining / Math.max(perUnit, 1)));
     if (take <= 0) continue;

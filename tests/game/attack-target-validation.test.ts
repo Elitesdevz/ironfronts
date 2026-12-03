@@ -26,7 +26,7 @@ function army(id: string, owner: number, x: number, z: number, node: number): Ar
   return {
     id, ownerCountryId: owner, name: id, x, z, graphNodeId: node,
     units: [{ typeId: 'infantry', count: 3, hp: 300, experience: 0 }],
-    status: 'idle', order: null, extractingNodeId: null,
+    status: 'idle', order: null,
   } satisfies ArmyStack;
 }
 
@@ -47,7 +47,7 @@ function ctx(
       { id: 2, name: 'B', color: '#000', capitalProvinceId: 20 },
     ],
     provinceOwner: () => 0, provinceAt, terrainClassAt: () => 4,
-    connections: new Float32Array(0), resourceNodes: [],
+    connections: new Float32Array(0)
   };
   const state: GameState = {
     version: GAME_STATE_VERSION, seed: 1, scenarioId: 'OP-1939-01', mode: 'campaign',
@@ -59,7 +59,7 @@ function ctx(
     },
     provinceOwners, provinceBuildings: {}, productionQueues: {}, constructionQueues: {}, rallyPoints: {},
     armies: Object.fromEntries(armies.map((a) => [a.id, a])),
-    resourceNodes: {}, relations: {}, battles: {}, battleFronts: {},
+    relations: {}, battles: {}, battleFronts: {},
     nextArmyId: 99, nextBattleId: 1, nextOrderId: 1, nextEventId: 1,
   };
   return { state, graph: g, world };

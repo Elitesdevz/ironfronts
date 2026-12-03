@@ -21,7 +21,7 @@ function context(): SimContext {
   const graph = buildLandGraph(new Float32Array(), 1_000, 500, network);
   const army: ArmyStack = {
     id: 'a', ownerCountryId: 1, name: 'A', x: 0, z: 0, graphNodeId: 0,
-    units: [makeGroup('infantry', 3)], status: 'moving', extractingNodeId: null,
+    units: [makeGroup('infantry', 3)], status: 'moving',
     order: { path: [1], destX: 100, destZ: 100, intent: 'move', edgeProgress: 0 },
   };
   const state = {
@@ -29,14 +29,14 @@ function context(): SimContext {
     fogOfWar: false, economyEnabled: false, clock: { gameTimeHours: 0, startDate: 'x' }, simulationTick: 0,
     countries: { 1: { id: 1, name: 'A', color: '#fff', controller: 'player', stockpile: emptyStockpile(), income: emptyStockpile(), industryCapacity: 1 } },
     provinceOwners: { 1: 1 }, provinceBuildings: {}, productionQueues: {}, constructionQueues: {}, rallyPoints: {},
-    armies: { a: army }, battles: {}, battleFronts: {}, resourceNodes: {}, provinceEconomies: {}, relations: {},
+    armies: { a: army }, battles: {}, battleFronts: {}, provinceEconomies: {}, relations: {},
     nextArmyId: 2, nextBattleId: 1, nextFrontId: 1, nextOrderId: 1, nextEventId: 1,
   } as unknown as GameState;
   const world = {
     width: 1_000, height: 500, provinces: [{ id: 1, center: [50, 50], terrainId: 0, population: 1, coastal: false, urban: false }],
     countries: [{ id: 1, name: 'A', color: '#fff', capitalProvinceId: 1 }],
     provinceOwner: () => 1, provinceAt: () => 1, terrainClassAt: () => TERRAIN_CLASS.plain,
-    connections: new Float32Array(), roadNetwork: network, resourceNodes: [],
+    connections: new Float32Array(), roadNetwork: network
   } as WorldData;
   return { state, world, graph };
 }

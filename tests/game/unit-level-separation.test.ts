@@ -4,7 +4,7 @@ import { makeGroup, mergeStacks, type ArmyStack } from '../../src/game/units/arm
 function stack(id: string, typeId: string): ArmyStack {
   return {
     id, ownerCountryId: 1, name: id, x: 0, z: 0, graphNodeId: 0,
-    units: [makeGroup(typeId, 2)], status: 'idle', order: null, extractingNodeId: null,
+    units: [makeGroup(typeId, 2)], status: 'idle', order: null,
   };
 }
 

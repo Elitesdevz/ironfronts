@@ -1,8 +1,7 @@
 import {
-  armyUpgradeQuote, extractionEligibility, computeArmyVisibility, projectArmyView,
+  armyUpgradeQuote, computeArmyVisibility, projectArmyView,
   currentMovementLeg, remainingOrderTravelHours, legalRetreatPaths, UNIT_TYPES, BUILDINGS, buildOptions, producibleUnits,
-  provinceResourceOutputBreakdown,
-  buildEngineerAssignmentIndex, engineerAssignmentKey,
+  provinceHourlyOutput,
   unitProductionWorkRate,
   GAME_PACE,
   type GameState, type LandGraph, type WorldData
@@ -17,7 +16,7 @@ export { diffProjection } from './projection-delta';
 export function projectFor(
   state: GameState, world: WorldData, graph: LandGraph, viewerCountryId: number,
   gameHoursPerRealSecond = 1 / 3_600, sampledAtEpochMs = Date.now(),
-  debugPotential = false,
+  debugProduction = false,
 ): PlayerProjection {
   const aliveCountries = new Set(Object.values(state.provinceOwners));
   const countries: Record<number, PublicCountry> = {};
@@ -45,12 +44,6 @@ export function projectFor(
     if (army.own) {
       const source = state.armies[army.id];
       projected = { ...projected, upgradeQuote: armyUpgradeQuote({state}, source), upgrade: source.upgrade ? { remainingHours: source.upgrade.remainingHours, totalHours: source.upgrade.totalHours } : null };
-    }
-    if (graph && army.own) {
-      const eligibility = extractionEligibility({ state, world, graph }, army.id);
-      projected = { ...projected, actions: { canExtract: eligibility.ok, extractionProvinceId: eligibility.provinceId ?? null,
-        extractableResources: [...(eligibility.resources ?? [])],
-        ...(eligibility.reason ? { extractReason: eligibility.reason } : {}) } };
     }
     if (graph && army.own && army.status === 'engaged') {
       projected = {
@@ -174,18 +167,12 @@ export function projectFor(
       .map((proposal) => ({ ...proposal }))
       .sort((a, b) => a.createdAtTick - b.createdAtTick || a.id.localeCompare(b.id)),
   };
-  const visibleEconomies = debugPotential ? (state.provinceEconomies ?? {}) : privateMap(state.provinceEconomies ?? {});
-  const engineerAssignments = buildEngineerAssignmentIndex({ state, world, graph });
-  const provinceEconomies = Object.fromEntries(Object.entries(visibleEconomies).map(([rawId, economy]) => {
-    const provinceId = Number(rawId);
-    return [provinceId, {
-      ...economy,
-      productionBreakdown: Object.fromEntries((['food', 'stone', 'metal', 'oil'] as const)
-        .map((resource) => [resource, provinceResourceOutputBreakdown(
-          { state, world, graph }, provinceId, resource, economy,
-          engineerAssignments.get(engineerAssignmentKey(provinceId, resource)) ?? 0,
-        )])),
-    }];
+  const visibleEconomies = debugProduction ? (state.provinceEconomies ?? {}) : privateMap(state.provinceEconomies ?? {});
+  const provinceEconomies = Object.fromEntries(Object.entries(visibleEconomies).flatMap(([id, economy]) => {
+    if (!economy.resource) return [];
+    const output = provinceHourlyOutput(state, world, Number(id));
+    return [[id, { resource: economy.resource, funds: output.funds * 24,
+      manpower: output.manpower * 24, amount: output[economy.resource] * 24 }]];
   }));
   const productionQueues = Object.fromEntries(Object.entries(privateMap(state.productionQueues)).map(([rawId, queue]) => {
     const provinceId = Number(rawId);
@@ -205,8 +192,6 @@ export function projectFor(
     countries,
     provinceOwners: { ...state.provinceOwners },
     provinceBuildings: privateMap(state.provinceBuildings),
-    // Exact potential outside owned land is privileged developer information.
-    // Normal snapshots (including reconnects) only ever contain owned records.
     provinceEconomies,
     provinceActions,
     productionQueues,
@@ -225,7 +210,7 @@ export function projectFor(
       shortages: structuredClone(own.shortages ?? {}),
       warheads: Math.floor(own.warheads ?? 0),
       phase: own.phase ?? 1,
-      technologies: { infantry: 1, resources: 1, resourceBuildings: 1, training: 1, hybrid: 1, armored: 1, navy: 1, ...(own.technologies ?? {}) },
+      technologies: { infantry: 1, training: 1, hybrid: 1, armored: 1, navy: 1, ...(own.technologies ?? {}) },
       researchSlots: (own.researchSlots ?? [own.research ?? null, null]).map((research) =>
         research ? { ...research } : null),
     } : null,

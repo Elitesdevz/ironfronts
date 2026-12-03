@@ -21,7 +21,7 @@ describe('unit portraits', () => {
   });
 
   it('falls back to the committed SVG markup for every real roster id', () => {
-    for (const id of ['infantry', 'engineer', 'armored-car', 'light-tank', 'medium-tank', 'artillery']) {
+    for (const id of ['infantry', 'militia', 'armored-car', 'light-tank', 'medium-tank', 'artillery']) {
       expect(unitPortraitMarkup(id)).toContain('<svg');
     }
   });

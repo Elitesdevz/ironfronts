@@ -31,8 +31,7 @@ function mountainWorld(): WorldData {
     // Mountain: 0.48 x road 1.35 => per-tick advance ~0.83, under the old
     // `Math.max(1, segLen)` floor — the exact case that froze stacks.
     terrainClassAt: () => TERRAIN_CLASS.mountain,
-    connections: new Float32Array(0),
-    resourceNodes: [],
+    connections: new Float32Array(0)
   } as unknown as WorldData;
 }
 
@@ -40,7 +39,7 @@ function movingArmy(): ArmyStack {
   return {
     id: 'a1', ownerCountryId: 1, name: '1st', x: 100, z: 100, graphNodeId: 0,
     units: [makeGroup('infantry', 3)],
-    status: 'moving', extractingNodeId: null,
+    status: 'moving',
     order: {
       path: [1, 2], destX: 300, destZ: 100, intent: 'move',
       target: { kind: 'position', x: 300, z: 100 }, edgeProgress: 0,
@@ -62,7 +61,7 @@ function ctx(army: ArmyStack): SimContext {
     provinceOwners: { 10: 1 },
     provinceBuildings: {}, productionQueues: {}, constructionQueues: {}, rallyPoints: {},
     armies: { a1: army },
-    resourceNodes: {}, relations: {}, battles: {}, battleFronts: {},
+    relations: {}, battles: {}, battleFronts: {},
     nextArmyId: 2, nextBattleId: 1, nextOrderId: 1, nextEventId: 1,
   };
   return { state, graph: coincidentNodeGraph(), world: mountainWorld() };

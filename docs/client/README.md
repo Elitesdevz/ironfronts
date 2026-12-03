@@ -152,15 +152,15 @@ Storage reads/writes are guarded so privacy modes or unavailable local storage d
 | WASD / arrow keys | Pan relative to camera |
 | M with an army selected | Enter move targeting |
 | S with an army selected | Stop order |
-| E with an army selected | Extract |
 | Escape | Deselect army/cancel selection context |
 
 Debug controls are available to the authenticated admin account on a deployment
 with `IRONFRONTS_DEBUG_CONTROLS_ENABLED=true`.
 
 - Press **Ctrl+D**, then **E**, to toggle the World Inspector. The System menu also offers inspector access when available.
+- In the **World** tab, **Campaign Speed** offers **1× Original pace**, **100× Campaign default**, and custom speeds. The chosen value applies to the live campaign for every player. Daylight, weather, periodic saves, and downtime catch-up use real time.
 - `[` and `]` cycle renderer debug views while it is open.
-- Inspector tabs cover world layers and graphs, the unified world clock and
+- Inspector tabs cover world layers and graphs, the visual clock and
   persistent weather, server health, explicit cheats, and renderer/audio diagnostics.
 
 URL parameters and development mode do not grant debug access.

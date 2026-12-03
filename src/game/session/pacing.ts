@@ -21,7 +21,6 @@ export const GAME_PACE = {
     /** World units per hour before road, terrain, supply and shortage effects. */
     unitWorldUnitsPerHour: {
       infantry: 70,
-      engineer: 65,
       'armored-car': 150,
       'light-tank': 125,
       'medium-tank': 95,

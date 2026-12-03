@@ -10,8 +10,8 @@ This documentation intentionally does not cover account/session management, brow
 
 - [Architecture](architecture.md): process boundaries, source layout, ownership, data flow, and extension points.
 - [Configuration and operations](operations.md): environment, startup, health, logs, deployment, shutdown, and recovery.
-- [Protocol v6](protocol.md): gameplay WebSocket, commands, messages, revisions, delivery, and errors.
-- [Authoritative simulation](simulation.md): tick order, movement, combat, retreat, artillery, economy, production, construction, extraction, capture, AI, and fog of war.
+- [Protocol v7](protocol.md): gameplay WebSocket, commands, messages, revisions, delivery, and errors.
+- [Authoritative simulation](simulation.md): tick order, movement, combat, retreat, artillery, economy, production, construction, research, capture, AI, and fog of war.
 - [Validation and troubleshooting](validation.md): checks, useful diagnostics, failure modes, and invariants.
 
 ## Quick start
@@ -48,13 +48,12 @@ Shift-click move and attack orders are stored on the authoritative army, up to 3
 pending orders. They survive browser reloads, disconnects and server save/restore.
 The simulation starts the next order when the army becomes idle. Intermediate
 waypoints do not merge the ordered stack into friendly troops and discard its queue.
-A successful direct move, attack, stop, retreat, split or extraction replaces the queue;
+A successful direct move, attack, stop, retreat or split replaces the queue;
 a rejected command leaves it intact.
 
 The server revalidates each leg when it starts. A lost target, blocked route or
 required new war stops the queue and exposes the reason in the army activity line.
-Queued orders never silently declare a new war. Starting a move while extracting
-interrupts renewable extraction rather than waiting forever for it to finish.
+Queued orders never silently declare a new war.
 
 The selected army shows its pending count and dashed arrows to queued destinations.
 These indicate intent; the solid active route is the authoritative legal road path.

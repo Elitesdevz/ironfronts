@@ -57,17 +57,6 @@ export interface WeatherState {
   readonly label: string;
 }
 
-/**
- * Deposit quantities held in a province's ground — abstract strategic
- * abundance, NOT production/day. Precomputed by the renderer; `null` when the
- * province has no known deposits.
- */
-export interface ProvinceResourceTotals {
-  readonly stone: number;
-  readonly metal: number;
-  readonly oil: number;
-}
-
 /** One entry in a production or construction queue, 0 A.D.-style. */
 export interface QueueItem {
   readonly id: string;
@@ -89,21 +78,7 @@ export interface SelectedProvince {
   readonly owner: string;
   readonly ownerColor: string;
   readonly terrain: string;
-  /**
-   * Aggregated deposit quantities, or `null` when none are known. Under fog of
-   * war this is `null` for provinces the player does not own — foreign deposit
-   * detail must not leak.
-   */
-  readonly resources: ProvinceResourceTotals | null;
-  readonly resourceEconomy?: {
-    readonly potential: Record<'food' | 'stone' | 'metal' | 'oil', number>;
-    readonly baseProduction: Record<'funds' | 'manpower' | 'food' | 'stone' | 'metal' | 'oil', number>;
-    readonly buildings: Record<'fields' | 'quarry' | 'mine' | 'oilPump', number>;
-    readonly productionBreakdown?: Record<'food' | 'stone' | 'metal' | 'oil', {
-      readonly base: number; readonly passive: number; readonly engineer: number; readonly total: number;
-      readonly assignedEngineers: number; readonly effectiveEngineers: number; readonly currentTier: number; readonly maximumTier: number;
-    }>;
-  } | null;
+  readonly dailyProduction?: import('@ironfronts/protocol').ProvinceDailyProduction;
   /** True when the player commands this province — unlocks full detail. */
   readonly isOwn?: boolean;
   /** Held by this player but not its original owner — produces less. */
@@ -116,11 +91,7 @@ export interface SelectedProvince {
     readonly tankPlant: number;
     readonly ordnance: number;
     readonly missileSite: number;
-  } | null;
-  /** Deposit control/extraction state, own provinces only. */
-  readonly deposits?: {
-    readonly controlled: boolean;
-    readonly extracting: boolean;
+    readonly industry?: number;
   } | null;
   /** Units this province could ever build here. Locked ones (missing building)
    *  and unaffordable ones are both included (rendered disabled) so the
@@ -166,9 +137,9 @@ export type NavId =
   | 'diplomacy' | 'economy' | 'intelligence' | 'events' | 'trade';
 
 export type SidePanelId = 'diplomacy' | 'research' | 'trade';
-export type TechnologyBranch = 'infantry' | 'resources' | 'resourceBuildings' | 'training' | 'hybrid' | 'armored' | 'navy';
+export type TechnologyBranch = 'infantry' | 'training' | 'hybrid' | 'armored' | 'navy';
 /** Tabs include future presentation-only services that have no server branch yet. */
-export type TechnologyCategory = Exclude<TechnologyBranch, 'resourceBuildings'> | 'navy' | 'airforce';
+export type TechnologyCategory = TechnologyBranch | 'airforce';
 
 export interface TechnologyView {
   readonly levels: Record<TechnologyBranch, number>;
@@ -267,7 +238,7 @@ export interface GameNotification {
 
 export type CombatStatus = 'idle' | 'moving' | 'engaged' | 'retreating';
 export type ArmyActivityKind = 'holding' | 'moving' | 'embarking' | 'atSea'
-  | 'disembarking' | 'combat' | 'retreating' | 'extracting';
+  | 'disembarking' | 'combat' | 'retreating';
 
 export interface ArmyUnitGroupView {
   readonly camouflageLevel?: number;
@@ -315,7 +286,7 @@ export interface ArmyStackView {
   /** Aggregate armor-specific firepower across every surviving troop. */
   readonly attack?: { readonly soft: number; readonly light: number; readonly heavy: number; readonly ship?: number; readonly submarine?: number };
   readonly defense?: { readonly soft: number; readonly light: number; readonly heavy: number; readonly ship?: number; readonly submarine?: number };
-  /** Player-facing current activity, e.g. moving, extracting, or holding. */
+  /** Player-facing current activity, e.g. moving or holding. */
   readonly activity: string;
   /** Compact top-bar activity presentation derived from authoritative status. */
   readonly activityKind?: ArmyActivityKind;
@@ -330,11 +301,10 @@ export interface ArmyStackView {
   readonly arrivalSeconds?: number;
   /** 0..1 progress through the current movement leg. */
   readonly movementProgress?: number;
+  readonly dailyProduction?: import('@ironfronts/protocol').ProvinceDailyProduction;
   /** True when the player commands this stack (enables order buttons). */
   readonly own?: boolean;
   /** Which order buttons are currently valid. */
-  readonly canExtract?: boolean;
-  readonly extractableResources?: readonly ('food' | 'stone' | 'metal' | 'oil')[];
   /** UI is waiting for a map click to set the move destination. */
   readonly awaitingMoveTarget?: boolean;
   readonly targetingMode?: 'move' | 'attack' | 'retreat' | 'split' | null;
@@ -401,8 +371,6 @@ export interface StrategicUiState {
   /** Backing-store scale actually in use (diagnostics / verification). */
   readonly effectiveRenderScale: number;
   readonly paused: boolean;
-  /** Resource-deposit marker overlay toggle (off by default). */
-  readonly resourceOverlay: boolean;
   /** Whether the debug/world-inspector affordances are exposed at all. */
   readonly debugEnabled: boolean;
   readonly debugUnlockAvailable: boolean;
@@ -450,15 +418,14 @@ export function createInitialState(overrides: Partial<StrategicUiState> = {}): S
     frameRateCap: 0,
     effectiveRenderScale: 1,
     paused: false,
-    resourceOverlay: false,
     debugEnabled: false,
     debugUnlockAvailable: false,
     technology: {
-      levels: { infantry: 1, resources: 1, resourceBuildings: 1, training: 1, hybrid: 1, armored: 1, navy: 1 },
+      levels: { infantry: 1, training: 1, hybrid: 1, armored: 1, navy: 1 },
       slots: [null, null],
-      quotes: Object.fromEntries(['infantry', 'resources', 'resourceBuildings', 'training', 'hybrid', 'armored', 'navy']
+      quotes: Object.fromEntries(['infantry', 'training', 'hybrid', 'armored', 'navy']
         .map((id) => [id, { hours: 6, cost: {}, affordable: true }])) as TechnologyView['quotes'],
-      levelQuotes: Object.fromEntries(['infantry', 'resources', 'resourceBuildings', 'training', 'hybrid', 'armored', 'navy']
+      levelQuotes: Object.fromEntries(['infantry', 'training', 'hybrid', 'armored', 'navy']
         .map((id) => [id, Array.from({ length: 8 }, (_, index) => ({ level: index + 1, hours: 6, cost: {}, affordable: true }))])) as unknown as TechnologyView['levelQuotes'],
     },
     ...overrides,

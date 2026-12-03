@@ -26,8 +26,7 @@ function tinyWorld(): WorldData {
     provinceOwner: (id) => owners[id] ?? 0,
     provinceAt: (x) => Math.max(0, Math.min(11, Math.round((x - 80) / 70))),
     terrainClassAt: () => 4,
-    connections: Float32Array.from(edges),
-    resourceNodes: [],
+    connections: Float32Array.from(edges)
   };
 }
 

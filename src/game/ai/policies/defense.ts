@@ -65,7 +65,7 @@ export function availableStacks(situation: Assessment): ArmyStack[] {
     spareByNode.set(city.node, Math.min(spareByNode.get(city.node) ?? Infinity, spare));
   }
   return situation.armies.filter((army) => {
-    if (army.order || army.status !== 'idle' || army.extractingNodeId !== null) return false;
+    if (army.order || army.status !== 'idle') return false;
     const strength = combatStrength(army);
     if (strength <= 0) return false;
     const spare = spareByNode.get(army.graphNodeId);

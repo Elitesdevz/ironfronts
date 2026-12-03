@@ -74,7 +74,7 @@ export function createSelectionViews(session: RemoteGameSession) {
       : view.status === 'atSea' ? 'atSea'
       : view.status === 'disembarking' ? 'disembarking'
       : view.status === 'moving' ? 'moving'
-      : view.status === 'extracting' ? 'extracting' : 'holding';
+      : 'holding';
     const activityRemainingSeconds = battle?.estimatedRealSeconds
       ?? (arrivalRemainingMs !== undefined ? arrivalRemainingMs / 1_000
         : view.navalPhase ? navalRemainingMs / 1_000
@@ -133,8 +133,6 @@ export function createSelectionViews(session: RemoteGameSession) {
       arrivalSeconds: arrivalRemainingMs !== undefined ? arrivalRemainingMs / 1_000 : undefined,
       movementProgress,
       own: view.own,
-      canExtract: !view.upgrade && session.fresh && view.own && !view.moveOrder && session.extractableNodeAt(view.id) !== null,
-      extractableResources: view.actions?.extractableResources,
       awaitingMoveTarget: view.own && awaitingMoveTarget,
       // 'strike' is a nation-level order, not an army targeting mode — the army
       // card never reflects it.
@@ -149,7 +147,7 @@ export function createSelectionViews(session: RemoteGameSession) {
         && (!NAVAL_TRANSIT_STATUSES.has(view.status) || nativeFleet),
       canStop: !view.upgrade && session.fresh && view.own && view.status !== 'engaged' && view.status !== 'retreating'
         && (!NAVAL_TRANSIT_STATUSES.has(view.status) || nativeFleet)
-        && (Boolean(view.moveOrder) || Boolean(view.artillery?.targetArmyId) || view.status === 'extracting' || targetingMode !== null),
+        && (Boolean(view.moveOrder) || Boolean(view.artillery?.targetArmyId) || targetingMode !== null),
       supply: view.supply,
       legalRetreatExits: view.legalRetreatExits,
       battleFronts: view.battleFronts,
@@ -169,18 +167,14 @@ export function createSelectionViews(session: RemoteGameSession) {
       owner: summary.ownerName,
       ownerColor: summary.ownerColor,
       terrain,
-      resources: summary.resources,
-      resourceEconomy: summary.resourceEconomy,
+      dailyProduction: summary.dailyProduction,
       isOwn: summary.isOwn,
       occupied: summary.occupied,
       coastal: false,
       buildings: summary.isOwn
         ? ((session.state.provinceBuildings[provinceId] as {
-            barracks: number; tankPlant: number; ordnance: number; missileSite: number;
+            barracks: number; tankPlant: number; ordnance: number; missileSite: number; industry?: number;
           } | undefined) ?? { barracks: 0, tankPlant: 0, ordnance: 0, missileSite: 0 })
-        : null,
-      deposits: summary.resources
-        ? { controlled: summary.controlled, extracting: summary.extracting }
         : null,
       producible: summary.isOwn
         ? session.productionOptions(provinceId).map((option) => {

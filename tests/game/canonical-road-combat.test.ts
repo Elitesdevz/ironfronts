@@ -40,7 +40,7 @@ function context(
       { id: 2, name: 'B', color: '#000', capitalProvinceId: -1 },
     ],
     provinceOwner: () => 0, provinceAt, terrainClassAt: () => 0,
-    connections: new Float32Array(), roadNetwork: roads, resourceNodes: [],
+    connections: new Float32Array(), roadNetwork: roads
   };
   const state = {
     version: GAME_STATE_VERSION, seed: 1, scenarioId: 'test', mode: 'campaign',
@@ -49,7 +49,7 @@ function context(
     countries: { 1: country(1), 2: country(2) }, provinceOwners,
     provinceBuildings: {}, productionQueues: {}, constructionQueues: {}, rallyPoints: {},
     armies: Object.fromEntries(armies.map((army) => [army.id, army])),
-    battles: {}, battleFronts: {}, resourceNodes: {}, provinceEconomies: {},
+    battles: {}, battleFronts: {}, provinceEconomies: {},
     relations: { '1:2': 'war' }, nextArmyId: 10, nextBattleId: 1,
     nextFrontId: 1, nextOrderId: 1, nextEventId: 1,
   } as unknown as GameState;
@@ -71,7 +71,6 @@ function onRoad(
       path: [forward ? 1 : 0], destX: forward ? 100 : 0, destZ: forward ? 100 : 0,
       intent: 'attack', edgeProgress: forward ? canonicalDistance : 200 - canonicalDistance,
     } : null,
-    extractingNodeId: null,
   };
 }
 
@@ -80,7 +79,7 @@ describe('canonical road combat and retreat', () => {
     const initial = context([]);
     const mover: ArmyStack = {
       id: 'mover', ownerCountryId: 1, name: 'mover', x: 0, z: 0, graphNodeId: 0,
-      units: [makeGroup('infantry', 3)], status: 'moving', extractingNodeId: null,
+      units: [makeGroup('infantry', 3)], status: 'moving',
       order: { path: [1], destX: 100, destZ: 100, intent: 'attack', edgeProgress: 0 },
     };
     const blocker = onRoad(initial.graph, 'blocker', 2, 80, 'forward', false);

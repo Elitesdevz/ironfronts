@@ -39,11 +39,8 @@ describe('technology tree presentation', () => {
     expect(ui).toContain("unit('submarine', 'Submarine')");
     expect(ui).toContain("id: 'commandos'");
     expect(ui.match(/comingSoon: true/g)).toHaveLength(3);
-    expect(ui).toContain("technology: 'resourceBuildings'");
-    expect(ui).toContain("el('i', 'ifg-tech__dependency')");
+    expect(ui).not.toContain("id: 'resources'");
     expect(css).toContain('.ifg-tech__coming-soon');
-    expect(css).toContain('.ifg-tech__dependency');
-    expect(css).toMatch(/\.ifg-tech__dependency\s*\{[^}]*width: 100%;[^}]*border-left:/s);
     expect(ui).toContain("icon: 'unit-infantry'");
     expect(ui).toContain("shortLabel: 'Mobile Support', icon: 'unit-armored-car'");
   });

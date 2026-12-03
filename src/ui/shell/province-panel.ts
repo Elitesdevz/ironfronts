@@ -1,3 +1,4 @@
+import { INDUSTRY_BONUSES } from '../../game/economy/industry';
 import { createFlag } from '../flags';
 import { createIcon, RESOURCE_ICON, type IconName } from '../icons';
 import { groupQueueItems, type QueueGroup } from '../queue-presentation';
@@ -5,34 +6,25 @@ import { bindTooltip } from '../tooltip';
 import { createUnitPortrait, UNIT_ROLE_NOTE } from '../unit-portraits';
 import { createCatalogDossier, BUILDING_ICON } from '../catalog-dossier';
 import { createRankInsignia, catalogueLevel } from '../rank-insignia';
-import type { ProvinceResourceTotals, QueueItem, StrategicUiState, UiStore } from '../ui-state';
+import type { QueueItem, StrategicUiState, UiStore } from '../ui-state';
 import type { GameUiActions } from './actions';
 import { el, formatEta, numberFormat } from './dom';
-
-const RESOURCE_CHIPS: ReadonlyArray<{ key: keyof ProvinceResourceTotals; label: string; icon: IconName }> = [
-  { key: 'stone', label: 'Stone', icon: 'node-stone' },
-  { key: 'metal', label: 'Metal', icon: 'node-metal' },
-  { key: 'oil', label: 'Oil', icon: 'node-oil' },
-];
 
 /** Mirrors game/phase.ts's PHASE_LABELS — kept local rather than imported
  *  since the UI only ever sees the projected tier number, never game-core. */
 const COUNTRY_PHASE_LABELS: Record<number, string> = { 1: 'Phase I', 2: 'Phase II', 3: 'Phase III' };
 
-const PROVINCE_FIELDS = ['Allegiance', 'Terrain', 'Deposits', 'Extraction'] as const;
+const PROVINCE_FIELDS = ['Allegiance', 'Terrain'] as const;
 type ProvinceFieldKey = (typeof PROVINCE_FIELDS)[number];
 
 const FACILITY_CHIPS: ReadonlyArray<{
-  key: 'barracks' | 'tankPlant' | 'ordnance' | 'missileSite' | 'fields' | 'quarry' | 'mine' | 'oilPump'; label: string; icon: IconName;
+  key: 'barracks' | 'tankPlant' | 'ordnance' | 'missileSite' | 'industry'; label: string; icon: IconName;
 }> = [
   { key: 'barracks', label: 'Barracks', icon: 'structure-barracks' },
   { key: 'tankPlant', label: 'Tank plant', icon: 'structure-plant' },
   { key: 'ordnance', label: 'Ordnance works', icon: 'structure-ordnance' },
   { key: 'missileSite', label: 'Missile site', icon: 'structure-missile' },
-  { key: 'fields', label: 'Fields', icon: 'building-fields' },
-  { key: 'quarry', label: 'Quarry', icon: 'building-quarry' },
-  { key: 'mine', label: 'Mine', icon: 'building-mine' },
-  { key: 'oilPump', label: 'Oil pump', icon: 'building-oil-pump' },
+  { key: 'industry', label: 'Industry', icon: 'industry' },
 ];
 
 /** Building id → 0 A.D. facility icon, for the graphical Build row. */
@@ -40,7 +32,6 @@ const FACILITY_ICON: Record<string, IconName> = BUILDING_ICON;
 
 /** Compact painted marks for production types that lacked button icons. */
 const UNIT_PRODUCTION_ICON: Readonly<Partial<Record<string, IconName>>> = {
-  engineer: 'unit-engineer',
   'armored-car': 'unit-armored-car',
   'light-tank': 'unit-light-tank',
   'medium-tank': 'unit-medium-tank',
@@ -48,7 +39,7 @@ const UNIT_PRODUCTION_ICON: Readonly<Partial<Record<string, IconName>>> = {
 
 /** Building id → one-line note for the Build tooltip. */
 const FACILITY_NOTE: Record<string, string> = {
-  barracks: 'Trains infantry and engineers.',
+  barracks: 'Trains infantry and militia.',
   tankPlant: 'Builds armoured cars and tanks.',
   ordnance: 'Builds artillery and heavy ordnance.',
   missileSite: 'Stockpiles strategic warheads and launches strikes within range.',
@@ -222,8 +213,7 @@ export function createProvincePanel(
   const pvFieldValue = new Map<ProvinceFieldKey, HTMLElement>();
   for (const label of PROVINCE_FIELDS) {
     const cell = el('span', 'ifg-field');
-    const isResourceRow = label === 'Deposits' || label === 'Extraction';
-    const value = el('b', isResourceRow ? 'ifg-card__resource-row' : undefined, isResourceRow ? undefined : '--');
+    const value = el('b', undefined, '--');
     cell.append(el('small', undefined, label), value);
     pvFieldValue.set(label, value);
     pvGrid.append(cell);
@@ -249,31 +239,12 @@ export function createProvincePanel(
   }
   pvFacilities.append(pvFacChips);
 
-  // RESOURCES — deposit abundance in the province (not production/day). Hidden
-  // when the province holds no known deposits, or (under fog) for foreign land.
-  const pvResources = el('div', 'ifg-card__resources');
-  pvResources.hidden = true;
-  pvResources.append(el('small', 'ifg-card__restitle', 'Deposits'));
-  const pvResChips = el('div', 'ifg-card__reschips');
-  const pvResChipByKey = new Map<keyof ProvinceResourceTotals, { chip: HTMLElement; value: HTMLElement }>();
-  for (const { key, label, icon } of RESOURCE_CHIPS) {
-    const chip = el('span', 'ifg-rchip');
-    chip.title = `${label} deposits (strategic abundance)`;
-    chip.append(createIcon(icon, 'ifg-rchip__icon'));
-    const value = el('b', 'ifg-rchip__value', '0');
-    chip.append(value);
-    pvResChipByKey.set(key, { chip, value });
-    pvResChips.append(chip);
-  }
-  const pvCoastalChip = el('span', 'ifg-rchip ifg-rchip--coastal');
-  pvCoastalChip.title = 'Sea access';
-  pvCoastalChip.append(createIcon('resource-water', 'ifg-rchip__icon'), el('b', 'ifg-rchip__value', 'Coast'));
-  pvCoastalChip.hidden = true;
-  pvResChips.append(pvCoastalChip);
-  pvResources.append(pvResChips);
-  const pvResStatus = el('small', 'ifg-card__resstatus');
-  pvResStatus.hidden = true;
-  pvResources.append(pvResStatus);
+  const production = el('div', 'ifg-card__resources');
+  production.append(el('small', 'ifg-card__restitle', 'Daily production'));
+  const productionChips = el('div', 'ifg-card__reschips');
+  const occupationNote = el('small', 'ifg-card__resstatus', 'Occupied territory produces 50% of funds and resources, and 25% of manpower.');
+  production.append(productionChips, occupationNote);
+  let productionKey = '';
 
   // PRODUCE — real unit queue for an owned province with the right building.
   const pvProduce = el('div', 'ifg-card__resources ifg-card__queue-section');
@@ -297,7 +268,7 @@ export function createProvincePanel(
   pvBuild.append(pvConstruction);
 
   const pvOverview = el('div', 'ifg-card__overview');
-  pvOverview.append(pvFacilities, pvResources);
+  pvOverview.append(pvFacilities, production);
   const pvActivity = el('div', 'ifg-card__activity');
   pvActivity.append(pvProduce, pvBuild);
   const pvBody = el('div', 'ifg-card__body');
@@ -399,9 +370,14 @@ export function createProvincePanel(
         event.stopPropagation();
         if (mode === 'train') dossier.openUnit(option.id); else dossier.openBuilding(option.id, level);
       });
+      const industryBonus = option.id === 'industry' ? INDUSTRY_BONUSES[level] : undefined;
       bindTooltip(button, () => ({
         title: option.name,
-        description: mode === 'build' ? FACILITY_NOTE[option.id] : UNIT_ROLE_NOTE[family],
+        description: mode === 'build'
+          ? (industryBonus
+            ? `+${industryBonus.resource}% local resource output and +${industryBonus.funds}% funds at this level.`
+            : FACILITY_NOTE[option.id])
+          : UNIT_ROLE_NOTE[family],
         costItems: option.costItems,
         disabledReason: option.reason ?? (!option.affordable ? 'Not enough resources.' : undefined),
       }));
@@ -458,81 +434,38 @@ export function createProvincePanel(
       // Owner colour drives the panel's left edge, matching the army panel.
       provinceCard.style.setProperty('--pv-country', province.ownerColor || 'var(--ifg-brass)');
 
-      // Real, always-present fields (replaces the old --/pending placeholders).
-      const depositKinds = province.resources
-        ? (['stone', 'metal', 'oil'] as const).filter((k) => province.resources![k] > 0)
-        : [];
-      pvFieldValue.get('Allegiance')!.textContent = province.isOwn === true
+      pvFieldValue.get('Allegiance')!.textContent = province.isOwn
         ? (province.occupied ? 'Your command (occupied)' : 'Your command')
-        : province.isOwn === false ? province.owner : '—';
-      pvFieldValue.get('Terrain')!.textContent = province.terrain || '—';
-      const physical = province.resourceEconomy;
-      const depositsCell = pvFieldValue.get('Deposits')!;
-      if (physical) {
-        depositsCell.replaceChildren(...(['food', 'stone', 'metal', 'oil'] as const)
-          .filter((key) => physical.potential[key] > 0 || physical.productionBreakdown?.[key])
-          .map((key) => {
-            const tier = physical.productionBreakdown?.[key];
-            const chip = el('span', 'ifg-card__resource-chip');
-            chip.append(createIcon(RESOURCE_ICON[key], 'ifg-card__resource-icon'),
-              el('b', undefined, `${Math.round(physical.potential[key] * 100)}%`));
-            bindTooltip(chip, () => ({
-              title: `${key[0].toUpperCase()}${key.slice(1)} deposit`,
-              status: tier ? `Tier ${tier.currentTier} / ${tier.maximumTier}` : undefined,
-            }));
-            return chip;
-          }));
-        if (!depositsCell.childElementCount) depositsCell.textContent = province.isOwn === false ? 'Unknown' : 'None';
-      } else if (depositKinds.length) {
-        depositsCell.replaceChildren(...depositKinds.map((key) => {
-          const chip = el('span', 'ifg-card__resource-chip');
-          chip.append(createIcon(RESOURCE_ICON[key], 'ifg-card__resource-icon'));
+        : province.owner;
+      pvFieldValue.get('Terrain')!.textContent = province.terrain;
+      const daily = province.dailyProduction;
+      const nextProductionKey = JSON.stringify(daily);
+      production.hidden = !daily;
+      occupationNote.hidden = !province.occupied;
+      if (daily && nextProductionKey !== productionKey) {
+        productionChips.replaceChildren(...([
+          ['funds', daily.funds], ['manpower', daily.manpower], [daily.resource, daily.amount],
+        ] as const).map(([resource, amount]) => {
+          const label = resource[0].toUpperCase() + resource.slice(1);
+          const chip = el('span', 'ifg-rchip');
+          chip.title = `${label} per game day`;
+          chip.append(createIcon(RESOURCE_ICON[resource], 'ifg-rchip__icon'),
+            el('b', 'ifg-rchip__value', numberFormat.format(Math.round(amount))));
           return chip;
         }));
-      } else {
-        depositsCell.textContent = province.isOwn === false ? 'Unknown' : 'None';
-      }
-      // Plain-language: either an engineer is mining, or the action the player
-      // needs to take is to send one. "Controlled / Uncontrolled" read as jargon.
-      const extractionCell = pvFieldValue.get('Extraction')!;
-      if (physical?.productionBreakdown) {
-        extractionCell.replaceChildren(...(['food', 'stone', 'metal', 'oil'] as const)
-          .filter((key) => physical.productionBreakdown![key].total > 0)
-          .map((key) => {
-            const value = physical.productionBreakdown![key];
-            const chip = el('span', 'ifg-card__resource-chip');
-            chip.append(createIcon(RESOURCE_ICON[key], 'ifg-card__resource-icon'),
-              el('b', undefined, `${value.total.toFixed(1)}/h`));
-            bindTooltip(chip, () => ({
-              title: `${key[0].toUpperCase()}${key.slice(1)} extraction`,
-              description: `${value.base.toFixed(1)} base + ${value.passive.toFixed(1)} infrastructure + ${value.engineer.toFixed(1)} engineer`,
-            }));
-            return chip;
-          }));
-        if (!extractionCell.childElementCount) extractionCell.textContent = '—';
-      } else {
-        extractionCell.textContent = province.isOwn === false ? 'Unknown' : '—';
+        productionKey = nextProductionKey;
       }
 
-      // Facilities row — own provinces only, shown when at least one stands.
-      const b = province.buildings;
-      const anyFacility = Boolean((b && (b.barracks > 0 || b.tankPlant > 0 || b.ordnance > 0 || b.missileSite > 0))
-        || (physical && Object.values(physical.buildings).some((level) => level > 0)));
-      pvFacilities.hidden = !anyFacility;
+      const buildings = province.buildings;
+      pvFacilities.hidden = !buildings || !Object.values(buildings).some(level => level > 0);
       for (const { key } of FACILITY_CHIPS) {
         const chip = pvFacChipByKey.get(key)!;
-        const level = b && key in b ? (b[key as keyof typeof b] ?? 0)
-          : (physical?.buildings[key as keyof NonNullable<typeof physical>['buildings']] ?? 0);
+        const level = buildings?.[key] ?? 0;
         chip.card.hidden = level <= 0;
         chip.level.textContent = `Level ${level}`;
         chip.level.dataset.level = String(level);
       }
-      const res = province.resources;
-      const dep = province.deposits ?? null;
       const nextPvResourceKey = [
-        res ? `${res.stone}/${res.metal}/${res.oil}` : '-',
-        province.coastal ? 'c' : '',
-        dep ? `${dep.controlled ? 'C' : ''}${dep.extracting ? 'E' : ''}` : '',
         province.isOwn,
         (province.producible ?? []).map((u) => `${u.id}:${u.available}:${u.affordable}`).join(','),
         (province.queue ?? []).map((q) => `${q.id}:${Math.round(q.progress * 100)}:${Math.round(q.etaSeconds)}`).join(','),
@@ -541,26 +474,9 @@ export function createProvincePanel(
         province.rally ? `${Math.round(province.rally.x)},${Math.round(province.rally.z)}` : '-',
         province.commandPending ? 'pending' : '',
         province.canSetRally ? 'rally-ok' : 'rally-blocked',
-        physical?.productionBreakdown
-          ? Object.values(physical.productionBreakdown).map((value) => `${value.total}:${value.currentTier}:${value.maximumTier}`).join(',')
-          : '-',
       ].join('|');
       if (nextPvResourceKey !== pvResourceKey) {
         pvResourceKey = nextPvResourceKey;
-        const hasDeposits = Boolean(res && (res.stone > 0 || res.metal > 0 || res.oil > 0));
-        pvResources.hidden = !hasDeposits && !province.coastal;
-        if (res) {
-          for (const { key } of RESOURCE_CHIPS) {
-            const slot = pvResChipByKey.get(key)!;
-            const amount = res[key];
-            slot.chip.hidden = amount <= 0;
-            slot.value.textContent = numberFormat.format(amount);
-          }
-        } else {
-          for (const { key } of RESOURCE_CHIPS) pvResChipByKey.get(key)!.chip.hidden = true;
-        }
-        pvCoastalChip.hidden = province.coastal !== true;
-
         // PRODUCE panel.
         const prod = province.producible ?? [];
         const q = province.queue ?? [];
@@ -608,15 +524,6 @@ export function createProvincePanel(
         pvTrainCommand.disabled = province.commandPending === true || prod.length === 0;
         pvBuildCommand.disabled = province.commandPending === true || buildable.length === 0;
 
-        if (dep && hasDeposits) {
-          pvResStatus.hidden = false;
-          pvResStatus.textContent = dep.extracting
-            ? 'Extraction under way'
-            : dep.controlled ? 'Controlled — secure with an army to extract' : 'Uncontrolled';
-          pvResStatus.classList.toggle('is-active', dep.extracting);
-        } else {
-          pvResStatus.hidden = true;
-        }
       }
     }
   }

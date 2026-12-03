@@ -10,7 +10,7 @@ function state(): PlayerProjection {
     provinceOwners: { 1: 1 }, provinceBuildings: {}, provinceActions: {}, productionQueues: {}, constructionQueues: {},
     rallyPoints: {},
     armies: { a: { id: 'a', name: 'Army', ownerCountryId: 1, ownerName: 'A', ownerColor: '#fff', x: 0, z: 0, own: true, contact: 'visible', status: 'idle', composition: null, moveOrder: null } },
-    resourceNodes: {}, ownCountry: { id: 1, name: 'A', color: '#fff', controller: 'player', stockpile: { funds: 100, manpower: 100, food: 100, stone: 100, metal: 100, oil: 100 }, income: { funds: 0, manpower: 0, food: 0, stone: 0, metal: 0, oil: 0 }, industryCapacity: 1 }, relations: {},
+    ownCountry: { id: 1, name: 'A', color: '#fff', controller: 'player', stockpile: { funds: 100, manpower: 100, food: 100, stone: 100, metal: 100, oil: 100 }, income: { funds: 0, manpower: 0, food: 0, stone: 0, metal: 0, oil: 0 }, industryCapacity: 1 }, relations: {},
   };
 }
 

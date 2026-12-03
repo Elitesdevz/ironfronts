@@ -33,7 +33,7 @@ function ctx(homeOwnedBy2: boolean): SimContext {
       { id: 2, name: 'B', color: '#000', capitalProvinceId: homeOwnedBy2 ? 20 : -1 },
     ],
     provinceOwner: () => 0, provinceAt: () => -1, terrainClassAt: () => 0,
-    connections: new Float32Array(0), resourceNodes: [],
+    connections: new Float32Array(0)
   };
   const state: GameState = {
     version: GAME_STATE_VERSION, seed: 1, scenarioId: 'OP-1939-01', mode: 'campaign',
@@ -49,15 +49,15 @@ function ctx(homeOwnedBy2: boolean): SimContext {
       fist: {
         id: 'fist', ownerCountryId: 1, name: 'Fist', x: 100, z: 100, graphNodeId: 0,
         units: [{ typeId: 'medium-tank', count: 1, hp: 190, experience: 0 }],
-        status: 'idle', order: null, extractingNodeId: null,
+        status: 'idle', order: null,
       } satisfies ArmyStack,
       weak: {
         id: 'weak', ownerCountryId: 2, name: 'Militia', x: 100, z: 100, graphNodeId: 0,
         units: [{ typeId: 'infantry', count: 3, hp: 90, experience: 0 }], // already at 30% hp
-        status: 'idle', order: null, extractingNodeId: null,
+        status: 'idle', order: null,
       } satisfies ArmyStack,
     },
-    resourceNodes: {}, relations: { '1:2': 'war' }, battles: {}, battleFronts: {},
+    relations: { '1:2': 'war' }, battles: {}, battleFronts: {},
     nextArmyId: 1, nextBattleId: 1, nextOrderId: 1, nextEventId: 1,
   };
   return { state, graph: graph(), world };
@@ -111,7 +111,7 @@ describe('retreat', () => {
         { id: 2, name: 'B', color: '#000', capitalProvinceId: 20 },
       ],
       provinceOwner: () => 0, provinceAt: () => -1, terrainClassAt: () => 0,
-      connections: new Float32Array(0), resourceNodes: [],
+      connections: new Float32Array(0)
     };
     const state: GameState = {
       version: GAME_STATE_VERSION, seed: 1, scenarioId: 'OP-1939-01', mode: 'campaign',
@@ -127,15 +127,15 @@ describe('retreat', () => {
         fist: {
           id: 'fist', ownerCountryId: 1, name: 'Fist', x: 500, z: 100, graphNodeId: 0,
           units: [{ typeId: 'medium-tank', count: 1, hp: 190, experience: 0 }],
-          status: 'idle', order: null, extractingNodeId: null,
+          status: 'idle', order: null,
         } satisfies ArmyStack,
         weak: {
           id: 'weak', ownerCountryId: 2, name: 'Militia', x: 500, z: 100, graphNodeId: 0,
           units: [{ typeId: 'infantry', count: 3, hp: 300, experience: 0 }],
-          status: 'idle', order: null, extractingNodeId: null,
+          status: 'idle', order: null,
         } satisfies ArmyStack,
       },
-      resourceNodes: {}, relations: { '1:2': 'war' }, battles: {}, battleFronts: {},
+      relations: { '1:2': 'war' }, battles: {}, battleFronts: {},
       nextArmyId: 1, nextBattleId: 1, nextOrderId: 1, nextEventId: 1,
     };
     const c: SimContext = { state, graph: roadGraph, world };
@@ -168,7 +168,7 @@ describe('retreat', () => {
         { id: 2, name: 'B', color: '#000', capitalProvinceId: 20 },
       ],
       provinceOwner: () => 0, provinceAt: () => -1, terrainClassAt: () => 0,
-      connections: new Float32Array(0), resourceNodes: [],
+      connections: new Float32Array(0)
     };
     const state: GameState = {
       version: GAME_STATE_VERSION, seed: 1, scenarioId: 'OP-1939-01', mode: 'campaign',
@@ -184,10 +184,10 @@ describe('retreat', () => {
           id: 'weak', ownerCountryId: 2, name: 'Militia', x: 150, z: 100, graphNodeId: 0,
           edge: { from: 0, to: 1 },
           units: [{ typeId: 'infantry', count: 3, hp: 300, experience: 0 }],
-          status: 'engaged', order: null, extractingNodeId: null,
+          status: 'engaged', order: null,
         } satisfies ArmyStack,
       },
-      resourceNodes: {}, relations: {}, battles: {}, battleFronts: {},
+      relations: {}, battles: {}, battleFronts: {},
       nextArmyId: 1, nextBattleId: 1, nextOrderId: 1, nextEventId: 1,
     };
     const c: SimContext = { state, graph: threeNodeGraph, world };

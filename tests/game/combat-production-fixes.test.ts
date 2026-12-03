@@ -1,7 +1,5 @@
 /**
  * Regression tests for three authoritative-rules bugs:
- *   6  — capturing a mine from under an enemy extractor must clear BOTH the
- *        node and the extracting army (army was left pinned in 'extracting').
  *   7  — a production order belongs to the country that paid for it; capturing
  *        the factory mid-build must NOT hand the new owner that unit.
  *   8  — pooled-hp -> unit-count shedding must be coherent
@@ -16,7 +14,7 @@ import { buildLandGraph, type LandGraph } from '../../src/game/movement/graph';
 import type { SimContext } from '../../src/game/sim-context';
 import type { WorldData } from '../../src/game/world-data';
 import { stepProduction } from '../../src/game/production';
-import { stepCombat, stepCapture } from '../../src/game/combat';
+import { stepCombat } from '../../src/game/combat';
 import type { ArmyStack } from '../../src/game/units/army';
 
 const CENTRE: readonly [number, number] = [100, 100];
@@ -39,8 +37,7 @@ function world(): WorldData {
     provinceOwner: () => 0,
     provinceAt: () => 10,
     terrainClassAt: () => 4,
-    connections: new Float32Array(0),
-    resourceNodes: [],
+    connections: new Float32Array(0)
   };
 }
 
@@ -57,7 +54,6 @@ function baseState(): GameState {
     provinceBuildings: { 10: { barracks: 1, tankPlant: 0, ordnance: 0, missileSite: 0 } },
     productionQueues: {}, constructionQueues: {}, rallyPoints: {},
     armies: {},
-    resourceNodes: {},
     relations: {},
     battles: {}, battleFronts: {},
     nextArmyId: 1, nextBattleId: 1, nextOrderId: 1, nextEventId: 1,
@@ -95,38 +91,6 @@ describe('bug 7 — production ownership survives capture', () => {
   });
 });
 
-describe('bug 6 — capture clears a stale enemy extractor', () => {
-  it('releases both the node and the army when a mine is seized', () => {
-    const s = baseState();
-    s.relations = { '1:2': 'war' };
-    s.provinceOwners[10] = 2;
-    s.resourceNodes[7] = {
-      id: 7, kind: 'metal', x: 100, z: 100, remaining: 120, initialAmount: 120,
-      controllerCountryId: 2, provinceId: 10, accessNodeId: 1,
-      extractorArmyId: 'enemyMiner', status: 'extracting', provenance: 'generatedNatural',
-    };
-    s.armies.enemyMiner = {
-      id: 'enemyMiner', ownerCountryId: 2, name: 'Miners', x: 300, z: 100, graphNodeId: 1,
-      units: [{ typeId: 'engineer', count: 2, hp: 160, experience: 0 }],
-      status: 'extracting', order: null, extractingNodeId: 7,
-    } satisfies ArmyStack;
-    s.armies.spCapture = {
-      id: 'spCapture', ownerCountryId: 1, name: 'Column', x: 100, z: 100, graphNodeId: 0,
-      units: [{ typeId: 'infantry', count: 4, hp: 400, experience: 0 }],
-      status: 'idle', order: null, extractingNodeId: null,
-    } satisfies ArmyStack;
-
-    const events = stepCapture(ctx(s));
-    expect(events.map((e) => e.provinceId)).toContain(10);
-    expect(s.provinceOwners[10]).toBe(1);
-    expect(s.resourceNodes[7].controllerCountryId).toBe(1);
-    expect(s.resourceNodes[7].extractorArmyId).toBeNull();
-    expect(s.resourceNodes[7].status).toBe('idle');
-    expect(s.armies.enemyMiner.status).toBe('idle');
-    expect(s.armies.enemyMiner.extractingNodeId).toBeNull();
-  });
-});
-
 describe('bug 8 — pooled-hp casualty accounting is coherent', () => {
   it('keeps count === ceil(hp / maxHp) after combat, never phantom near-dead units', () => {
     const s = baseState();
@@ -135,12 +99,12 @@ describe('bug 8 — pooled-hp casualty accounting is coherent', () => {
     s.armies.big = {
       id: 'big', ownerCountryId: 1, name: 'Fist', x: 100, z: 100, graphNodeId: 0,
       units: [{ typeId: 'medium-tank', count: 6, hp: 1140, experience: 0 }],
-      status: 'idle', order: null, extractingNodeId: null,
+      status: 'idle', order: null,
     } satisfies ArmyStack;
     s.armies.small = {
       id: 'small', ownerCountryId: 2, name: 'Platoon', x: 100, z: 100, graphNodeId: 0,
       units: [{ typeId: 'infantry', count: 4, hp: 400, experience: 0 }],
-      status: 'idle', order: null, extractingNodeId: null,
+      status: 'idle', order: null,
     } satisfies ArmyStack;
 
     // Step combat in small slices; check the invariant after every pass while

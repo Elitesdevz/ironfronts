@@ -16,8 +16,7 @@ const technologyBackdropAssets = import.meta.glob('../assets/technology/backdrop
   eager: true, query: '?url', import: 'default',
 }) as Record<string, string>;
 const technologyBackdropUrl = (branch: TechnologyBranch): string | undefined => {
-  const key = branch === 'resourceBuildings' ? 'resource-buildings' : branch;
-  return technologyBackdropAssets[`../assets/technology/backdrop-${key}.jpg`];
+  return technologyBackdropAssets[`../assets/technology/backdrop-${branch}.jpg`];
 };
 
 interface TechnologyLineDefinition {
@@ -39,12 +38,8 @@ const TECHNOLOGY_CATEGORIES: ReadonlyArray<{
     { id: 'militia', technology: 'infantry', label: 'Territorial Militia', shortLabel: 'Militia', icon: 'tech-militia', description: 'Low-cost territorial infantry. Camouflage improves with Infantry Doctrine; armored cars can reveal it.', unlocks: 'Militia levels and camouflage' },
     { id: 'commandos', label: 'Commandos', shortLabel: 'Commandos', icon: 'tech-commandos', description: 'A future elite infiltration and raiding troop family.', unlocks: 'Planned troop line', comingSoon: true },
   ] },
-  { id: 'resources', label: 'Resources', icon: 'resource-overlay', lines: [
-    { id: 'engineers', technology: 'resources', label: 'Engineer Corps', shortLabel: 'Engineers', icon: 'unit-engineer', description: 'Improves engineer survivability, mobility and field output.', unlocks: 'Engineer unit levels' },
-    { id: 'infrastructure', technology: 'resourceBuildings', label: 'Resource Infrastructure', shortLabel: 'Infrastructure', icon: 'resource-overlay', description: 'Advances fields, quarries, mines and oil pumps.', unlocks: 'Resource building tiers · prerequisite for advanced engineers' },
-  ] },
   { id: 'training', label: 'Training', icon: 'industry', lines: [
-    { id: 'training', technology: 'training', label: 'Training & Industry', shortLabel: 'Facilities', icon: 'structure-barracks', description: 'Expands military training and production methods.', unlocks: 'Barracks · tank plants · ordnance workshops' },
+    { id: 'training', technology: 'training', label: 'Military Facilities', shortLabel: 'Facilities', icon: 'structure-barracks', description: 'Expands military training and production methods.', unlocks: 'Barracks · tank plants · ordnance workshops' },
   ] },
   { id: 'hybrid', label: 'Support', icon: 'unit-armored-car', lines: [
     { id: 'hybrid', technology: 'hybrid', label: 'Mobile Support', shortLabel: 'Mobile Support', icon: 'unit-armored-car', description: 'Coordinates reconnaissance vehicles and artillery support.', unlocks: 'Armored cars · artillery · strategic systems at VIII' },
@@ -75,12 +70,6 @@ function technologyLevelUnlockText(branch: TechnologyBranch, level: number): str
   switch (branch) {
     case 'infantry':
       return `Infantry & Militia Level ${level} (militia camouflage ${level}) — also needs Barracks Tier ${level}.`;
-    case 'resources':
-      return level >= 3
-        ? `Engineer Level ${level} — also needs Barracks Tier ${level} and Resource Infrastructure Level ${level - 1}.`
-        : `Engineer Level ${level} — also needs Barracks Tier ${level}.`;
-    case 'resourceBuildings':
-      return `Tier ${level} fields, quarries, mines and oil pumps where local resource potential supports it.`;
     case 'training':
       return `Tier ${level} Barracks, Tank Plant and Ordnance Works.`;
     case 'hybrid':
@@ -101,8 +90,6 @@ function technologyUnlocks(branch: TechnologyBranch, level: number): readonly Te
   const building = (id: string, label: string, buildingLevel = level): TechnologyUnlock => ({ kind: 'building', id, level: buildingLevel, label });
   switch (branch) {
     case 'infantry': return [unit('infantry', 'Infantry'), unit('militia', 'Militia')];
-    case 'resources': return [unit('engineer', 'Engineer')];
-    case 'resourceBuildings': return [building('fields', 'Fields'), building('quarry', 'Quarry'), building('mine', 'Mine'), building('oilPump', 'Oil pump')];
     case 'training': return [building('barracks', 'Barracks'), building('tankPlant', 'Tank plant'), building('ordnance', 'Ordnance')];
     case 'hybrid': return [unit('armored-car', 'Armored car'), unit('artillery', 'Artillery'), ...(level === 8 ? [building('missileSite', 'Missile site', 1)] : [])];
     case 'armored': return [unit('light-tank', 'Light tank'), unit('medium-tank', 'Medium tank')];
@@ -207,11 +194,8 @@ export function createTechnologyPanel(
           slot !== null && slot.branch === branch && slot.targetLevel === candidate));
         const nodeIcon = el('span', 'ifg-tech__node-visual');
         nodeIcon.append(createIcon(line.icon));
-        if (candidate > 1 && branch && branch !== 'resourceBuildings' && branch !== 'training') nodeIcon.append(createRankInsignia(candidate, 'ifg-tech__node-rank'));
+        if (candidate > 1 && branch && branch !== 'training') nodeIcon.append(createRankInsignia(candidate, 'ifg-tech__node-rank'));
         node.append(nodeIcon, el('small', undefined, `Lvl. ${candidate}`));
-        if (branch === 'resourceBuildings' && candidate < 8) {
-          cell.append(el('i', 'ifg-tech__dependency'));
-        }
         bindTooltip(node, () => ({
           title: `${line.label} · Level ${candidate}`,
           description: branch
@@ -282,7 +266,7 @@ export function createTechnologyPanel(
     const detailHero = el('div', 'ifg-tech__detail-hero');
     const selectedVisual = el('span', 'ifg-tech__detail-visual');
     selectedVisual.append(createIcon(selectedDef.icon));
-    if (selectedTechnologyLevel > 1 && selectedTechnology !== 'resourceBuildings' && selectedTechnology !== 'training') selectedVisual.append(createRankInsignia(selectedTechnologyLevel, 'ifg-tech__detail-rank'));
+    if (selectedTechnologyLevel > 1 && selectedTechnology !== 'training') selectedVisual.append(createRankInsignia(selectedTechnologyLevel, 'ifg-tech__detail-rank'));
     detailHero.append(selectedVisual);
     const detailCopy = el('span');
     detailCopy.append(el('b', undefined, `${selectedDef.label} · Level ${selectedTechnologyLevel}`),

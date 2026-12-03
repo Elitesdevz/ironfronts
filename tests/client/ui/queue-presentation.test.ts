@@ -28,7 +28,7 @@ describe('queue presentation groups', () => {
   });
 
   it('retains the active order progress when its queued copies become a batch', () => {
-    const [group] = groupQueueItems([active('engineer', 0.72), queued('engineer')]);
+    const [group] = groupQueueItems([active('infantry', 0.72), queued('infantry')]);
     expect(group).toMatchObject({ active: true, progress: 0.72, count: 2 });
   });
 });

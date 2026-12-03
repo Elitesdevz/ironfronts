@@ -19,7 +19,7 @@ function world(urban = true): WorldData {
     provinces: [{ id: 10, center: [100, 100], terrainId: 4, population: 800, coastal: false, urban }],
     countries: [{ id: 1, name: 'A', color: '#fff', capitalProvinceId: 10 }],
     provinceOwner: () => 0, provinceAt: () => 10, terrainClassAt: () => 4,
-    connections: new Float32Array(0), resourceNodes: [],
+    connections: new Float32Array(0)
   };
 }
 
@@ -37,7 +37,7 @@ function state(): GameState {
     provinceOwners: { 10: 1 },
     provinceBuildings: {},
     productionQueues: {}, constructionQueues: {}, rallyPoints: {},
-    armies: {}, resourceNodes: {}, relations: {},
+    armies: {}, relations: {},
     battles: {}, battleFronts: {},
     nextArmyId: 1, nextBattleId: 1, nextOrderId: 1, nextEventId: 1,
   };
@@ -114,12 +114,12 @@ describe('stepConstruction', () => {
 });
 
 describe('buildableBuildings', () => {
-  it('lists the currently unlocked military buildings and offers upgrades only when technology permits', () => {
+  it('offers Industry alongside military buildings and gates military upgrades on research', () => {
     const s = state();
     const c = ctx(s);
-    expect(buildableBuildings(c, 10, 1).sort()).toEqual(['barracks', 'ordnance', 'tankPlant']);
+    expect(buildableBuildings(c, 10, 1).sort()).toEqual(['barracks', 'industry', 'ordnance', 'tankPlant']);
     s.provinceBuildings[10] = { barracks: 1, tankPlant: 1, ordnance: 1, missileSite: 1 };
-    expect(buildableBuildings(c, 10, 1)).toEqual([]);
+    expect(buildableBuildings(c, 10, 1)).toEqual(['industry']);
   });
 
   it('is empty for a province the country does not own', () => {
@@ -134,7 +134,7 @@ describe('buildOptions', () => {
     s.countries[1].stockpile = { ...emptyStockpile(), funds: 0, stone: 0, metal: 0 };
     const opts = buildOptions(ctx(s), 10, 1);
     expect(opts.map((o) => o.id).sort()).toEqual([
-      'barracks', 'fields', 'mine', 'missileSite', 'oilPump', 'ordnance', 'quarry', 'tankPlant',
+      'barracks', 'industry', 'missileSite', 'ordnance', 'tankPlant',
     ]);
     expect(opts.every((o) => !o.affordable)).toBe(true);
     expect(buildableBuildings(ctx(s), 10, 1)).toEqual([]); // none actually startable

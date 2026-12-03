@@ -1,6 +1,5 @@
 import type { BuildingId } from '../units/unit-types';
 import type { ArmyStance } from '../units/army';
-import type { PhysicalResource } from '../game-state';
 import type { TechnologyBranch } from '../game-state';
 import type { TradeLeg } from '../game-state';
 import type { MarketResource } from '../trade';
@@ -64,13 +63,6 @@ export interface SetStanceCommand {
   readonly countryId: number;
   readonly armyId: string;
   readonly stance: ArmyStance;
-}
-
-export interface ExtractCommand {
-  readonly type: 'extract';
-  readonly countryId: number;
-  readonly armyId: string;
-  readonly resource: PhysicalResource;
 }
 
 export interface ProduceCommand {
@@ -159,7 +151,7 @@ export interface RespondResourceTradeCommand {
 export type GameCommand =
   | MoveArmyCommand | AttackCommand | RetreatArmyCommand | SplitArmyCommand
   | { readonly type: 'upgradeArmy'; readonly countryId: number; readonly armyId: string; readonly quoteKey: string }
-  | StopArmyCommand | RenameArmyCommand | SetStanceCommand | ExtractCommand | ProduceCommand | BuildCommand | ResearchCommand | RallyCommand
+  | StopArmyCommand | RenameArmyCommand | SetStanceCommand | ProduceCommand | BuildCommand | ResearchCommand | RallyCommand
   | SendDiplomaticMessageCommand | ProposeDiplomacyCommand | RespondDiplomacyCommand
   | DeclareWarCommand | EndAllianceCommand | StrikeCommand
   | MarketTradeCommand | ProposeResourceTradeCommand | RespondResourceTradeCommand;

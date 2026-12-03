@@ -130,7 +130,6 @@ export interface ProjectedArmy {
     kind: 'embarking' | 'disembarking';
     durationMs: number; remainingMs: number; sampledAtEpochMs: number;
   };
-  actions?: { canExtract: boolean; extractionProvinceId: number | null; extractableResources: Array<'food' | 'stone' | 'metal' | 'oil'>; extractReason?: string };
   supply?: {
     capacity: number;
     current: number;
@@ -171,6 +170,13 @@ export interface ProjectedArmy {
   } | null;
 }
 
+export interface ProvinceDailyProduction {
+  resource: 'food' | 'stone' | 'metal' | 'oil';
+  amount: number;
+  funds: number;
+  manpower: number;
+}
+
 export interface PlayerProjection {
   simulationTick: number;
   timeline?: { elapsedSeconds: number; speed: number; sampledAtEpochMs: number; generation: number };
@@ -178,10 +184,10 @@ export interface PlayerProjection {
   startCamera: { x: number; z: number; distance: number };
   countries: Record<number, PublicCountry>;
   provinceOwners: Record<number, number>;
-  provinceBuildings: Record<number, { barracks: number; tankPlant: number; ordnance: number; missileSite: number }>;
+  provinceBuildings: Record<number, { barracks: number; tankPlant: number; ordnance: number; missileSite: number; industry?: number }>;
   provinceActions: Record<number, {
     production: ReadonlyArray<{ unitTypeId: string; available: boolean; affordable: boolean; reason?: string }>;
-    construction: ReadonlyArray<{ buildingId: 'barracks' | 'tankPlant' | 'ordnance' | 'missileSite' | 'fields' | 'quarry' | 'mine' | 'oilPump'; available: boolean; affordable: boolean; targetTier?: number; reason?: string }>;
+    construction: ReadonlyArray<{ buildingId: 'barracks' | 'tankPlant' | 'ordnance' | 'missileSite' | 'industry'; available: boolean; affordable: boolean; targetTier?: number; reason?: string }>;
     canSetRally: boolean;
     rallyReason?: string;
     /** Held by someone other than its original owner — produces less (see
@@ -195,9 +201,7 @@ export interface PlayerProjection {
   // per projection, not persisted; absent until the graph resolves one.
   rallyPoints: Record<number, { x: number; z: number; route?: Array<{ x: number; z: number }> }>;
   armies: Record<string, ProjectedArmy>;
-  provinceEconomies?: Record<number, unknown>;
-  /** Deprecated and empty in protocol v4. */
-  resourceNodes?: Record<number, unknown>;
+  provinceEconomies?: Record<number, ProvinceDailyProduction>;
   ownCountry: null | Record<string, unknown>;
   relations: Record<string, 'peace' | 'allied' | 'war'>;
   weather?: { mode: 'automatic' | 'forced-clear' | 'forced-rain'; raining: boolean;
