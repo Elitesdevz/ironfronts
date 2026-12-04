@@ -1,6 +1,6 @@
 # Authoritative simulation
 
-The server advances the live campaign at 100×. One real second advances 100 simulation seconds across movement, combat, AI, economy, production, construction, and research. The separate day and night cycle follows the server's wall clock at real speed. The inspector can override the visual time or the shared gameplay speed.
+The server advances the live campaign at 50× by default. One real second advances 50 simulation seconds across movement, combat, AI, economy, training, construction, and research. The separate day and night cycle follows the server's wall clock. The inspector can override visual time or adjust the six gameplay speeds.
 
 The monotonic scheduler accumulates elapsed time, pumps every 100 ms, and integrates elapsed slices of at most fifteen simulation minutes. A busy callback retains its debt instead of discarding simulation. On restore, each hour of server downtime adds one simulation hour. Movement integrates speed changes along the road within a slice, and close-combat damage accounts for the time each participant actually made contact. Each step recomputes economy and income, advances queued army orders and movement, performs periodic supply, then construction, warhead accrual, technology, production, combat, army upgrades, capture, and periodic AI. `pendingHours` and `simulationTick` persist, so restore preserves fractional work and periodic phase.
 

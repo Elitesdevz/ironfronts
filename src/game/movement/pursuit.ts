@@ -8,6 +8,7 @@ import { closestReachablePath } from './pathfind';
 import { combinedGraph, isSeaEdge } from './naval';
 import { movementEdgeTravelCost } from './speed';
 import { routeToRoadPosition } from './road-route';
+import { canAiEnterProvince, canAiTakeSeaRoute } from '../ai/invasion-policy';
 
 function targetPoint(session: SimContext, army: ArmyStack, order: MoveOrder,
   visibility = computeArmyVisibility(session.state, session.world, army.ownerCountryId)): [number, number] {
@@ -35,8 +36,20 @@ function targetPoint(session: SimContext, army: ArmyStack, order: MoveOrder,
 
 export function revalidateOrder(session: SimContext, army: ArmyStack, order: MoveOrder,
   visibility = computeArmyVisibility(session.state, session.world, army.ownerCountryId)): void {
-  if (order.path.length > 0 && isSeaEdge(session.graph, army.graphNodeId, order.path[0])) return;
+  const nextIsSea = order.path.length > 0 && isSeaEdge(session.graph, army.graphNodeId, order.path[0]);
+  if (nextIsSea && session.state.countries[army.ownerCountryId]?.controller !== 'ai') return;
   const [targetX, targetZ] = targetPoint(session, army, order, visibility);
+  const provinceId = order.target?.kind === 'province'
+    ? order.target.provinceId : session.world.provinceAt(targetX, targetZ);
+  if (!canAiEnterProvince(session, army.ownerCountryId, provinceId)) {
+    order.path.length = 0;
+    Object.assign(order, { roadDestination: undefined });
+    return;
+  }
+  const allowSea = canAiTakeSeaRoute(session, army.ownerCountryId, provinceId, order.target);
+  const edgeAllowed = movementEdgeAllowed(session, army.ownerCountryId, army.status === 'retreating',
+    undefined, allowSea);
+  if (nextIsSea && edgeAllowed(army.graphNodeId, order.path[0])) return;
   const targetArmy = order.target?.kind === 'army' ? session.state.armies[order.target.armyId] : null;
   const targetVisible = targetArmy && order.target?.kind === 'army'
     && (visibility.get(order.target.armyId) ?? 'hidden') !== 'hidden';
@@ -44,8 +57,8 @@ export function revalidateOrder(session: SimContext, army: ArmyStack, order: Mov
   const targetNode = targetArmy && targetVisible
     ? (targetArmy.edge?.to ?? targetArmy.order?.path[0] ?? targetArmy.graphNodeId)
     : nearestNode(merged, targetX, targetZ, 600, merged.component[army.graphNodeId]);
-  const edgeAllowed = movementEdgeAllowed(session, army.ownerCountryId, army.status === 'retreating');
-  const nextInvalid = order.path.length > 0 && !leadingEdgeValid(session, army, order.path[0], edgeAllowed);
+  const nextInvalid = nextIsSea
+    || (order.path.length > 0 && !leadingEdgeValid(session, army, order.path[0], edgeAllowed));
   const pursuitChanged = order.target?.kind === 'army'
     && targetNode >= 0 && order.path[order.path.length - 1] !== targetNode;
   if (!nextInvalid && !pursuitChanged) return;

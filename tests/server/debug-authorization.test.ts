@@ -100,7 +100,7 @@ describe('account + password gated debug authorization', () => {
     socket.close();
   });
 
-  it('lets the admin switch the shared campaign between 1x and 100x without changing real-time systems', () => {
+  it('lets the admin switch the shared campaign between 1x and the default without changing real-time systems', () => {
     const { connect, setSpeed, beforeDebugChange, publishNow, saveGameInBackground, runtime } = setup(true);
     const socket = connect('admin', true);
     const player = connect('player');

@@ -8,6 +8,7 @@ import {
   CONTACT_RADIUS, combatStrength, provinceNode, strengthNear, type AiMemory, type Assessment
 } from '../assessment';
 import { availableStacks, requiredGarrison } from './defense';
+import { canAiEnterProvince } from '../invasion-policy';
 
 /** Move orders spent gathering the loose stacks in one pass. */
 const STAGING_ORDERS_PER_PASS = 2;
@@ -161,6 +162,7 @@ export function assault(session: SimContext, memory: AiMemory, situation: Assess
 
   const prey = situation.enemyArmies
     .filter((enemy) => combatStrength(enemy) * COMMIT_RATIO < strength)
+    .filter((enemy) => canAiEnterProvince(session, situation.countryId, session.world.provinceAt(enemy.x, enemy.z)))
     .map((enemy) => ({
       enemy, distance: wrappedDistance(spearhead.x, spearhead.z, enemy.x, enemy.z, width),
     }))
@@ -174,7 +176,7 @@ export function assault(session: SimContext, memory: AiMemory, situation: Assess
     if (done) return;
   }
 
-  const objectives = situation.enemyProvinces
+  const objectives = situation.invasionObjectives
     .map((province) => ({
       province,
       score: wrappedDistance(

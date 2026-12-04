@@ -16,7 +16,8 @@ import { computeArmyVisibility } from '../visibility';
 import { relationOf, setRelation } from '../game-state';
 import { wrappedDistance } from '../geometry';
 import type { AttackCommand, CommandResult } from './types';
-import { movementEdgeAllowed } from '../movement/policy';
+import { invasionEdgeAllowed, movementEdgeAllowed } from '../movement/policy';
+import { canAiEnterProvince, canAiTakeSeaRoute } from '../ai/invasion-policy';
 import { movementEdgeTravelCost } from '../movement/speed';
 import { combatDomain } from '../naval/transport';
 
@@ -35,11 +36,12 @@ function reachableProvinceNode(
   ) || a - b);
   const provinceOwner = ctx.state.provinceOwners[provinceId] ?? 0;
   const prospectiveWars = new Set(provinceOwner > 0 ? [provinceOwner] : []);
+  const allowSea = canAiTakeSeaRoute(ctx, army.ownerCountryId, provinceId);
   const reachableIn = (
     graph: LandGraph, allowNeutral: boolean,
   ): ExactMoveGoal | null => {
-    const allowed = allowNeutral ? undefined
-      : movementEdgeAllowed(ctx, army.ownerCountryId, false, prospectiveWars);
+    const allowed = allowNeutral ? invasionEdgeAllowed(ctx, army.ownerCountryId, allowSea)
+      : movementEdgeAllowed(ctx, army.ownerCountryId, false, prospectiveWars, allowSea);
     const cost = movementEdgeTravelCost(
       ctx, army, graph, allowNeutral
         ? new Set(Object.keys(ctx.state.countries).map(Number)) : prospectiveWars,
@@ -89,6 +91,9 @@ export function issueAttack(ctx: SimContext, command: AttackCommand): CommandRes
     const provinceOwner = ctx.state.provinceOwners[province.id] ?? 0;
     if (provinceOwner > 0 && relationOf(ctx.state, army.ownerCountryId, provinceOwner) === 'allied') {
       return { ok: false, reason: 'That province belongs to an ally — move there instead.' };
+    }
+    if (!canAiEnterProvince(ctx, army.ownerCountryId, provinceId)) {
+      return { ok: false, reason: 'Invasion beyond the core border is restricted.' };
     }
     const centerClick = hasClickPoint && wrappedDistance(
       destinationX, destinationZ, province.center[0], province.center[1], ctx.world.width,

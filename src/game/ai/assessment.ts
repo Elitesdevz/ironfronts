@@ -14,6 +14,7 @@ import type { ArmyStack } from '../units/army';
 import type { WorldProvince } from '../world-data';
 import { wrappedDistance } from '../geometry';
 import { nearestNode } from '../movement/graph';
+import { canAiEnterProvince, canAiUseSeaAgainst } from './invasion-policy';
 
 /** An enemy stack this close to a city is a live threat to it (~2 moves). */
 export const THREAT_RADIUS = 900;
@@ -123,6 +124,7 @@ export interface Assessment {
   readonly enemyIds: ReadonlySet<number>;
   readonly enemyArmies: readonly ArmyStack[];
   readonly enemyProvinces: readonly WorldProvince[];
+  readonly invasionObjectives: readonly WorldProvince[];
   /** Originally ours, currently held by a belligerent. */
   readonly lostProvinces: readonly WorldProvince[];
   /** Active combat fronts where enemy fighting weight exceeds ours. */
@@ -219,7 +221,19 @@ export function assess(
     || (b.threatStrength - b.garrisonStrength) - (a.threatStrength - a.garrisonStrength));
 
   const anchor = capital?.province ?? provinces[0] ?? null;
-  const frontTarget = anchor ? nearestProvince(enemyProvinces, anchor, world.width) : null;
+  let landComponents: Set<number> | undefined;
+  const invasionObjectives = enemyProvinces.filter((province) => {
+    if (!canAiEnterProvince(session, countryId, province.id)) return false;
+    if (canAiUseSeaAgainst(session, countryId, state.provinceOwners[province.id] ?? 0)) return true;
+    const component = session.graph.component;
+    landComponents ??= new Set([
+      ...provinces.map((held) => component[provinceNode(session, memory, held)]),
+      ...armies.map((army) => component[army.graphNodeId]),
+    ]);
+    const objectiveComponent = component[provinceNode(session, memory, province)];
+    return objectiveComponent >= 0 && landComponents.has(objectiveComponent);
+  });
+  const frontTarget = anchor ? nearestProvince(invasionObjectives, anchor, world.width) : null;
   const staging = frontTarget ? nearestProvince(provinces, frontTarget, world.width) : null;
   const lostProvinces = world.provinces.filter((province) => world.provinceOwner(province.id) === countryId
     && enemyIds.has(state.provinceOwners[province.id] ?? 0));
@@ -253,6 +267,7 @@ export function assess(
     enemyIds,
     enemyArmies,
     enemyProvinces,
+    invasionObjectives,
     lostProvinces,
     threatenedFronts,
     enemySizes,

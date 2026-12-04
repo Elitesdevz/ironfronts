@@ -2,6 +2,7 @@ import type { SimContext } from '../sim-context';
 import type { EdgeAllowed } from './pathfind';
 import { relationOf } from '../game-state';
 import { edgeIdBetween, edgePolyline } from './graph';
+import { canAiEnterProvince, canAiUseSeaAgainst } from '../ai/invasion-policy';
 
 const EDGE_SAMPLE_DISTANCE = 18;
 const edgeProvinceCache = new WeakMap<object, Map<string, number[]>>();
@@ -10,10 +11,10 @@ function edgeProvinceIds(session: SimContext, from: number, to: number): number[
   const { graph, world } = session;
   const cache = edgeProvinceCache.get(graph) ?? new Map<string, number[]>();
   edgeProvinceCache.set(graph, cache);
-  const key = from < to ? `${from}:${to}` : `${to}:${from}`;
+  const key = `${from}:${to}`;
   const cached = cache.get(key);
   if (cached) return cached;
-  const ids = new Set<number>();
+  const ids: number[] = [];
   const edgeId = edgeIdBetween(graph, from, to);
   const points = edgeId >= 0 ? edgePolyline(graph, edgeId, from) : [
     { x: graph.nodeX[from], z: graph.nodeZ[from] }, { x: graph.nodeX[to], z: graph.nodeZ[to] },
@@ -28,12 +29,11 @@ function edgeProvinceIds(session: SimContext, from: number, to: number): number[
     for (let i = 0; i <= steps; i += 1) {
       const t = i / steps;
       const provinceId = world.provinceAt(a.x + dx * t, a.z + dz * t);
-      if (provinceId >= 0) ids.add(provinceId);
+      if (provinceId !== ids.at(-1)) ids.push(provinceId);
     }
   }
-  const result = [...ids];
-  cache.set(key, result);
-  return result;
+  cache.set(key, ids);
+  return ids;
 }
 
 function countriesOnEdge(session: SimContext, from: number, to: number): number[] {
@@ -45,12 +45,32 @@ function countriesOnEdge(session: SimContext, from: number, to: number): number[
   return [...countries];
 }
 
+/** Also used while looking for routes that would require declaring a war. */
+export function invasionEdgeAllowed(session: SimContext, countryId: number, allowSea = true): EdgeAllowed {
+  if (session.state.countries[countryId]?.controller !== 'ai') return () => true;
+  return (from, to) => {
+    const { state, world, graph } = session;
+    if (graph.seaAdjacency[from]?.includes(to)) {
+      const province = world.provinceAt(graph.nodeX[to], graph.nodeZ[to]);
+      return allowSea && canAiEnterProvince(session, countryId, province)
+        && canAiUseSeaAgainst(session, countryId, state.provinceOwners[province] ?? 0);
+    }
+    // Let a stack leave its current province, including after a change of owner.
+    const provinces = edgeProvinceIds(session, from, to);
+    for (let i = 1; i < provinces.length; i += 1) {
+      if (!canAiEnterProvince(session, countryId, provinces[i])) return false;
+    }
+    return true;
+  };
+}
+
 /** Edge predicate used by movement, pursuit, and friendly-only retreat routing. */
 export function movementEdgeAllowed(
   session: SimContext, countryId: number, friendlyOnly = false,
-  prospectiveWars: ReadonlySet<number> = new Set(),
+  prospectiveWars: ReadonlySet<number> = new Set(), allowSea = true,
 ): EdgeAllowed {
-  return (from, to) => countriesOnEdge(session, from, to).every((ownerId) => (
+  const invasionAllowed = invasionEdgeAllowed(session, countryId, allowSea);
+  return (from, to) => invasionAllowed(from, to) && countriesOnEdge(session, from, to).every((ownerId) => (
     ownerId === countryId || relationOf(session.state, countryId, ownerId) === 'allied' || (!friendlyOnly && (
       relationOf(session.state, countryId, ownerId) === 'war' || prospectiveWars.has(ownerId)
     ))

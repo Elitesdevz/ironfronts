@@ -120,7 +120,7 @@ An army formation uses at most four 3D model slots. Visual categories are infant
 
 ## Clock and environment
 
-The HUD time and sunlight follow the visual clock, which defaults to the server's real time and timezone. The campaign day counter uses elapsed gameplay time at 100×. The client interpolates visual clock samples at 1×, corrects drift gradually, and freezes when the connection goes stale. Inspector changes to the visual clock apply immediately.
+The HUD time and sunlight follow the visual clock, which defaults to the server's real time and timezone. The campaign day counter uses elapsed gameplay time, which advances at 50× by default. The client interpolates visual clock samples at 1×, corrects drift gradually, and freezes when the connection goes stale. Inspector changes to the visual clock apply immediately.
 
 The client freezes the renderer's independent demo time cycle and drives lighting from the interpolated server clock. Rain is currently a presentation/debug control rather than an authoritative gameplay system.
 
@@ -158,7 +158,7 @@ Debug controls are available to the authenticated admin account on a deployment
 with `IRONFRONTS_DEBUG_CONTROLS_ENABLED=true`.
 
 - Press **Ctrl+D**, then **E**, to toggle the World Inspector. The System menu also offers inspector access when available.
-- In the **World** tab, **Campaign Speed** offers **1× Original pace**, **100× Campaign default**, and custom speeds. The chosen value applies to the live campaign for every player. Daylight, weather, periodic saves, and downtime catch-up use real time.
+- In the **World** tab, **Campaign Speed** offers **All 1×**, **All 50×**, and individual controls for the six gameplay systems. The chosen speeds apply to the live campaign for every player. Daylight, weather, periodic saves, and downtime catch-up use real time.
 - `[` and `]` cycle renderer debug views while it is open.
 - Inspector tabs cover world layers and graphs, the visual clock and
   persistent weather, server health, explicit cheats, and renderer/audio diagnostics.

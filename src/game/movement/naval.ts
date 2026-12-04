@@ -7,6 +7,8 @@ import { STRATEGIC_MOVEMENT_SCALE } from './speed';
 import {
   activeTransportStats, beginTransportManifestation, endTransportManifestation,
 } from '../naval/transport';
+import { canAiEnterProvince, canAiTakeSeaRoute } from '../ai/invasion-policy';
+import { invasionEdgeAllowed } from './policy';
 
 /** Thirty real minutes each to embark and disembark on the authoritative 1x timeline. */
 export const NAVAL_DWELL_HOURS = GAME_PACE.movement.navalDwellHours;
@@ -72,15 +74,38 @@ export function beginFinalSeaLeg(session: SimContext, army: ArmyStack): void {
 export function stepNavalCrossing(
   session: SimContext, army: ArmyStack, order: MoveOrder, dtHours: number,
 ): void {
-  const crossing = army.navalCrossing;
-  const finalSeaLeg = crossing?.fromNodeId === crossing?.toNodeId;
-  if (!crossing || (!finalSeaLeg && !isSeaEdge(session.graph, crossing.fromNodeId, crossing.toNodeId))) {
+  let crossing = army.navalCrossing;
+  if (!crossing || (crossing.fromNodeId !== crossing.toNodeId
+    && !isSeaEdge(session.graph, crossing.fromNodeId, crossing.toNodeId))) {
     army.navalCrossing = null;
     endTransportManifestation(army);
     army.order = null;
     army.status = 'idle';
     return;
   }
+  const unloadingAtAnchor = army.status === 'disembarking' && crossing.fromNodeId === crossing.toNodeId;
+  if (session.state.countries[army.ownerCountryId]?.controller === 'ai'
+    && !crossing.returningToAnchor && !unloadingAtAnchor) {
+    const target = order.target;
+    const province = target?.kind === 'province' ? target.provinceId : session.world.provinceAt(
+      target?.kind === 'army' ? target.lastKnownX : target?.x ?? order.destX,
+      target?.kind === 'army' ? target.lastKnownZ : target?.z ?? order.destZ,
+    );
+    const allowed = canAiEnterProvince(session, army.ownerCountryId, province)
+      && canAiTakeSeaRoute(session, army.ownerCountryId, province, target)
+      && invasionEdgeAllowed(session, army.ownerCountryId)(crossing.fromNodeId, crossing.toNodeId);
+    if (!allowed) {
+      // The target or its owner can change after the order is sent. Return to
+      // the last anchor under transport rather than landing at a blocked port.
+      order.path.length = 0;
+      Object.assign(order, { seaDestination: undefined });
+      crossing = { ...crossing, toNodeId: crossing.fromNodeId, returningToAnchor: true };
+      army.navalCrossing = crossing;
+      army.graphNodeId = crossing.fromNodeId;
+      army.status = 'atSea';
+    }
+  }
+  const finalSeaLeg = crossing.fromNodeId === crossing.toNodeId;
   if (army.status === 'embarking') {
     crossing.hoursRemaining -= dtHours;
     if (crossing.hoursRemaining <= 0) army.status = 'atSea';
@@ -101,7 +126,11 @@ export function stepNavalCrossing(
     if (remaining <= 1e-9 || advance >= remaining) {
       army.x = targetX;
       army.z = targetZ;
-      if (finalSeaLeg && order.seaDestination && !crossing.returningToAnchor) {
+      const remainAtSea = finalSeaLeg && (crossing.returningToAnchor
+        ? !order.path.length && !order.seaDestination && session.world.provinceAt(targetX, targetZ) < 0
+        : Boolean(order.seaDestination));
+      if (remainAtSea) {
+        crossing.returningToAnchor = false;
         army.order = null;
         army.status = 'atSea';
         army.retreat = null;

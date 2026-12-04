@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildLandGraph } from '../../src/game/movement/graph';
-import { GAME_STATE_VERSION, emptyStockpile, type GameState } from '../../src/game/game-state';
+import {
+  GAME_STATE_VERSION, deserializeGameState, emptyStockpile, serializeGameState, setRelation, type GameState,
+} from '../../src/game/game-state';
 import { TERRAIN_CLASS, type WorldData } from '../../src/game/world-data';
 import type { SimContext } from '../../src/game/sim-context';
 import {
@@ -9,6 +11,7 @@ import {
 import { makeGroup, type ArmyStack } from '../../src/game/units/army';
 import { validateWorldState } from '../../src/game/state-invariants';
 import { orderRouteForClient } from '../../apps/game-server/src/projection';
+import { applyCommand } from '../../src/game/commands';
 
 /** Stride-8 connection record helper: [x1,y1,x2,y2,medium,0,0,0]. */
 function seg(x1: number, y1: number, x2: number, y2: number, land: boolean): number[] {
@@ -66,6 +69,37 @@ function ctx(army: ArmyStack): SimContext {
 }
 
 describe('naval crossing (embark / at sea / disembark)', () => {
+  it('opens AI sea routes to player-occupied territory after 24 campaign hours', () => {
+    const army = seaArmy();
+    const c = ctx(army);
+    c.state.countries[1].controller = 'ai';
+    c.state.countries[2] = { ...c.state.countries[1], id: 2, controller: 'player' };
+    c.state.provinceOwners[20] = 2;
+    setRelation(c.state, 2, 1, 'war');
+    const restored = { ...c, state: deserializeGameState(serializeGameState(c.state)) };
+    const attack = (session: SimContext) => applyCommand(session, {
+      type: 'attackArmy', countryId: 1, armyId: army.id, target: { kind: 'province', provinceId: 20 },
+    });
+
+    restored.state.clock.gameTimeHours = 23.99;
+    expect(attack(restored).ok).toBe(false);
+    restored.state.clock.gameTimeHours = 24;
+    expect(attack(restored).ok).toBe(true);
+    const transport = restored.state.armies[army.id];
+    expect(transport.order?.path).toEqual([1]);
+    stepMovement(restored, 1);
+    stepMovement(restored, 1);
+    stepMovement(restored, 0.1);
+    expect(transport.x).toBeGreaterThan(0);
+
+    setRelation(restored.state, 1, 2, 'peace');
+    setRelation(restored.state, 1, 2, 'war');
+    for (let i = 0; i < 10 && transport.order; i += 1) stepMovement(restored, 1);
+    expect(transport.x).toBe(0);
+    expect(transport.status).toBe('idle');
+    expect(attack(restored).ok).toBe(false);
+  });
+
   it('sails to an exact water destination, remains a transport, and can return to land', () => {
     const army = seaArmy();
     const base = ctx(army);

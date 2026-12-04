@@ -47,7 +47,7 @@ export const GAME_PACE = {
   },
 } as const;
 
-export const NORMAL_GAME_SPEED = 100;
+export const NORMAL_GAME_SPEED = 50;
 export const MIN_DEBUG_GAME_SPEED = 1;
 export const MAX_DEBUG_GAME_SPEED = 10_000;
 

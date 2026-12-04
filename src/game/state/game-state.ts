@@ -280,6 +280,8 @@ export interface GameState {
   stockpileCapBaseline?: { day: number; average: Stockpile };
   /** Undirected-pair relation key "a:b" with a < b (absent = peace). */
   relations: Record<string, Relation>;
+  /** Campaign hour of the current declaration, indexed like relations. */
+  warStartedAtHours?: Record<string, number>;
 
   /**
    * Sparse: province id -> game-hour at which strike devastation lifts. While a
@@ -321,10 +323,13 @@ export function relationOf(state: GameState, a: number, b: number): Relation {
 export function setRelation(state: GameState, a: number, b: number, relation: Relation): void {
   if (a === b) return;
   const key = relationKey(a, b);
+  const previous = state.relations[key];
   const wasAllied = relationOf(state, a, b) === 'allied';
   if (relation === 'peace') delete state.relations[key];
   else state.relations[key] = relation;
   if (relation === 'war') {
+    const starts = state.warStartedAtHours ??= {};
+    if (previous !== 'war' || starts[key] === undefined) starts[key] = state.clock.gameTimeHours;
     // `a` is the aggressor at every authoritative war-declaration call site.
     // An unclaimed defender starts planning immediately instead of remaining
     // inert for the rest of the war.
@@ -336,6 +341,8 @@ export function setRelation(state: GameState, a: number, b: number, relation: Re
       proposal.status = 'withdrawn';
       proposal.resolvedAtTick = state.simulationTick;
     }
+  } else if (state.warStartedAtHours) {
+    delete state.warStartedAtHours[key];
   }
   // A trade offer only makes sense between allies — pull any still-pending
   // one the moment the alliance it depended on ends, so neither side is left

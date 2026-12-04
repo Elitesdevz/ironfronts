@@ -6,6 +6,8 @@ import type { SimContext } from '../../src/game/sim-context';
 import type { WorldData, WorldProvince } from '../../src/game/world-data';
 import { makeGroup, type ArmyStack } from '../../src/game/units/army';
 import { stepAi } from '../../src/game/ai/simple-ai';
+import { applyCommand } from '../../src/game/commands';
+import { captureProvinceAtArmyNode } from '../../src/game/combat/capture';
 
 /**
  * A one-dimensional corridor so `applyCommand` can really path: node N sits
@@ -58,6 +60,7 @@ function corridorWorld(): WorldData {
       { id: 4, name: 'Fourth', color: '#00f', capitalProvinceId: 16 },
     ],
     provinceOwner: (id: number) => (id < 13 ? 1 : 2),
+    landNeighbors: new Map(provinces.map(({ id }) => [id, [id - 1, id + 1]])),
     provinceAt,
     terrainClassAt: () => TERRAIN_CLASS.plain,
     connections: new Float32Array(0)
@@ -100,6 +103,38 @@ function makeCtx(armies: ArmyStack[]): SimContext {
 }
 
 describe('strategic AI: committing to a fight', () => {
+  it('can capture a player border province but gains no access to the next core', () => {
+    const army = stack('ai-main', 1, 2, 10);
+    const c = makeCtx([army]);
+    const attack = (provinceId: number) => applyCommand(c, {
+      type: 'attackArmy', countryId: 1, armyId: army.id, target: { kind: 'province', provinceId },
+    });
+
+    expect(attack(13).ok).toBe(true);
+    army.graphNodeId = 3;
+    army.x = CENTERS[3];
+    expect(captureProvinceAtArmyNode(c, army)?.provinceId).toBe(13);
+
+    expect(attack(14).ok).toBe(false);
+    army.graphNodeId = 4;
+    army.x = CENTERS[4];
+    expect(captureProvinceAtArmyNode(c, army)).toBeNull();
+    expect(c.state.provinceOwners[14]).toBe(2);
+  });
+
+  it('can retake player-occupied territory by land during the first day of war', () => {
+    const army = stack('ai-main', 1, 2, 10);
+    const c = makeCtx([army]);
+    c.state.provinceOwners[12] = 2;
+    army.graphNodeId = 1;
+    army.x = CENTERS[1];
+    const result = applyCommand(c, {
+      type: 'attackArmy', countryId: 1, armyId: army.id, target: { kind: 'province', provinceId: 12 },
+    });
+    expect(result.ok).toBe(true);
+    expect(army.order?.path).toEqual([2]);
+  });
+
   it('does not throw a weaker stack at a stronger enemy', () => {
     // 5 infantry (500hp) staged on province 12 against 10 infantry (1000hp)
     // holding the rival capital: 500 < 1.5 x 1000, so no assault.

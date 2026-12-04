@@ -77,6 +77,7 @@ const stateSchema = z.object({ version: z.literal(4), seed: number, scenarioId: 
   provinceEconomies: record(z.object({ resource: z.enum(['food', 'stone', 'metal', 'oil']).optional(), baseProduction: stockpile,
     productionCapacity: number.positive(), constructionCapacity: number.positive() })).default({}),
   relations: record(z.enum(['peace', 'allied', 'war'])),
+  warStartedAtHours: record(positive).default({}),
   provinceDevastation: record(positive).default({}),
   diplomacyMessages: record(z.object({ id: z.string(), fromCountryId: id, toCountryId: id, body: z.string(), sentAtTick: id })).default({}),
   diplomacyProposals: record(z.object({ id: z.string(), fromCountryId: id, toCountryId: id, kind: z.enum(['alliance', 'peace']), status: z.enum(['pending', 'accepted', 'declined', 'withdrawn']), createdAtTick: id, resolvedAtTick: id.optional() })).default({}),
@@ -99,6 +100,9 @@ export function parseGameState(input: unknown, initialEpochMs = INITIAL_GAME_EPO
   parsed.diplomacyProposals ??= {};
   parsed.resourceTradeProposals ??= {};
   parsed.nextDiplomacyId ??= 1;
+  for (const [pair, relation] of Object.entries(parsed.relations)) {
+    if (relation === 'war') parsed.warStartedAtHours[pair] ??= parsed.clock.gameTimeHours;
+  }
   for (const country of Object.values(parsed.countries)) {
     country.warheads ??= 0;
     country.upkeep ??= { funds: 0, manpower: 0, food: 0, stone: 0, metal: 0, oil: 0 };

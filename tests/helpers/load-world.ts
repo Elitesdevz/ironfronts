@@ -37,6 +37,7 @@ export async function loadWorld(): Promise<LoadedWorld> {
     provinceDetails: details,
     countries: manifest.politics.countries,
     provinceOwners: new Uint32Array(await bin('province-owners.u32')),
+    provinceAdjacency: new Uint32Array(await bin(manifest.politics.adjacency.url)),
     provinceIdRaster: new Uint16Array(await bin('province-ids.u16')),
     provinceIdField: manifest.fields.provinceIds,
     surface,

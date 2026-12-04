@@ -1,10 +1,12 @@
 # Campaign pacing and opening economy
 
-The target campaign length is 14 to 21 simulation days, or about 3 hours 22 minutes to 5 hours 2 minutes at the normal 100x simulation speed. Daylight follows the separate real-time visual clock.
+The target campaign length is 14 to 21 simulation days, or about 6 hours 43 minutes to 10 hours 5 minutes at the default 50× simulation speed. Daylight follows the separate real-time visual clock.
 
 Phase II and III become available through military development or at the day 3 and day 7 fallbacks. Military research has two concurrent slots and a full branch takes 176 game hours.
 
-In the debug inspector, Movement also controls retreats and naval transit. Training includes refits. Construction controls building queues. Combat includes warhead accrual, reveal and devastation timers, and AI planning. Research includes the timed phase fallbacks. Resources controls production, stockpile limits, upkeep, shortages, and army supply. The two presets apply 1× or 100× to all six systems. The visual clock continues to follow real time.
+In the debug inspector, Movement also controls retreats and naval transit. Training includes refits. Construction controls building queues. Combat includes warhead accrual, reveal and devastation timers, and AI planning. Research includes the timed phase fallbacks. Resources controls production, stockpile limits, upkeep, shortages, and army supply. The two presets apply 1× or 50× to all six systems. The visual clock continues to follow real time.
+
+AI land forces can invade a player's starting provinces along a shared land border with one of the AI's still-held starting provinces. Capturing a border province gives the AI no new invasion rights. Player-occupied territory remains open to invasion by land and, starting 24 campaign hours after war is declared, by sea. The naval delay uses the campaign clock. Existing wars without a recorded declaration hour start their delay when the save is first loaded under these rules.
 
 ## Provincial economy
 
