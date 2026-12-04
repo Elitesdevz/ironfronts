@@ -10,6 +10,9 @@
  */
 
 import type { FrameRateCap, QualityLevel } from '../../graphics/quality';
+import { initialTechnologyLevels, TECHNOLOGY_BRANCHES, type TechnologyBranch } from '../../game/technology-branches';
+
+export type { TechnologyBranch } from '../../game/technology-branches';
 
 export type MapMode = 'balanced' | 'political' | 'diplomacy' | 'clear';
 
@@ -137,9 +140,8 @@ export type NavId =
   | 'diplomacy' | 'economy' | 'intelligence' | 'events' | 'trade';
 
 export type SidePanelId = 'diplomacy' | 'research' | 'trade';
-export type TechnologyBranch = 'infantry' | 'training' | 'hybrid' | 'armored' | 'navy';
 /** Tabs include future presentation-only services that have no server branch yet. */
-export type TechnologyCategory = TechnologyBranch | 'airforce';
+export type TechnologyCategory = Exclude<TechnologyBranch, 'battleship' | 'destroyer'> | 'airforce';
 
 interface TechnologyQuote {
   readonly etaSeconds: number;
@@ -433,11 +435,11 @@ export function createInitialState(overrides: Partial<StrategicUiState> = {}): S
     debugEnabled: false,
     debugUnlockAvailable: false,
     technology: {
-      levels: { infantry: 1, training: 1, hybrid: 1, armored: 1, navy: 1 },
+      levels: initialTechnologyLevels(),
       slots: [null, null],
-      quotes: Object.fromEntries(['infantry', 'training', 'hybrid', 'armored', 'navy']
+      quotes: Object.fromEntries(TECHNOLOGY_BRANCHES
         .map((id) => [id, { etaSeconds: 21_600, cost: {}, affordable: true }])) as TechnologyView['quotes'],
-      levelQuotes: Object.fromEntries(['infantry', 'training', 'hybrid', 'armored', 'navy']
+      levelQuotes: Object.fromEntries(TECHNOLOGY_BRANCHES
         .map((id) => [id, Array.from({ length: 8 }, (_, index) => ({ level: index + 1, etaSeconds: 21_600, cost: {}, affordable: true }))])) as unknown as TechnologyView['levelQuotes'],
     },
     ...overrides,

@@ -395,12 +395,16 @@ export function renderSelectedArmyPanel(
     // to a denser grid once the stack fields more than four unit families.
     unitRow.classList.toggle('is-dense', army.groups.length > 4);
     const convoy = army.domain === 'naval' && army.transportLevel;
-    const displayedGroups = convoy ? [{typeId:'transport',label:`Convoy Level ${army.transportLevel}`,count:army.unitCount,health:army.health,camouflageLevel:0,revealLevel:0}] : army.groups;
+    const displayedGroups = convoy ? [{
+      typeId: convoy > 1 ? `transport-l${convoy}` : 'transport',
+      label: `Convoy Level ${convoy}`, count: army.unitCount, health: army.health,
+      camouflageLevel: 0, revealLevel: 0,
+    }] : army.groups;
     for (const group of displayedGroups) {
       const health = Math.round(group.health * 100);
       const unit = node('article', 'ifg-army-unit');
       unit.dataset.unitType = group.typeId;
-      if (onInspectUnit && !convoy) {
+      if (onInspectUnit) {
         unit.tabIndex = 0; unit.setAttribute('role', 'button');
         unit.addEventListener('click', () => onInspectUnit(group.typeId));
         unit.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onInspectUnit(group.typeId); } });

@@ -3,26 +3,27 @@ import { createRankInsignia, catalogueLevel } from './rank-insignia';
 import { createUnitPortrait, unitFamilyId, UNIT_ROLE_NOTE } from './unit-portraits';
 import { realSecondsForHours, type SimulationSpeedTrack } from '../game/session/simulation-speeds';
 import { formatEta } from './shell/dom';
+import { transportType } from '../game/naval/transport';
 
 type CatalogRecord = Record<string, unknown>;
 type BuildingId = 'barracks' | 'tankPlant' | 'ordnance' | 'missileSite' | 'industry';
 
 export const BUILDING_ICON: Record<BuildingId, IconName> = {
   barracks: 'structure-barracks', tankPlant: 'structure-plant', ordnance: 'structure-ordnance',
-  missileSite: 'structure-missile', industry: 'industry',
+  missileSite: 'structure-missile', industry: 'structure-industry',
 };
 
 const BUILDING_DESCRIPTION: Record<BuildingId, string> = {
   barracks: 'Trains infantry and militia. Higher tiers support the matching unit level.',
   tankPlant: 'Produces reconnaissance vehicles and tanks. Higher tiers support more advanced vehicles.',
-  ordnance: 'Produces artillery and contributes to strategic ordnance capacity.',
+  ordnance: 'Produces artillery. Coastal workshops can also launch battleships, destroyers and submarines.',
   missileSite: 'Stores strategic warheads and enables long-range strikes.',
   industry: 'Increases local funds and resource production. Available in any owned province, up to level 5.',
 };
 const BUILDING_UNLOCKS: Partial<Record<BuildingId, readonly [string, string][]>> = {
   barracks: [['infantry', 'Infantry'], ['militia', 'Militia']],
   tankPlant: [['armored-car', 'Armored car'], ['light-tank', 'Light tank'], ['medium-tank', 'Medium tank']],
-  ordnance: [['artillery', 'Artillery']],
+  ordnance: [['artillery', 'Artillery'], ['battleship', 'Battleship'], ['destroyer', 'Destroyer'], ['submarine', 'Submarine']],
 };
 
 function n(record: CatalogRecord, key: string): number { return Number(record[key] ?? 0); }
@@ -84,7 +85,27 @@ export function createCatalogDossier(
     const copy = document.createElement('span'); copy.append(Object.assign(document.createElement('strong'), { textContent: name }), Object.assign(document.createElement('small'), { textContent: subtitle }));
     result.append(art, copy); return result;
   };
+  const openTransport = (typeId: string): void => {
+    const level = catalogueLevel(typeId);
+    const transport = transportType(level);
+    title.textContent = 'Transport information';
+    overlay.setAttribute('aria-label', 'Transport information');
+    const overview = document.createElement('div'); overview.className = 'ifg-dossier__stats';
+    overview.append(
+      stat('Hitpoints per ship', String(transport.maxHp)),
+      stat('Speed per hour', (transport.speed * speedFor('movement')).toLocaleString()),
+      stat('View range', `${transport.visionInner} / ${transport.visionOuter}`),
+    );
+    const description = document.createElement('p');
+    description.textContent = `${UNIT_ROLE_NOTE.transport} Transports form automatically when a land army embarks.`;
+    body.replaceChildren(hero(createUnitPortrait(typeId, 'Transport'), 'Transport', `Convoy · Level ${level}`, level),
+      section('Transport overview', overview), section('Description', description));
+    overlay.hidden = false;
+    presentedSpeeds = speedKey();
+    reopen = () => openTransport(typeId);
+  };
   const openUnit = (typeId: string): void => {
+    if (unitFamilyId(typeId) === 'transport') return openTransport(typeId);
     const data = unit(typeId); if (!data) return;
     const level = catalogueLevel(typeId, n(data, 'level')); const name = String(data.name ?? typeId); const family = String(data.baseId ?? unitFamilyId(typeId));
     title.textContent = 'Unit information'; overlay.setAttribute('aria-label', `${name} information`);

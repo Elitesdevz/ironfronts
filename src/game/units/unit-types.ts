@@ -50,7 +50,7 @@ export interface UnitType {
   /** Visual/gameplay family shared by all levels of this unit. */
   readonly baseId: string;
   readonly level: number;
-  readonly technology: 'infantry' | 'hybrid' | 'armored' | 'navy';
+  readonly technology: Exclude<import('../technology-branches').TechnologyBranch, 'training'>;
   readonly domain?: 'land' | 'naval';
   readonly camouflageLevel?: number;
   readonly revealLevel?: number;

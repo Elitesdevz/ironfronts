@@ -19,13 +19,13 @@ const PROVINCE_FIELDS = ['Allegiance', 'Terrain'] as const;
 type ProvinceFieldKey = (typeof PROVINCE_FIELDS)[number];
 
 const FACILITY_CHIPS: ReadonlyArray<{
-  key: 'barracks' | 'tankPlant' | 'ordnance' | 'missileSite' | 'industry'; label: string; icon: IconName;
+  key: keyof typeof BUILDING_ICON; label: string;
 }> = [
-  { key: 'barracks', label: 'Barracks', icon: 'structure-barracks' },
-  { key: 'tankPlant', label: 'Tank plant', icon: 'structure-plant' },
-  { key: 'ordnance', label: 'Ordnance works', icon: 'structure-ordnance' },
-  { key: 'missileSite', label: 'Missile site', icon: 'structure-missile' },
-  { key: 'industry', label: 'Industry', icon: 'industry' },
+  { key: 'barracks', label: 'Barracks' },
+  { key: 'tankPlant', label: 'Tank plant' },
+  { key: 'ordnance', label: 'Ordnance works' },
+  { key: 'missileSite', label: 'Missile site' },
+  { key: 'industry', label: 'Industry' },
 ];
 
 /** Building id → 0 A.D. facility icon, for the graphical Build row. */
@@ -112,12 +112,12 @@ export function createProvincePanel(
   pvFacilities.append(el('small', 'ifg-card__restitle', 'Facilities'));
   const pvFacChips = el('div', 'ifg-card__facchips');
   const pvFacChipByKey = new Map<string, { card: HTMLElement; level: HTMLElement }>();
-  for (const { key, label, icon } of FACILITY_CHIPS) {
+  for (const { key, label } of FACILITY_CHIPS) {
     const card = el('button', 'ifg-facility-card');
     card.type = 'button';
     card.title = label;
     const level = el('small', 'ifg-facility-card__level', 'L1');
-    card.append(createIcon(icon, 'ifg-facility-card__icon'), el('b', 'ifg-facility-card__name', label), level);
+    card.append(createIcon(BUILDING_ICON[key], 'ifg-facility-card__icon'), el('b', 'ifg-facility-card__name', label), level);
     card.addEventListener('click', () => dossier.openBuilding(key, Number(level.dataset.level ?? 1)));
     pvFacChipByKey.set(key, { card, level });
     pvFacChips.append(card);

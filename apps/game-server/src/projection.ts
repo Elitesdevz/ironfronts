@@ -3,7 +3,7 @@ import {
   currentMovementLeg, remainingOrderTravelHours, legalRetreatPaths, UNIT_TYPES, BUILDINGS, buildOptions, producibleUnits,
   provinceHourlyOutput,
   unitProductionWorkRate,
-  GAME_PACE,
+  GAME_PACE, initialTechnologyLevels,
   type GameState, type LandGraph, type SimulationSpeeds, type WorldData
 } from '@ironfronts/game-core';
 import type { PlayerProjection, PublicCountry } from '@ironfronts/protocol';
@@ -220,7 +220,7 @@ export function projectFor(
       shortages: structuredClone(own.shortages ?? {}),
       warheads: Math.floor(own.warheads ?? 0),
       phase: own.phase ?? 1,
-      technologies: { infantry: 1, training: 1, hybrid: 1, armored: 1, navy: 1, ...(own.technologies ?? {}) },
+      technologies: own.technologies ?? initialTechnologyLevels(),
       researchSlots: (own.researchSlots ?? [own.research ?? null, null]).map((research) =>
         research ? { ...research } : null),
     } : null,

@@ -2365,7 +2365,8 @@
   bottom: 24px;
   left: 50%;
   width: min(1180px, calc(100vw - 144px));
-  transform: translateX(-50%);
+  translate: -50%;
+  scale: .8;
   display: grid;
   grid-template-rows: 58px 72px minmax(0, 1fr);
   color: var(--ifg-text);
@@ -2432,7 +2433,7 @@
     bottom: max(6px, env(safe-area-inset-bottom));
     left: max(6px, env(safe-area-inset-left));
     width: auto;
-    transform: none;
+    translate: none;
     grid-template-rows: 52px 58px minmax(0, 1fr);
   }
   .ifg-tech__tabs { overflow-x: auto; scroll-snap-type: x proximity; overscroll-behavior-x: contain; grid-template-columns: repeat(5, minmax(104px, 1fr)); }
@@ -2573,8 +2574,9 @@
 .ifg-tech__unlock-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
 .ifg-tech__unlock { min-width:0; padding:4px; color:#2c2c24; background:#e5dfcc; border:1px solid #8c856f; cursor:pointer; }
 .ifg-tech__unlock:hover,.ifg-tech__unlock:focus-visible { border-color:#9c7728; box-shadow:0 0 0 1px #c09b48; }
-.ifg-tech__unlock-visual { height:43px; overflow:hidden; background:rgba(38,39,31,.1); }
-.ifg-tech__unlock-visual>.ifg-icon,.ifg-tech__unlock-visual>.ifg-army-unit__portrait { width:100%; height:100%; }
+.ifg-tech__unlock-visual { grid-template-rows:minmax(0,1fr); height:43px; overflow:hidden; background:rgba(38,39,31,.1); }
+.ifg-tech__unlock-visual>.ifg-icon,.ifg-tech__unlock-visual>.ifg-army-unit__portrait { min-height:0; width:100%; height:100%; }
+.ifg-tech__unlock-visual .ifg-army-unit__portrait img { object-position:center; padding:2px; }
 .ifg-tech__unlock b,.ifg-tech__unlock small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:8px; }
 .ifg-tech__unlock p,.ifg-tech__unlocks p { margin:0; font-size:8px; line-height:1.3; color:#615c50; }
 .ifg-facility-card[role="button"],.ifg-army-unit[role="button"] { cursor:pointer; }
@@ -2623,7 +2625,7 @@
 .ifg-tech__details .ifg-tech__start:disabled { color: #777468; background: #aaa594 !important; border-color: #8f8978 !important; }
 
 @media (max-width: 980px) {
-  .ifg-tech { left: 8px; right: 8px; width: auto; transform: none; }
+  .ifg-tech { left: 8px; right: 8px; width: auto; translate: none; }
   .ifg-tech__workspace { grid-template-columns: minmax(0, 1fr) 290px; }
   .ifg-tech__tree { padding-inline: 10px; }
 }

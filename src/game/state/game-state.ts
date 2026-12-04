@@ -12,6 +12,9 @@
 
 import { parseGameState } from './state-schema';
 import type { ArmyStack } from '../units/army';
+import type { TechnologyBranch, TechnologyLevels } from '../technology-branches';
+
+export type { TechnologyBranch, TechnologyLevels } from '../technology-branches';
 
 export const GAME_STATE_VERSION = 4;
 
@@ -25,14 +28,14 @@ export type Stockpile = Record<ResourceKey, number>;
 export type PhysicalResource = 'food' | 'stone' | 'metal' | 'oil';
 export type UpkeepResource = 'funds' | 'food' | 'metal' | 'oil';
 export type ResourcePotential = Record<PhysicalResource, number>;
-export type TechnologyBranch = 'infantry' | 'training' | 'hybrid' | 'armored' | 'navy';
-export type TechnologyLevels = Record<TechnologyBranch, number>;
 
 export interface ResearchState {
   branch: TechnologyBranch;
   targetLevel: number;
   progressHours: number;
   totalHours: number;
+  /** Navy research purchased before Battleships and Destroyers became separate branches. */
+  legacyFleetUnlock?: boolean;
 }
 
 export interface ResourceShortageState {

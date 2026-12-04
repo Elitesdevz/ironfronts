@@ -1,11 +1,13 @@
 import { PROTOCOL_VERSION } from './version';
 import { SIMULATION_SPEED_TRACKS } from '../../../src/game/session/simulation-speeds';
+import { TECHNOLOGY_BRANCHES } from '../../../src/game/technology-branches';
 import { z } from 'zod';
 import type { ServerMessage } from './server-messages';
 
 const finite = z.number().finite();
 const nonnegative = finite.nonnegative();
 const integer = z.number().int().nonnegative();
+const technologyLevel = integer.min(1).max(8);
 const point = z.object({ x: finite, z: finite });
 const buildingId = z.enum(['barracks', 'tankPlant', 'ordnance', 'missileSite', 'industry']);
 const stockpile = z.object({ funds: finite, manpower: finite, food: finite, stone: finite, metal: finite, oil: finite });
@@ -67,8 +69,14 @@ const timeline = z.object({ elapsedSeconds: nonnegative, speed: finite.min(1).ma
   sampledAtEpochMs: finite, generation: integer });
 const ownCountry = z.object({ id: integer, name: z.string(), color: z.string(), controller: z.enum(['player', 'ai', 'neutral']),
   stockpile, stockpileCap: stockpile.optional(), income: stockpile, industryCapacity: nonnegative, warheads: nonnegative.optional(), phase: integer.optional(),
-  technologies: z.object({ infantry: integer.min(1).max(8), training: integer.min(1).max(8), hybrid: integer.min(1).max(8), armored: integer.min(1).max(8), navy: integer.min(1).max(8) }).optional(),
-  researchSlots: z.array(z.object({ branch: z.enum(['infantry', 'training', 'hybrid', 'armored', 'navy']), targetLevel: integer.min(2).max(8), progressHours: nonnegative, totalHours: finite.positive() }).nullable()).max(2).optional(),
+  technologies: z.object({
+    infantry: technologyLevel, training: technologyLevel, hybrid: technologyLevel, armored: technologyLevel, navy: technologyLevel,
+    battleship: technologyLevel.optional(), destroyer: technologyLevel.optional(),
+  }).optional(),
+  researchSlots: z.array(z.object({
+    branch: z.enum(TECHNOLOGY_BRANCHES), targetLevel: integer.min(2).max(8),
+    progressHours: nonnegative, totalHours: finite.positive(), legacyFleetUnlock: z.boolean().optional(),
+  }).nullable()).max(2).optional(),
   upkeep: stockpile.optional(), netIncome: stockpile.optional(), coverage: z.record(z.string(), nonnegative).optional(),
   reserveHours: z.record(z.string(), nonnegative.nullable()).optional(), shortages: z.record(z.string(), z.object({ severity: nonnegative, notifiedThreshold: nonnegative })).optional() });
 const diplomacyMessage = z.object({ id: z.string(), fromCountryId: integer, toCountryId: integer, body: z.string(), sentAtTick: integer });
@@ -102,7 +110,7 @@ const delta = z.object({ changed: projectionSchema.pick({ simulationTick: true, 
   redactions: z.array(z.string()) });
 const profile = z.object({ soft: nonnegative, light: nonnegative, heavy: nonnegative, ship: nonnegative.optional(), submarine: nonnegative.optional() });
 const cost = stockpile.partial();
-const catalogs = z.object({ units: z.array(z.object({ id: z.string(), baseId: z.string(), level: integer.min(1).max(8), technology: z.enum(['infantry', 'hybrid', 'armored', 'navy']), name: z.string(), category: z.enum(['infantry', 'recon', 'armor', 'artillery', 'naval']),
+const catalogs = z.object({ units: z.array(z.object({ id: z.string(), baseId: z.string(), level: technologyLevel, technology: z.enum(TECHNOLOGY_BRANCHES).exclude(['training']), name: z.string(), category: z.enum(['infantry', 'recon', 'armor', 'artillery', 'naval']),
   domain: z.enum(['land','naval']).optional(), camouflageLevel: integer.max(8).optional(), revealLevel: integer.max(8).optional(), armorClass: z.enum(['soft', 'light', 'heavy', 'ship', 'submarine']), icon: z.string(), maxHp: finite.positive(), speed: nonnegative, attack: profile, defense: profile,
   visionOuter: nonnegative, visionInner: nonnegative, engagementRange: nonnegative, buildCost: cost, buildWork: finite.positive(), upkeep: z.record(z.string(), nonnegative), cost, buildTimeHours: finite.positive(), requiredBuilding: buildingId, stackPriority: finite })),
   buildings: z.array(z.object({ id: buildingId, label: z.string(), kind: z.enum(['military', 'industry']), tiers: z.array(z.unknown()), cost, buildWork: finite.positive(), buildTimeHours: finite.positive() })) });

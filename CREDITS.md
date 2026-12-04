@@ -174,6 +174,27 @@ Lanczos-downscaled with Pillow — portraits to 384 px, icons to 256 px
 | `src/ui/assets/icons/ironfronts/stance-retreat.png` | `stance-retreat` (soldier + fall-back arrow) | yes |
 | `src/ui/assets/icons/ironfronts/stance-defend-retreat.png` | `stance-defend-retreat` (double shield + fall-back arrow) | yes |
 
+#### Militia, fleet, aircraft and facility portraits
+
+OpenAI's built-in image generator produced these original Ironfronts portraits. The transparent images were alpha-trimmed and downscaled onto 256 × 256 px canvases.
+
+Each prompt began with the following shared direction and ended with the subject in the table.
+
+> Ironfronts WWII strategy game inventory portrait, a single isolated subject painted in realistic gouache and opaque watercolor with bold readable forms, gently weathered material, warm light and muted olive, khaki and gunmetal. Square icon composition, enough clear space around all edges, strong silhouette legible at 30 pixels, no background, no ground or water plane, no frame, no external shadow, no flags, no lettering, no logos, true transparent alpha.
+
+| Runtime file | Subject |
+|---|---|
+| `src/ui/assets/units/militia.png` | A single territorial militia infantryman in a worn khaki field coat and soft brown wool cap, clutching a simple old rifle across his chest, dusty olive scarf, a civilian-turned-soldier silhouette |
+| `src/ui/assets/units/commandos.png` | A single WWII-era commando with a dark green beret, brown field webbing and an olive jacket, carrying a compact period submachine gun across the chest, focused expression |
+| `src/ui/assets/units/battleship.png` | A heavy WWII-era battleship from a three-quarter front quarter view with sweeping gray hull, imposing large main turrets, layered superstructure and deep brass-gray weathering |
+| `src/ui/assets/units/destroyer.png` | A fast WWII-era destroyer from a three-quarter front quarter view, distinctly lean narrow swept gray hull, two small gun turrets, tall mast and two modest funnels, compact silhouette of a light escort |
+| `src/ui/assets/units/submarine.png` | A WWII-era submarine surfaced in three-quarter front quarter view, rounded long dark matte steel hull, prominent conning tower, compact periscope and broad readable silhouette |
+| `src/ui/assets/units/transport.png` | A WWII-era troop transport ship in three-quarter front quarter view, high dark olive cargo hull, light deckhouse, one tall funnel and small deck cranes, a clearly unarmed merchant silhouette |
+| `src/ui/assets/units/fighter.png` | A single olive-green WWII-era single-engine propeller fighter aircraft with compact elliptical wings, viewed from above and front, strong clean diagonal airframe silhouette |
+| `src/ui/assets/units/bomber.png` | A single WWII-era twin-engine propeller bomber in weathered gray-green, broad wings and twin engine nacelles, viewed from slightly above and front, strong heavy airframe silhouette |
+| `src/ui/assets/icons/ironfronts/structure-industry-icon.png` | A compact WWII-era factory complex from a ground-level three-quarter view, dark brick workshops with sawtooth roofs, one tall smokestack and a broad industrial entry |
+| `src/ui/assets/icons/ironfronts/structure-missile-icon.png` | A compact late-WWII-era fortified launch facility from a ground-level three-quarter view, broad low concrete bunker with an upright historical rocket beside the bunker, clearly distinct from a conventional factory |
+
 ---
 #### War-room menu repair kit
 

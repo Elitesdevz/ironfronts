@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { PROTOCOL_VERSION } from './version';
 import { SIMULATION_SPEED_TRACKS } from '../../../src/game/session/simulation-speeds';
+import { TECHNOLOGY_BRANCHES } from '../../../src/game/technology-branches';
 
 const confirmedWars = z.array(z.number().int().positive()).optional();
 const tradeLegSchema = z.object({
@@ -40,7 +41,7 @@ export const commandPayloadSchema = z.discriminatedUnion('type', [
     type: z.literal('cancelProvinceOrder'), provinceId: z.number().int().nonnegative(),
     queue: z.enum(['training', 'construction']), orderId: z.string().min(1).max(100),
   }),
-  z.object({ type: z.literal('research'), branch: z.enum(['infantry', 'training', 'hybrid', 'armored', 'navy']) }),
+  z.object({ type: z.literal('research'), branch: z.enum(TECHNOLOGY_BRANCHES) }),
   z.object({ type: z.literal('setRally'), provinceId: z.number().int().nonnegative(), target: z.object({ x: z.number().finite(), z: z.number().finite() }).nullable() }),
   z.object({
     type: z.literal('sendDiplomaticMessage'),

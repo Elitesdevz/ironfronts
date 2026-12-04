@@ -4,11 +4,11 @@ import type {
 } from '@ironfronts/protocol';
 import { GameConnection } from './game-connection';
 import type { GameClockReading } from './game-clock';
+import type { TechnologyBranch } from '../game/technology-branches';
 
 type BuildingId = 'barracks' | 'tankPlant' | 'ordnance' | 'missileSite' | 'industry';
 type PhysicalResource = 'food' | 'stone' | 'metal' | 'oil';
 type ArmyStance = 'attack' | 'attack-defend' | 'defend' | 'defend-retreat' | 'retreat';
-export type TechnologyBranch = 'infantry' | 'training' | 'hybrid' | 'armored' | 'navy';
 export type MarketResource = 'manpower' | 'food' | 'stone' | 'metal' | 'oil';
 export type ResourceKey = 'funds' | MarketResource;
 export interface TradeLeg { resource: ResourceKey; amount: number; }
@@ -31,7 +31,7 @@ interface OwnCountry {
   /** Progression tier — 1, 2, or 3. See game/phase.ts. */
   phase?: number;
   technologies?: Record<TechnologyBranch, number>;
-  researchSlots?: Array<{ branch: TechnologyBranch; targetLevel: number; progressHours: number; totalHours: number } | null>;
+  researchSlots?: Array<import('../game/game-state').ResearchState | null>;
 }
 export class RemoteGameSession extends EventTarget {
   state: PlayerProjection;

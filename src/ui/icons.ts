@@ -13,6 +13,14 @@
  */
 
 import infantryTechUrl from './assets/units/infantry.png?url';
+import militiaUrl from './assets/units/militia.png?url';
+import commandosUrl from './assets/units/commandos.png?url';
+import battleshipUrl from './assets/units/battleship.png?url';
+import destroyerUrl from './assets/units/destroyer.png?url';
+import submarineUrl from './assets/units/submarine.png?url';
+import transportUrl from './assets/units/transport.png?url';
+import fighterUrl from './assets/units/fighter.png?url';
+import bomberUrl from './assets/units/bomber.png?url';
 
 const pngUrls = import.meta.glob('./assets/icons/0ad/*.png', {
   eager: true, query: '?url', import: 'default',
@@ -44,13 +52,14 @@ export type IconName =
   | 'cmd-move' | 'cmd-attack' | 'cmd-retreat' | 'cmd-split' | 'cmd-stop'
   | 'cmd-upgrade'
   | 'unit-militia' | 'unit-infantry' | 'unit-armored-car' | 'unit-light-tank' | 'unit-medium-tank' | 'unit-artillery'
+  | 'unit-commandos' | 'unit-battleship' | 'unit-destroyer' | 'unit-submarine' | 'unit-transport'
+  | 'unit-fighter' | 'unit-bomber'
   | 'marker-infantry' | 'marker-armored-car'
   | 'marker-light-tank' | 'marker-medium-tank' | 'marker-artillery'
-  | 'tech-militia' | 'tech-commandos'
-  | 'tech-navy' | 'tech-airforce'
+  | 'tech-navy'
   | 'stat-health' | 'stat-attack' | 'stat-defence' | 'stat-speed' | 'stat-troops' | 'supply'
   | 'activity-embark' | 'activity-disembark'
-  | 'structure-barracks' | 'structure-plant' | 'structure-ordnance' | 'structure-missile'
+  | 'structure-barracks' | 'structure-plant' | 'structure-ordnance' | 'structure-missile' | 'structure-industry'
   | 'stance-attack' | 'stance-attack-defend' | 'stance-defend'
   | 'stance-retreat' | 'stance-defend-retreat'
   | 'note-attacked';
@@ -58,7 +67,14 @@ export type IconName =
 interface IconDef { readonly kind: 'img' | 'svg'; readonly value: string; }
 
 const ICONS: Record<IconName, IconDef> = {
-  'unit-militia': { kind: 'img', value: png('population') },
+  'unit-militia': { kind: 'img', value: militiaUrl },
+  'unit-commandos': { kind: 'img', value: commandosUrl },
+  'unit-battleship': { kind: 'img', value: battleshipUrl },
+  'unit-destroyer': { kind: 'img', value: destroyerUrl },
+  'unit-submarine': { kind: 'img', value: submarineUrl },
+  'unit-transport': { kind: 'img', value: transportUrl },
+  'unit-fighter': { kind: 'img', value: fighterUrl },
+  'unit-bomber': { kind: 'img', value: bomberUrl },
   'cmd-upgrade': { kind: 'img', value: png('upgrade') },
   funds: { kind: 'img', value: png('economics') },
   manpower: { kind: 'img', value: png('population') },
@@ -114,10 +130,7 @@ const ICONS: Record<IconName, IconDef> = {
   'marker-light-tank': { kind: 'img', value: ironfrontsPng('marker-light-tank') },
   'marker-medium-tank': { kind: 'img', value: ironfrontsPng('marker-medium-tank') },
   'marker-artillery': { kind: 'img', value: ironfrontsPng('marker-artillery') },
-  'tech-militia': { kind: 'svg', value: svg('tech-militia') },
-  'tech-commandos': { kind: 'svg', value: svg('tech-commandos') },
   'tech-navy': { kind: 'svg', value: svg('tech-navy') },
-  'tech-airforce': { kind: 'svg', value: svg('tech-airforce') },
   'stat-health': { kind: 'img', value: png('heal') },
   'stat-attack': { kind: 'svg', value: svg('crossed-blades') },
   'stat-defence': { kind: 'svg', value: svg('shield') },
@@ -129,10 +142,8 @@ const ICONS: Record<IconName, IconDef> = {
   'structure-barracks': { kind: 'img', value: ironfrontsPng('structure-barracks-icon') },
   'structure-plant': { kind: 'img', value: ironfrontsPng('structure-tank-plant-icon') },
   'structure-ordnance': { kind: 'img', value: ironfrontsPng('structure-ordnance-icon') },
-  // Separate catalogue keys deliberately share shipped art for now. Keeping
-  // them distinct lets each structure/level receive its own art later without
-  // changing technology, province, or dossier code.
-  'structure-missile': { kind: 'img', value: ironfrontsPng('structure-ordnance-icon') },
+  'structure-missile': { kind: 'img', value: ironfrontsPng('structure-missile-icon') },
+  'structure-industry': { kind: 'img', value: ironfrontsPng('structure-industry-icon') },
   'stance-attack': { kind: 'img', value: ironfrontsPng('stance-attack') },
   'stance-attack-defend': { kind: 'img', value: ironfrontsPng('stance-attack-defend') },
   'stance-defend': { kind: 'img', value: ironfrontsPng('stance-defend') },
