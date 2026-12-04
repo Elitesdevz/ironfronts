@@ -1,8 +1,8 @@
-# WebGPU Rendering
+# World Rendering
 
-`WorldRenderer` is the stable renderer facade. It owns WebGPU initialization, world assets, GPU resources, camera/picking, visibility caches, map presentation, diagnostics, and per-frame submission. Game/UI code interacts through methods and callbacks rather than reading internal GPU state.
+`WorldRenderer` is the stable renderer facade. It owns backend selection, verified world assets, camera and picking, map presentation, diagnostics, and frame scheduling. Game/UI code interacts through methods and callbacks rather than reading internal GPU state.
 
-## Initialization
+## WebGPU initialization
 
 Initialization reports staged progress and performs:
 
@@ -21,6 +21,14 @@ Initialization reports staged progress and performs:
 13. Attach runtime bindings, size the canvas, and make the renderer ready.
 
 The world descriptor comes from the authenticated game handshake. `configureWorldAssetBase` switches every manifest/artifact fetch to that declared static package.
+
+## Canvas 2D operational map
+
+The client chooses Canvas 2D when the browser lacks WebGPU or when WebGPU device, canvas, or resource initialization fails. Add `?renderer=canvas2d` to the main page after sign-in to force it. The Renderer tab of the World Inspector shows the active backend.
+
+The fallback draws an orthographic relief map from the generated elevation, albedo, coast, and navigation fields. It loads the canonical road centerlines and draws province and country borders, waterways, towns, and NATO-style counters. WebGPU road and waterway meshes, materials, and unit models are skipped. The country label atlas and ownership, diplomatic color, fog contact, movement, and combat presentations use the same in-session data as the WebGPU view. Map modes, overlays, quality presets, frame rate caps, debug views, weather, and the civil clock are available in either backend.
+
+Drag with the left or middle mouse button to pan in Canvas 2D. Alt-drag rotates and tilts the map. Wheel, pinch, keyboard controls, selection, and right-click orders use the shared camera and campaign handlers. The flat map can pick units by their on-screen counter. If an active WebGPU device is lost, the renderer changes to Canvas 2D in place and retains the camera target, campaign, and game connection.
 
 ## World representation
 
@@ -112,4 +120,4 @@ The inspector exposes beauty, elevation, terrain class, province ID, normal, slo
 
 `start` attaches runtime input and begins `requestAnimationFrame`; `stop` cancels it. `dispose` is terminal: it stops rendering, aborts interaction, clears callbacks/caches, removes GPU error listeners, destroys owned resources where implemented, and prevents reinitialization. Non-bfcache navigation invokes disposal.
 
-Device loss is logged. If it occurs during active rendering, the page reloads to reconstruct the full device/resource graph.
+Device loss releases the GPU resources. The active renderer switches to Canvas 2D and keeps the campaign session and UI live.

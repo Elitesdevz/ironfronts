@@ -34,7 +34,7 @@ body { user-select: none; }
    menu before launch. */
 #world[hidden] { display: none; }
 
-.canvas2d-map {
+.canvas2d-map, .canvas2d-overlays {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -42,7 +42,7 @@ body { user-select: none; }
   pointer-events: none;
 }
 
-#world[hidden] + .canvas2d-map { display: none; }
+#world[hidden] ~ :is(.canvas2d-map, .canvas2d-overlays) { display: none; }
 
 .country-labels {
   position: fixed;

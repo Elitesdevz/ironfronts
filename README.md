@@ -1,6 +1,6 @@
 # Ironfronts
 
-Hey! Ironfronts is an authoritative multiplayer grand-strategy prototype with a native WebGPU world renderer. It combines a persistent server simulation, account/country-seat flow, fog-filtered real-time replication, directional combat, and a deterministic offline compiler for a 3,303-province world.
+Hey! Ironfronts is an authoritative multiplayer grand-strategy prototype with native WebGPU and Canvas 2D world renderers. It combines a persistent server simulation, account/country-seat flow, fog-filtered real-time replication, directional combat, and a deterministic offline compiler for a 3,303-province world.
 
 ## What is implemented
 
@@ -11,7 +11,7 @@ Hey! Ironfronts is an authoritative multiplayer grand-strategy prototype with a 
 - Graph-based army movement, neutral-territory confirmation, pursuit, splitting, provincial production, and construction
 - Directional close combat with ten-unit frontage, continuous damage, armor-specific damage, retreats, and artillery bombardment
 - Per-country fog-of-war projections and contact markers
-- WebGPU terrain, water, infrastructure, cities/props, political overlays, labels, weather, armies, and diagnostics
+- Terrain, waterways, infrastructure, political overlays, weather, armies, and diagnostics in WebGPU and Canvas 2D
 - Deterministic world compiler with recoverable promotion and generation reports
 - Structured game/auth logs, durable server state, and browser visual/performance tooling
 
@@ -21,7 +21,7 @@ The repository is an npm-workspace monorepo:
 
 | Component | Role |
 |---|---|
-| `apps/client` + `src/client`, `src/ui`, `src/renderer*` | Browser login/menu, authoritative replica, HUD, audio, WebGPU presentation |
+| `apps/client` + `src/client`, `src/ui`, `src/renderer*` | Browser login/menu, authoritative replica, HUD, audio, world rendering |
 | `apps/auth-server` | Accounts, sessions, public lobby facade, gameplay-ticket issuance |
 | `apps/game-server` | Country seats, commands, simulation, fog projections, game persistence |
 | `packages/protocol` | Shared v7 gameplay schemas/types and ticket signing |
@@ -39,9 +39,9 @@ Read [Repository architecture](docs/architecture.md) for the complete ownership/
 
 - Node.js 22+
 - npm
-- Current desktop Chrome or Edge with WebGPU and hardware acceleration
+- A current browser with Canvas 2D. WebGPU enables the 3D terrain and unit models.
 
-The auth server uses Node's built-in SQLite API. There is no WebGL renderer fallback.
+The auth server uses Node's built-in SQLite API. The client automatically uses the Canvas 2D operational map when WebGPU is unavailable. To force the fallback, open `/?renderer=canvas2d` after signing in.
 
 ## Local setup
 
@@ -149,7 +149,7 @@ The full handbook is indexed at [docs/README.md](docs/README.md):
 - [Auth server](docs/auth-server/README.md)
 - [Game server](docs/game-server/README.md)
 - [Browser client](docs/client/README.md)
-- [WebGPU renderer](docs/client/rendering.md)
+- [World renderers](docs/client/rendering.md)
 - [World generator](docs/world-generator/README.md)
 - [Development and QA](docs/development.md)
 - [Deployment](docs/deployment.md)

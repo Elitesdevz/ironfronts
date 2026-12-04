@@ -9,18 +9,18 @@ const main = readFileSync(path.join(root, 'src/app/selection.ts'), 'utf8');
 
 /** Playtest #2 + #6: deterministic top-down spawn, and right-click issues orders. */
 describe('camera + order controls', () => {
-  it('reserves right mouse for orders — left orbits, middle pans', () => {
+  it('reserves right mouse for orders and uses left drag based on the renderer', () => {
     const start = camera.indexOf('private onPointerDown');
     const body = camera.slice(start, camera.indexOf('private onPointerMove', start));
     // No more `button === 2 -> orbit`.
     expect(body).not.toContain("event.button === 2 ? 'orbit'");
-    expect(body).toContain("event.button === 0 ? 'orbit' : 'pan'");
+    expect(body).toContain("event.button === 0 && (!this.orthographic || event.altKey) ? 'orbit' : 'pan'");
     // Left and middle are the only mouse buttons the camera acts on.
     expect(body).toMatch(/button !== 0 && event\.button !== 1/);
   });
 
   it('lets the orbit clamp reach the near-top-down start pitch', () => {
-    expect(camera).toMatch(/clamp\(this\.pitch \+ dy \* [0-9.]+, 0\.43, 1\.45\)/);
+    expect(camera).toMatch(/clamp\(this\.pitch \+ dy \* [0-9.]+, this\.orthographic \? 0\.85 : 0\.43, 1\.45\)/);
   });
 
   it('has a deterministic north-up, near-top-down player-start view', () => {

@@ -32,7 +32,7 @@ export class Geography {
   private readonly borders: Float32Array;
   private readonly borderPaths: Array<Borders | undefined>;
   private readonly boundariesByProvince = new Map<number, Path2D>();
-  private readonly roads: Map<number, Path2D>[] = [new Map(), new Map()];
+  private readonly roads: [Map<number, Path2D>, Map<number, Path2D>] = [new Map(), new Map()];
   private readonly props: Record<PropKind, Float32Array>;
   private connections?: Path2D;
   private waterways?: Path2D;
@@ -86,8 +86,8 @@ export class Geography {
       ctx.save();
       view.apply(ctx, offset);
       for (const chunk of this.visibleChunks(view, offset, chunksX, chunksY)) {
+        if (!this.manifest.borderChunks.ranges[chunk].instanceCount) continue;
         const paths = this.borderPaths[chunk] ??= this.buildBorderPaths(chunk);
-        if (!paths) continue;
         visible++;
         if (provinces) {
           stroke(ctx, paths.province, 'rgba(20,25,22,.58)', 0.82 / view.scale);
@@ -186,6 +186,45 @@ export class Geography {
     return counts;
   }
 
+  drawSettlements(
+    ctx: CanvasRenderingContext2D,
+    view: MapView,
+    junctions: ReadonlyArray<{ x: number; z: number; town: boolean }>,
+    capitals: ReadonlyArray<readonly [number, number]>,
+  ): void {
+    ctx.save();
+    ctx.strokeStyle = '#d4bd86';
+    ctx.fillStyle = '#292b24';
+    ctx.lineWidth = 1.1;
+    for (const offset of view.copies) {
+      for (const [x, z] of capitals) {
+        if (!view.visible(x + offset, z, 10)) continue;
+        const [px, py] = view.point(x + offset, z);
+        ctx.beginPath();
+        ctx.moveTo(px, py - 4.5);
+        ctx.lineTo(px + 4.5, py);
+        ctx.lineTo(px, py + 4.5);
+        ctx.lineTo(px - 4.5, py);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#d4bd86';
+        ctx.fillRect(px - 0.8, py - 0.8, 1.6, 1.6);
+        ctx.fillStyle = '#292b24';
+      }
+      if (view.scale < 0.30) continue;
+      for (const point of junctions) {
+        if (!view.visible(point.x + offset, point.z)) continue;
+        const [px, py] = view.point(point.x + offset, point.z);
+        ctx.beginPath();
+        ctx.arc(px, py, point.town ? 2.6 : 1.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   drawNightLights(ctx: CanvasRenderingContext2D, view: MapView, intensity: number): void {
     if (intensity < 0.05 || view.scale < 0.28) return;
     const { chunksX, chunksY, buildings } = this.manifest.propChunks;
@@ -199,7 +238,7 @@ export class Geography {
         const { firstInstance, instanceCount } = buildings[chunk];
         for (let index = firstInstance; index < firstInstance + instanceCount; index += 3) {
           const i = index * 8;
-          const [x, y] = view.point(records[i] + offset, records[i + 2]);
+          const [x, y] = view.point(records[i] + offset, records[i + 1]);
           ctx.rect(x, y, 1.4, 1.4);
         }
       }
@@ -222,9 +261,9 @@ export class Geography {
       const { firstInstance, instanceCount }: PropChunkRange = chunksByKind[chunk];
       for (let index = firstInstance; index < firstInstance + instanceCount && count < budget; index += step) {
         const i = index * 8;
-        const x = records[i], z = records[i + 2];
+        const x = records[i], z = records[i + 1];
         if (!view.visible(x + offset, z, 10)) continue;
-        const size = Math.max(0.68 / view.scale, records[i + 3] * (isTree ? 1.65 : isBuilding ? 2.3 : 0.62));
+        const size = Math.max(0.68 / view.scale, records[i + 2] * (isTree ? 1.65 : isBuilding ? 1.5 : 0.62));
         if (isTree) {
           points.moveTo(x + size, z);
           points.arc(x, z, size, 0, Math.PI * 2);
@@ -253,9 +292,8 @@ export class Geography {
     return chunks;
   }
 
-  private buildBorderPaths(chunk: number): Borders | undefined {
+  private buildBorderPaths(chunk: number): Borders {
     const { firstInstance, instanceCount } = this.manifest.borderChunks.ranges[chunk];
-    if (!instanceCount) return undefined;
     const paths = { province: new Path2D(), coast: new Path2D(), country: new Path2D(), player: new Path2D() };
     for (let i = firstInstance * 8; i < (firstInstance + instanceCount) * 8; i += 8) {
       const a = this.borders[i + 4], b = this.borders[i + 5];
@@ -276,7 +314,7 @@ export class Geography {
       return row * chunksX + col;
     };
     for (const edge of network.edges) {
-      const bins = this.roads[Number(edge.dotted)];
+      const bins = this.roads[edge.dotted ? 1 : 0];
       const end = (edge.pointOffset + edge.pointCount - 1) * 2;
       let x = points[edge.pointOffset * 2], z = points[edge.pointOffset * 2 + 1];
       let priorPath: Path2D | undefined;

@@ -12,6 +12,12 @@ import { createRaster, MapView } from './map-view';
 import { TerrainMap } from './terrain';
 import { ARMY_COUNTER_DISTANCE, UnitMap } from './units';
 
+interface MapFeatures {
+  fadeWidth: number;
+  junctions: ReadonlyArray<{ x: number; z: number; town: boolean }>;
+  capitals: ReadonlyArray<readonly [number, number]>;
+}
+
 interface CanvasFrame {
   quality: QualityPreset;
   layers: PerformanceLayerVisibility;
@@ -52,17 +58,20 @@ export class CanvasMapRenderer {
     provinceOwners: Uint32Array,
     countryColors: Float32Array,
     network: CanonicalRoadNetworkMetadata,
+    private readonly features: MapFeatures,
   ) {
     // The host keeps input, sizing, and DOM identity across a WebGPU device
     // loss. A canvas that has hosted a GPU context cannot acquire a 2D context.
     this.ctx = createRaster(host.width, host.height);
     this.canvas = this.ctx.canvas;
-    this.canvas.className = 'canvas2d-map';
+    this.base.canvas.className = 'canvas2d-map';
+    this.canvas.className = 'canvas2d-overlays';
+    this.base.canvas.setAttribute('aria-hidden', 'true');
     this.canvas.setAttribute('aria-hidden', 'true');
     this.terrain = new TerrainMap(manifest, buffers, provinceData, provinceOwners, countryColors);
     this.geography = new Geography(manifest, buffers, provinceOwners, network);
     this.units = new UnitMap(manifest.world);
-    host.after(this.canvas);
+    host.after(this.base.canvas, this.canvas);
   }
 
   resize(): void {
@@ -72,6 +81,7 @@ export class CanvasMapRenderer {
   }
 
   dispose(): void {
+    this.base.canvas.remove();
     this.canvas.remove();
     this.canvas.width = this.canvas.height = 1;
     this.base.canvas.width = this.base.canvas.height = 1;
@@ -125,9 +135,10 @@ export class CanvasMapRenderer {
     }
 
     const ctx = this.ctx;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(this.base.canvas, 0, 0);
+    // Keep the static map composited underneath, so an animated marker
+    // doesn't force a full terrain copy into a Canvas 2D context every frame.
     ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+    ctx.clearRect(0, 0, view.width, view.height);
     if (!frame.debugView) {
       this.drawWeather(ctx, view, environment, frame);
       if (frame.props && frame.layers.buildings) this.geography.drawNightLights(ctx, view, environment.lighting.night);
@@ -153,6 +164,7 @@ export class CanvasMapRenderer {
     const work = createEmptyRenderWorkload();
     ctx.fillStyle = '#0c1416';
     ctx.fillRect(0, 0, view.width, view.height);
+    if (!frame.debugView && this.manifest.world.wrapX && frame.layers.ocean) this.drawPolarWater(ctx, view);
     const tint = !frame.countryOverlay || !frame.layers.countryTint || frame.mapMode === 'clear' ? 'none'
       : frame.mapMode === 'diplomacy' ? 'diplomacy' : 'political';
     work.visibleChunks.terrain = this.terrain.draw(ctx, view, {
@@ -174,12 +186,54 @@ export class CanvasMapRenderer {
       ctx, view, frame.borders, frame.countryOverlay && frame.layers.countryBorders,
     );
     this.geography.drawDebugLines(ctx, view, frame.connections, frame.waterwayNetwork);
+    if (!frame.debugView && frame.props) {
+      this.geography.drawSettlements(ctx, view, this.features.junctions, this.features.capitals);
+    }
     if (frame.countryOverlay && frame.layers.countryLabels && !frame.debugView && this.camera.distance > 850) {
       work.labels = drawCountryLabels(ctx, view, labels);
     }
+    if (!frame.debugView && this.features.fadeWidth > 0) this.drawEdgeFog(ctx, view, this.features.fadeWidth);
     work.drawCalls = work.visibleChunks.terrain + work.visibleChunks.roads + work.visibleChunks.hiddenLinks
       + work.visibleChunks.borders;
     return work;
+  }
+
+  private drawPolarWater(ctx: CanvasRenderingContext2D, view: MapView): void {
+    const { height } = this.manifest.world;
+    const shelf = height * 0.09;
+    ctx.save();
+    view.apply(ctx);
+    for (const side of [-1, 1]) {
+      const edge = side < 0 ? 0 : height;
+      const limit = edge + side * shelf;
+      const fade = ctx.createLinearGradient(0, edge, 0, limit);
+      fade.addColorStop(0, '#25383e');
+      fade.addColorStop(0.35, '#1b2930');
+      fade.addColorStop(1, '#0c1416');
+      ctx.fillStyle = fade;
+      ctx.fillRect(view.bounds.left, Math.min(edge, limit), view.bounds.right - view.bounds.left, shelf);
+    }
+    ctx.restore();
+  }
+
+  private drawEdgeFog(ctx: CanvasRenderingContext2D, view: MapView, fadeWidth: number): void {
+    const { width, height } = this.manifest.world;
+    ctx.save();
+    view.apply(ctx);
+    const boundaries = [
+      { x: 0, z: 0, dx: fadeWidth, dz: 0, w: fadeWidth, h: height },
+      { x: width, z: 0, dx: -fadeWidth, dz: 0, w: fadeWidth, h: height },
+      { x: 0, z: 0, dx: 0, dz: fadeWidth, w: width, h: fadeWidth },
+      { x: 0, z: height, dx: 0, dz: -fadeWidth, w: width, h: fadeWidth },
+    ];
+    for (const edge of boundaries) {
+      const fog = ctx.createLinearGradient(edge.x, edge.z, edge.x + edge.dx, edge.z + edge.dz);
+      fog.addColorStop(0, '#0c1416');
+      fog.addColorStop(1, 'rgba(12,20,22,0)');
+      ctx.fillStyle = fog;
+      ctx.fillRect(edge.x + Math.min(0, edge.dx), edge.z + Math.min(0, edge.dz), edge.w, edge.h);
+    }
+    ctx.restore();
   }
 
   private drawGrid(ctx: CanvasRenderingContext2D, view: MapView, wireframe: boolean): void {

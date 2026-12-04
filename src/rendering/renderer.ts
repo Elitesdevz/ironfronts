@@ -525,6 +525,8 @@ export class WorldRenderer {
     );
     this.provinceOwners = new Uint32Array(provinceOwnerData);
     this.countryColors = buildCountryColorBuffer(this.manifest.politics.countries);
+    const { width, height, wrapX } = this.manifest.world;
+    this.edgeFogWidth = wrapX ? 0 : safeEdgeFogWidth(width, height, this.provinceCenterById.values());
     if (this.countryLabelCanvas) {
       await loadCountryLabelFont();
       this.ensureLive();
@@ -560,7 +562,13 @@ export class WorldRenderer {
     this.ensureLive();
     this.canvas2d = new CanvasMapRenderer(
       this.canvas, this.camera, this.manifest, buffers, this.provinceData, this.provinceOwners,
-      this.countryColors, this.roadNetwork!,
+      this.countryColors, this.roadNetwork!, {
+        fadeWidth: this.edgeFogWidth,
+        junctions: this.strategicJunctions(),
+        capitals: this.manifest.politics.countries
+          .map((country) => this.provinceCenterById.get(country.capitalProvinceId))
+          .filter((point): point is readonly [number, number] => !!point),
+      },
     );
     this.camera.pitch = this.initialized ? Math.max(0.85, this.camera.pitch) : PLAYER_START_PITCH;
     this.camera.useOrthographicMap();
@@ -665,9 +673,6 @@ export class WorldRenderer {
     if (!this.manifest.world.wrapX && this.provinceCenterById.size === 0) {
       throw new Error('Europe edge fog requires province centers.');
     }
-    this.edgeFogWidth = this.manifest.world.wrapX ? 0 : safeEdgeFogWidth(
-      this.manifest.world.width, this.manifest.world.height, this.provinceCenterById.values(),
-    );
     this.commonBindGroup = this.device.createBindGroup({
       label: 'world resources',
       layout: this.commonLayout,
@@ -1049,8 +1054,12 @@ export class WorldRenderer {
    * Marker record = f32x4 (worldX, worldZ, kind, richness).
    *   kind: 3 road junction, 4 small town
    */
+  private strategicJunctions() {
+    return generateRoadJunctions(this.connectionGraph, this.settlementCenters, (x, z) => this.sampleHeight(x, z));
+  }
+
   private createStrategicMarkerLayer(): void {
-    const junctions = generateRoadJunctions(this.connectionGraph, this.settlementCenters, (x,z) => this.sampleHeight(x,z));
+    const junctions = this.strategicJunctions();
     const data = new Float32Array(Math.max(1, junctions.length) * 4);
     let cursor = 0;
     for (const junction of junctions) {

@@ -308,11 +308,16 @@ export class UnitMap {
         burst(ctx, x, y, 7 + (elapsed - loss.time) * 8, 1 - (elapsed - loss.time) / 1.8, '#d59163');
       }
       for (let i = 0; i < this.effects.length; i += EFFECT_STRIDE) {
-        const worldX = normalizeX(this.effects[i], this.world) + offset, z = this.effects[i + 1];
         const kind = this.effects[i + 2], age = this.effects[i + 3], intensity = this.effects[i + 6];
+        const direction = this.effects[i + 7];
+        const shot = kind === EFFECT_KIND.tracer || kind === EFFECT_KIND.projectile;
+        const travel = shot ? this.effects[i + 9] : kind === EFFECT_KIND.debris ? this.effects[i + 9] || 58 : 0;
+        const distance = direction > -900 ? travel * age : 0;
+        const worldX = normalizeX(this.effects[i] + Math.cos(direction) * distance, this.world) + offset;
+        const z = this.effects[i + 1] + Math.sin(direction) * distance;
         if (!view.visible(worldX, z, 48 / view.scale)) continue;
         const [x, y] = view.point(worldX, z);
-        const size = Math.min(36, Math.max(3, this.effects[i + 11] * view.scale || 4));
+        const size = Math.min(36, Math.max(3, this.effects[i + 11] * view.scale || 5 * this.effects[i + 5]));
         ctx.globalAlpha = Math.min(1, (1 - age) * intensity);
         if (kind === EFFECT_KIND.battleMarker) {
           ctx.globalAlpha = 0.85;
@@ -326,8 +331,7 @@ export class UnitMap {
           ctx.moveTo(x - 4, y + 4);
           ctx.lineTo(x + 4, y - 4);
           ctx.stroke();
-        } else if (kind === EFFECT_KIND.tracer || kind === EFFECT_KIND.projectile) {
-          const direction = this.effects[i + 7];
+        } else if (shot && direction > -900) {
           const length = Math.max(4 / view.scale, this.effects[i + 9] * 0.08);
           const [tipX, tipY] = view.point(worldX - Math.cos(direction) * length, z - Math.sin(direction) * length);
           ctx.strokeStyle = '#ffc681';

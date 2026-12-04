@@ -79,7 +79,24 @@ describe('touch camera controls', () => {
 });
 
 describe('mouse camera controls', () => {
-  it('updates camera matrices during a left-button pan, before pointer-up', () => {
+  it('pans the orthographic map and leaves yaw unchanged on a left drag', () => {
+    const { camera, canvas, viewport } = createHarness();
+    camera.pitch = 1.45;
+    camera.useOrthographicMap();
+    const [x, , z] = camera.target;
+    const yaw = camera.yaw;
+
+    canvas.dispatchEvent(pointerEvent('pointerdown', 7, 120, 140, 'mouse'));
+    viewport.dispatchEvent(pointerEvent('pointermove', 7, 170, 140, 'mouse'));
+    viewport.dispatchEvent(pointerEvent('pointerup', 7, 170, 140, 'mouse'));
+
+    expect(camera.target[0]).toBeLessThan(x);
+    expect(camera.target[2]).toBeCloseTo(z);
+    expect(camera.yaw).toBe(yaw);
+    camera.detach();
+  });
+
+  it('updates camera matrices during a perspective orbit before pointer-up', () => {
     const { camera, canvas, viewport } = createHarness();
     const revision = camera.revision;
 
