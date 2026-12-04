@@ -13,6 +13,7 @@ export function diffProjection(previous: PlayerProjection, next: PlayerProjectio
   const delta: ProjectionDelta = { changed: {}, upserts: {}, removals: {}, redactions: [] };
   if (previous.simulationTick !== next.simulationTick) delta.changed.simulationTick = next.simulationTick;
   if (previous.simulationTick !== next.simulationTick || previous.timeline?.speed !== next.timeline?.speed
+    || !same(previous.timeline?.speeds, next.timeline?.speeds)
     || previous.timeline?.generation !== next.timeline?.generation) {
     delta.changed.timeline = next.timeline;
   }

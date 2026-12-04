@@ -35,8 +35,9 @@ const stateSchema = z.object({ version: z.literal(4), seed: number, scenarioId: 
   fogOfWar: z.boolean(), economyEnabled: z.boolean(),
   clock: z.object({
     gameTimeHours: positive, startDate: z.string(),
+    combatHours: positive.optional(), researchHours: positive.optional(),
     initialEpochMs: number.min(-8.64e15).max(8.64e15).optional(), generation: id.optional(), pendingHours: positive.optional(),
-    cadence: z.object({ incomeHours: positive, supplyHours: positive, aiHours: positive }).optional(),
+    cadence: z.object({ incomeHours: positive, supplyHours: positive, aiHours: positive, phaseHours: positive.optional() }).optional(),
     visualEpochMs: number.min(-8.64e15).max(8.64e15).optional(),
     visualAnchorRealEpochMs: number.min(-8.64e15).max(8.64e15).optional(),
     visualUtcOffsetMinutes: number.int().min(-840).max(840).optional(),

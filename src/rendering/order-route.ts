@@ -3,15 +3,34 @@ import { wrapX, wrappedDeltaX } from '../game/geometry';
 type Point = { x: number; z: number };
 type RouteWriter = (ax: number, az: number, bx: number, bz: number, arrow: number, fraction: number) => void;
 
-/** The destination is authoritative even when compact road geometry cannot be decoded. */
+/** Use the remaining planned polyline, starting at the displayed army position. */
 export function orderRoutePoints(
-  from: Point, destination: Point, route: readonly Point[] | undefined, width: number,
+  from: Point, route: readonly Point[] | undefined, width: number,
 ): Point[] {
+  if (!route || route.length < 2) return [];
+  const deltaX = (a: Point, b: Point): number => width
+    ? wrappedDeltaX(wrapX(a.x, width), wrapX(b.x, width), width) : b.x - a.x;
+  let first = 0;
+  for (let i = 1; i < route.length; i++) {
+    const a = route[i - 1];
+    const b = route[i];
+    const dx = deltaX(a, b);
+    const dz = b.z - a.z;
+    const lengthSq = dx * dx + dz * dz;
+    if (lengthSq <= 0.0001) continue;
+    const x = deltaX(a, from);
+    const z = from.z - a.z;
+    const t = (x * dx + z * dz) / lengthSq;
+    if (t >= 0 && t <= 1 && Math.hypot(x - dx * t, z - dz * t) <= 0.1) {
+      first = i;
+      break;
+    }
+  }
   const points = [from];
-  for (const point of [...(route?.slice(1) ?? []), destination]) {
+  for (let i = first; i < route.length; i++) {
+    const point = route[i];
     const last = points[points.length - 1];
-    const dx = width ? wrappedDeltaX(wrapX(last.x, width), wrapX(point.x, width), width) : point.x - last.x;
-    if (Math.hypot(dx, point.z - last.z) > 0.01) points.push(point);
+    if (Math.hypot(deltaX(last, point), point.z - last.z) > 0.01) points.push(point);
   }
   return points;
 }

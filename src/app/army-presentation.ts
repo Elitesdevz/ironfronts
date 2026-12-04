@@ -314,7 +314,7 @@ export function createArmyPresentation(
         const color = (army.moveIntent ?? army.suspendedOrder?.intent) === 'attack' ? 1 : 0;
         const retreat = army.status === 'retreating' ? 1 : 0;
         const dimmed = !selected || !army.moveOrder;
-        const points = orderRoutePoints(armyMotion, destination, moveRoute, routeWidth);
+        const points = orderRoutePoints(armyMotion, moveRoute, routeWidth);
         drawOrderRoute(points, routeWidth, !dimmed, (ax, az, bx, bz, arrow, fraction) => {
           if (routeCount >= 4_096) return;
           routeScratch.set([ax, az, bx, bz, color, fraction, retreat, arrow + (dimmed ? 2 : 0)], routeCursor);

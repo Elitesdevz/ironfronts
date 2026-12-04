@@ -1,4 +1,5 @@
 import { PROTOCOL_VERSION } from './version';
+import { SIMULATION_SPEED_TRACKS } from '../../../src/game/session/simulation-speeds';
 import { z } from 'zod';
 import type { ServerMessage } from './server-messages';
 
@@ -55,7 +56,9 @@ const army = point.extend({ queuedOrders: z.array(z.discriminatedUnion('kind', [
   legalRetreatExits: z.array(point.extend({ firstNodeId: integer, destinationProvinceId: integer, bearing: z.string().optional() })).optional(),
   artillery: z.object({ range: nonnegative, targetArmyId: z.string().nullable(), manualTarget: z.boolean() }).nullable().optional(),
 });
-const timeline = z.object({ elapsedSeconds: nonnegative, speed: finite.min(1).max(10_000), sampledAtEpochMs: finite, generation: integer });
+const timeline = z.object({ elapsedSeconds: nonnegative, speed: finite.min(1).max(10_000),
+  speeds: z.record(z.enum(SIMULATION_SPEED_TRACKS), finite.min(1).max(10_000)).optional(),
+  sampledAtEpochMs: finite, generation: integer });
 const ownCountry = z.object({ id: integer, name: z.string(), color: z.string(), controller: z.enum(['player', 'ai', 'neutral']),
   stockpile, stockpileCap: stockpile.optional(), income: stockpile, industryCapacity: nonnegative, warheads: nonnegative.optional(), phase: integer.optional(),
   technologies: z.object({ infantry: integer.min(1).max(8), training: integer.min(1).max(8), hybrid: integer.min(1).max(8), armored: integer.min(1).max(8), navy: integer.min(1).max(8) }).optional(),

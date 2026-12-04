@@ -1,3 +1,4 @@
+import { combatTimeHours } from '../../session/time';
 import type { SimContext } from '../../sim-context';
 import { applyCommand } from '../../commands';
 import type { ArmyStack } from '../../units/army';
@@ -222,7 +223,7 @@ export function strategicStrike(
 ): void {
   const country = session.state.countries[situation.countryId];
   if (!country || (country.warheads ?? 0) < 1) return;
-  const now = session.state.clock.gameTimeHours;
+  const now = combatTimeHours(session.state.clock);
   const last = memory.lastStrikeHours.get(situation.countryId);
   if (last !== undefined && now - last < STRIKE_COOLDOWN_HOURS) return;
   const sites = situation.provinces.filter(

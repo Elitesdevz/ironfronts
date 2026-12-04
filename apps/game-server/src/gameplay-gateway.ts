@@ -7,6 +7,7 @@ import {
   type PlayerProjection, type ServerMessage, type WorldDescriptor,
 } from '@ironfronts/protocol';
 import { verifyGameTicket } from '@ironfronts/protocol/ticket';
+import type { SimulationSpeedTrack } from '@ironfronts/game-core';
 import type { GameRuntime } from './runtime';
 import { createAuthenticatedDispatch } from './authenticated-dispatch';
 import { config } from './config';
@@ -49,7 +50,7 @@ export interface GameplayGatewayOptions {
   readonly publishNow: () => void;
   readonly beforeDebugChange: () => void;
   readonly saveGameInBackground: () => void;
-  readonly devSimSpeed: { get(): number; set(multiplier: number): void; enabled: boolean };
+  readonly devSimSpeed: { get(): number; set(multiplier: number, track?: SimulationSpeedTrack): void; enabled: boolean };
   readonly devDiagnostics: { get(): {
     requestedSpeed: number; effectiveSpeed: number; pendingSimulationSeconds: number;
     lastPumpSteps: number; lastPumpMilliseconds: number; overloaded: boolean;

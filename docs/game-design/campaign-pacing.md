@@ -4,11 +4,13 @@ The target campaign length is 14 to 21 simulation days, or about 3 hours 22 minu
 
 Phase II and III become available through military development or at the day 3 and day 7 fallbacks. Military research has two concurrent slots and a full branch takes 176 game hours.
 
+In the debug inspector, Movement also controls retreats and naval transit. Training includes refits. Construction controls building queues. Combat includes warhead accrual, reveal and devastation timers, and AI planning. Research includes the timed phase fallbacks. Resources controls production, stockpile limits, upkeep, shortages, and army supply. The two presets apply 1× or 100× to all six systems. The visual clock continues to follow real time.
+
 ## Provincial economy
 
 Every province produces funds, manpower, and one of food, stone, metal, or oil. Output varies by population and geography. Nations with at least four provinces start with a producer for each resource. Smaller nations can buy resources they lack through the market.
 
-Occupied provinces produce 50% of their funds and resource output and 25% of their manpower. These rates apply until the original owner recaptures the province. The province panel displays income per game day.
+Occupied provinces produce 50% of their funds and resource output and 25% of their manpower. These rates apply until the original owner recaptures the province. The province panel shows gross output per real day. The top bar shows net income per real hour, with gross production and upkeep in the tooltip.
 
 Industry can be built in any owned province. It increases local resource and funds output while manpower follows the province's base rate. Each level requires more materials and work.
 
@@ -27,6 +29,6 @@ The Technology panel continues to govern military facilities, unit tiers, refits
 
 Opening reserves give countries room to build and trade, and local income supports their starting garrisons. The balance check covers every nation with territory on both compiled maps.
 
-Each stockpile holds up to 78 hours of gross production at the live campaign speed. For a resource with zero domestic output, storage uses the average of all countries with territory, sampled at the start of each campaign day. Storage updates immediately when the campaign speed changes. Surplus stock above the new limit is discarded. Hover over a resource in the HUD to see its storage limit.
+Each stockpile holds up to 78 hours of gross production at the live Resources multiplier. For a resource with zero domestic output, storage uses the average of all countries with territory, sampled at the start of each campaign day. Storage updates immediately when the Resources multiplier changes. Surplus stock above the new limit is discarded. Hover over a resource in the HUD to see its storage limit.
 
 Older saves retain stockpiles within the storage limits, ownership, military facilities, and military research. Existing engineers become infantry at the same level. Retired extraction construction and research orders are cleared, and base production is regenerated from the original map.

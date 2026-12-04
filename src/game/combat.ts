@@ -1,3 +1,4 @@
+import { combatTimeHours } from './session/time';
 import { stepNavalCombat } from './combat/naval';
 /** Authoritative combat phase; subsystems share stable front membership. */
 import type { SimContext } from './sim-context';
@@ -21,7 +22,7 @@ export { legalRetreatPaths, issueManualRetreat } from './combat/retreat';
 
 function isDevastated(session: Pick<SimContext, 'state'>, provinceId: number | null): boolean {
   return provinceId !== null
-    && (session.state.provinceDevastation?.[provinceId] ?? 0) > session.state.clock.gameTimeHours;
+    && (session.state.provinceDevastation?.[provinceId] ?? 0) > combatTimeHours(session.state.clock);
 }
 
 export interface CombatRateModifiers {

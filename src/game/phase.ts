@@ -66,7 +66,8 @@ function qualifyingPhaseFromTime(gameTimeHours: number): number {
 /** Advance (never regress) every country's phase to whatever it now
  *  qualifies for by buildings or by elapsed time, whichever is further. */
 export function stepPhaseProgression(ctx: SimContext): void {
-  const timePhase = qualifyingPhaseFromTime(ctx.state.clock.gameTimeHours);
+  const { clock } = ctx.state;
+  const timePhase = qualifyingPhaseFromTime(clock.researchHours ?? clock.gameTimeHours);
   for (const country of Object.values(ctx.state.countries)) {
     const qualifies = Math.max(qualifyingPhaseFromBuildings(ctx.state, country.id), timePhase);
     if (qualifies > (country.phase ?? 1)) country.phase = qualifies;

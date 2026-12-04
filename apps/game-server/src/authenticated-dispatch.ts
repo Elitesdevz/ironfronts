@@ -63,7 +63,8 @@ export function createAuthenticatedDispatch(options: GameplayGatewayOptions, tra
       }
       options.beforeDebugChange();
       if (message.type === 'devSetSimSpeed') {
-        options.devSimSpeed.set(message.multiplier);
+        if (message.track) options.devSimSpeed.set(message.multiplier, message.track);
+        else options.devSimSpeed.set(message.multiplier);
         options.publishNow();
         transport.broadcastDebugState();
         return;

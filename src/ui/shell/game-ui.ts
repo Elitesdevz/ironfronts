@@ -25,7 +25,8 @@ import type {
 
 // Backdrop art for the technology panel, one per branch (see technologyArtworkKey
 import type { GameUiActions, GameUiHandle } from './actions';
-import { el, numberFormat } from './dom';
+import { el, formatEta, numberFormat } from './dom';
+import { realSecondsForHours } from '../../game/session/simulation-speeds';
 import { createProvincePanel } from './province-panel';
 import { createSettingsOverlay } from './settings-overlay';
 import { createTechnologyPanel } from './technology-panel';
@@ -53,7 +54,7 @@ const DOCK_SECTIONS: ReadonlyArray<{ id: NavId; label: string; icon: IconName }>
 export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandle {
   const root = el('div', 'ifg');
   root.hidden = true;
-  const dossier = createCatalogDossier((id) => actions.unitInfo?.(id), (id) => actions.buildingInfo?.(id));
+  const dossier = createCatalogDossier((id) => actions.unitInfo?.(id), (id) => actions.buildingInfo?.(id), actions.simulationSpeed);
 
   const mapControls = el('nav', 'ifg-map-controls');
   mapControls.setAttribute('aria-label', 'Map controls');
@@ -241,6 +242,7 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
   let renderedSidePanel: StrategicUiState['activeSidePanel'] = null;
 
   const render = (state: StrategicUiState): void => {
+    dossier.refreshSpeed();
     root.hidden = state.phase !== 'in-game';
     root.dataset.phase = state.phase;
     const diplomacyOpen = state.activeSidePanel === 'diplomacy';
@@ -335,14 +337,14 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
               } },
               { label: 'Net', value: `${(current.delta ?? 0) >= 0 ? '+' : ''}${current.delta ?? 0} /h` },
               { label: 'Coverage', value: `${percent}%` },
-              { label: 'Reserve horizon', value: current.reserveHours == null ? 'Stable' : `${current.reserveHours.toFixed(1)} h` },
+              { label: 'Reserve horizon', value: current.reserveHours == null ? 'Stable' : formatEta(current.reserveHours * 3_600) },
               { label: 'Pressure', value: `${pressure}%`, content: {
                 title: `${current.label} shortage pressure`,
                 description: pressure > 0 ? 'Unit penalties grow from catalog-defined curves.' : 'No active shortage penalty.',
                 children: [
                   { label: 'Trend', value: percent < 100 ? 'Rising' : pressure > 0 ? 'Recovering' : 'Stable' },
-                  { label: 'Zero-supply collapse', value: '24 h' },
-                  { label: 'Full recovery', value: '12 h' },
+                  { label: 'Zero-supply collapse', value: formatEta(realSecondsForHours(24, actions.simulationSpeed?.('resources') ?? 1)) },
+                  { label: 'Full recovery', value: formatEta(realSecondsForHours(12, actions.simulationSpeed?.('resources') ?? 1)) },
                 ],
               } },
             ],
@@ -360,7 +362,7 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
       chip.classList.toggle('is-demo', Boolean(line.demo));
       chip.querySelector('.ifg-res__value')!.textContent =
         pending ? '--' : numberFormat.format(line.value as number);
-      // Income rate, per game hour. `null`/undefined = no rate model for this
+      // Income rate per real hour. `null`/undefined = no rate model for this
       // resource yet (blank); a number (incl. 0) is authoritative.
       const rateEl = chip.querySelector<HTMLElement>('.ifg-res__rate')!;
       const rate = line.delta;
@@ -377,7 +379,7 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
       chip.dataset.summary = pending
         ? `${line.label} — economy not implemented yet`
         : `${line.label}${line.demo ? ' (demo)' : ''}${
-          rate === null || rate === undefined ? '' : ` · ${Number(rate.toFixed(1))} per game hour`}${
+          rate === null || rate === undefined ? '' : ` · ${Number(rate.toFixed(1))} per real hour`}${
           description ? ` — ${description}` : ''}`;
     }
 
@@ -429,6 +431,7 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
       army.id, army.name, army.identified, army.combat, army.targetingMode ?? '', army.activity,
       army.activityKind ?? '', Math.floor((army.activityProgress ?? 0) * 20),
       Math.round(army.activityDurationSeconds ?? 0),
+      army.speed, army.combatSpeed, army.resourceSpeed, Math.round(army.supply?.current ?? 0), army.supply?.connected,
       Math.round((army.health ?? 0) * 100), Math.round((army.strength ?? 0) * 100),
       Math.round(army.hp ?? 0), Math.round(army.maxHp ?? 0),
       army.unitCount, army.canMove, army.moveDisabledReason ?? '', army.canAttack, army.canRetreat,
@@ -437,12 +440,11 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
       army.artillery?.targetArmyId ?? '',
       (army.groups ?? []).map((g) => `${g.typeId}:${g.count}:${Math.round(g.health * 100)}`).join(','),
       (army.battleFronts ?? []).map((front) =>
-        `${front.id}:${Math.round(front.friendlyHp)}:${Math.round(front.enemyHp)}`).join(','),
+        `${front.id}:${Math.round(front.friendlyHp)}:${Math.round(front.enemyHp)}:${Math.round(front.estimatedRealSeconds ?? 0)}`).join(','),
     ].join('|') : '';
     if (nextArmyKey !== armyKey && !(army && armyCard.querySelector('.ifg-army-panel__name-input') && armyCard.dataset.armyId === army.id)) {
       armyKey = nextArmyKey;
       if (showArmy && army) {
-        armyCard.dataset.armyId = army.id;
         renderSelectedArmyPanel(armyCard, army, (command) => actions.armyCommand(command),
           (typeId) => dossier.openUnit(typeId), (name) => actions.renameArmy(army.id, name));
       }

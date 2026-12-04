@@ -272,6 +272,10 @@ body { user-select: none; }
 .sim-speed-controls__buttons button { min-height: 25px; padding: 4px 2px; border: 1px solid rgba(220,196,139,.2); border-radius: 3px; color: #c9d1ca; background: rgba(255,255,255,.035); font: 700 8px/1 inherit; letter-spacing: .04em; text-transform: uppercase; cursor: pointer; }
 .sim-speed-controls__buttons button:hover { color: #f0dfb5; border-color: rgba(220,196,139,.42); background: rgba(201,180,119,.12); }
 .sim-speed-controls__buttons button[aria-pressed="true"] { color: #12140f; background: #e8c988; border-color: #e8c988; }
+.sim-speed-controls__tracks { display: grid; gap: 7px; }
+.sim-speed-controls__track { display: grid; grid-template-columns: minmax(0, 1fr) 70px; gap: 2px 8px; align-items: center; }
+.sim-speed-controls__track label { grid-column: 1 / -1; }
+.sim-speed-controls__track input { min-width: 0; width: 100%; }
 .weather-controls small { display: block; margin: 6px 0 0 23px; color: #71847e; font-size: 8px; line-height: 1.4; }
 .diagnostics__wide-button, .debug-cheat-form button { width: 100%; margin-top: 8px; padding: 7px 9px; border: 1px solid rgba(220,196,139,.3); border-radius: 4px; color: #e8d8ad; background: rgba(201,180,119,.1); font: 700 8px/1 inherit; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; }
 .diagnostics__wide-button:hover, .debug-cheat-form button:hover { background: rgba(201,180,119,.18); }

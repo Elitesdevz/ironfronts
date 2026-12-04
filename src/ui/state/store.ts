@@ -142,12 +142,19 @@ export type TechnologyBranch = 'infantry' | 'training' | 'hybrid' | 'armored' | 
 /** Tabs include future presentation-only services that have no server branch yet. */
 export type TechnologyCategory = TechnologyBranch | 'airforce';
 
+interface TechnologyQuote {
+  readonly etaSeconds: number;
+  readonly cost: Partial<Record<'funds' | 'food' | 'metal' | 'oil', number>>;
+  readonly affordable: boolean;
+  readonly lockedReason?: string;
+}
+
 export interface TechnologyView {
   readonly levels: Record<TechnologyBranch, number>;
   readonly slots: ReadonlyArray<{ readonly branch: TechnologyBranch; readonly targetLevel: number; readonly progress: number; readonly etaSeconds: number } | null>;
-  readonly quotes: Record<TechnologyBranch, { readonly hours: number; readonly cost: Partial<Record<'funds' | 'food' | 'metal' | 'oil', number>>; readonly affordable: boolean; readonly lockedReason?: string }>;
+  readonly quotes: Record<TechnologyBranch, TechnologyQuote>;
   /** Complete level catalogue, so locked/future nodes still disclose price and duration. */
-  readonly levelQuotes: Record<TechnologyBranch, ReadonlyArray<{ readonly level: number; readonly hours: number; readonly cost: Partial<Record<'funds' | 'food' | 'metal' | 'oil', number>>; readonly affordable: boolean; readonly lockedReason?: string }>>;
+  readonly levelQuotes: Record<TechnologyBranch, ReadonlyArray<TechnologyQuote & { readonly level: number }>>;
   readonly pending?: boolean;
 }
 
@@ -310,6 +317,8 @@ export interface ArmyStackView {
   readonly awaitingMoveTarget?: boolean;
   readonly targetingMode?: 'move' | 'attack' | 'retreat' | 'split' | null;
   readonly upgradeQuote?: import('../../../packages/protocol/src/index').ArmyUpgradeQuote;
+  readonly combatSpeed?: number;
+  readonly resourceSpeed?: number;
   readonly upgrading?: boolean;
   readonly canMove?: boolean;
   /** Specific explanation shown when movement is unavailable. */
@@ -425,9 +434,9 @@ export function createInitialState(overrides: Partial<StrategicUiState> = {}): S
       levels: { infantry: 1, training: 1, hybrid: 1, armored: 1, navy: 1 },
       slots: [null, null],
       quotes: Object.fromEntries(['infantry', 'training', 'hybrid', 'armored', 'navy']
-        .map((id) => [id, { hours: 6, cost: {}, affordable: true }])) as TechnologyView['quotes'],
+        .map((id) => [id, { etaSeconds: 21_600, cost: {}, affordable: true }])) as TechnologyView['quotes'],
       levelQuotes: Object.fromEntries(['infantry', 'training', 'hybrid', 'armored', 'navy']
-        .map((id) => [id, Array.from({ length: 8 }, (_, index) => ({ level: index + 1, hours: 6, cost: {}, affordable: true }))])) as unknown as TechnologyView['levelQuotes'],
+        .map((id) => [id, Array.from({ length: 8 }, (_, index) => ({ level: index + 1, etaSeconds: 21_600, cost: {}, affordable: true }))])) as unknown as TechnologyView['levelQuotes'],
     },
     ...overrides,
   };

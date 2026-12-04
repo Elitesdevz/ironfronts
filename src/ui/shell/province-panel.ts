@@ -221,7 +221,6 @@ export function createProvincePanel(
 
   // FACILITIES — production structures standing in the province (own only).
   const pvFacilities = el('div', 'ifg-card__facilities');
-  pvFacilities.hidden = true;
   pvFacilities.append(el('small', 'ifg-card__restitle', 'Facilities'));
   const pvFacChips = el('div', 'ifg-card__facchips');
   const pvFacChipByKey = new Map<string, { card: HTMLElement; level: HTMLElement }>();
@@ -240,10 +239,17 @@ export function createProvincePanel(
   pvFacilities.append(pvFacChips);
 
   const production = el('div', 'ifg-card__resources');
-  production.append(el('small', 'ifg-card__restitle', 'Daily production'));
+  const productionHeading = el('div', 'ifg-card__production-heading');
+  const occupationNote = el('small', 'ifg-card__occupation', 'Reduced Output');
+  occupationNote.hidden = true;
+  occupationNote.tabIndex = 0;
+  bindTooltip(occupationNote, () => ({
+    title: 'Reduced Output',
+    description: 'Occupied territory produces 50% of funds and resources, and 25% of manpower.',
+  }));
+  productionHeading.append(el('small', 'ifg-card__restitle', 'Daily production'), occupationNote);
   const productionChips = el('div', 'ifg-card__reschips');
-  const occupationNote = el('small', 'ifg-card__resstatus', 'Occupied territory produces 50% of funds and resources, and 25% of manpower.');
-  production.append(productionChips, occupationNote);
+  production.append(productionHeading, productionChips);
   let productionKey = '';
 
   // PRODUCE — real unit queue for an owned province with the right building.
@@ -448,7 +454,7 @@ export function createProvincePanel(
         ] as const).map(([resource, amount]) => {
           const label = resource[0].toUpperCase() + resource.slice(1);
           const chip = el('span', 'ifg-rchip');
-          chip.title = `${label} per game day`;
+          chip.title = `${label} per real day`;
           chip.append(createIcon(RESOURCE_ICON[resource], 'ifg-rchip__icon'),
             el('b', 'ifg-rchip__value', numberFormat.format(Math.round(amount))));
           return chip;
@@ -457,7 +463,6 @@ export function createProvincePanel(
       }
 
       const buildings = province.buildings;
-      pvFacilities.hidden = !buildings || !Object.values(buildings).some(level => level > 0);
       for (const { key } of FACILITY_CHIPS) {
         const chip = pvFacChipByKey.get(key)!;
         const level = buildings?.[key] ?? 0;

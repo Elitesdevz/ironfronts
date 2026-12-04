@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { buildLandGraph, edgePositionFrom } from '../../src/game/movement/graph';
 import { currentMovementLeg, issueMoveOrder, remainingOrderTravelHours, stepMovement } from '../../src/game/units/movement';
 import { makeGroup, type ArmyStack, type MoveOrder } from '../../src/game/units/army';
-import { orderRouteForClient, roadRouteForClient } from '../../apps/game-server/src/projection';
+import { orderRouteForClient, projectFor, roadRouteForClient } from '../../apps/game-server/src/projection';
+import { projectionSchema } from '../../packages/protocol/src/server-schema';
 import { GAME_STATE_VERSION, emptyStockpile, type GameState } from '../../src/game/game-state';
 import { TERRAIN_CLASS, type CanonicalRoadNetwork, type WorldData } from '../../src/game/world-data';
 import type { SimContext } from '../../src/game/sim-context';
@@ -83,6 +84,21 @@ describe('canonical road movement', () => {
     expect(army.x).toBeCloseTo(0, 6);
     expect(army.z).toBeCloseTo(50, 6);
     expect(army.edge).toMatchObject({ edgeId: 0, distanceAlongEdge: 50 });
+  });
+
+  it('projects the accepted route geometry for active movement and an attack paused by combat', () => {
+    const { state: base, world, graph } = context();
+    const state = { ...base, fogOfWar: true };
+    state.countries[1].upkeep = emptyStockpile();
+    state.countries[1].netIncome = emptyStockpile();
+    const army = state.armies.a;
+    const ownRoute = () => projectionSchema.parse(projectFor(state, world, graph, 1)).armies.a;
+    const expected = [{ x: 0, z: 0 }, { x: 0, z: 100 }, { x: 100, z: 100 }];
+    expect(ownRoute()).toMatchObject({ moveIntent: 'move', moveRoute: expected });
+    army.suspendedOrder = { ...army.order!, intent: 'attack' };
+    army.order = null;
+    army.status = 'engaged';
+    expect(ownRoute()).toMatchObject({ moveOrder: null, moveIntent: 'attack', moveRoute: expected });
   });
 
   it('captures an undefended enemy center crossed en route to a later target', () => {

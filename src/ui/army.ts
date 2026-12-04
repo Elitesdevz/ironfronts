@@ -16,6 +16,7 @@ import { createRankInsignia, catalogueLevel } from './rank-insignia';
 import { createFlag } from './flags';
 import { stanceModifiers } from '../game/combat/stance';
 import { COMBAT_FRONTAGE } from '../game/combat/constants';
+import { formatEta } from './shell/dom';
 import type { ArmyActivityKind, ArmyStackView, CombatStatus } from './ui-state';
 
 export type { ArmyStackView, CombatStatus } from './ui-state';
@@ -26,19 +27,6 @@ const COMBAT_LABEL: Record<CombatStatus, string> = {
   engaged: 'In combat',
   retreating: 'Withdrawing',
 };
-
-function formatGameDuration(hours: number | null): string {
-  if (hours === null || !Number.isFinite(hours)) return 'indeterminate';
-  return hours < 10 ? `${hours.toFixed(1)} game h` : `${Math.round(hours)} game h`;
-}
-
-function formatRealDuration(seconds: number | null): string {
-  if (seconds === null || !Number.isFinite(seconds)) return 'indeterminate real time';
-  if (seconds < 60) return `${Math.max(1, Math.round(seconds))} sec real`;
-  if (seconds < 3_600) return `${Math.round(seconds / 60)} min real`;
-  const hours = seconds / 3_600;
-  return `${hours < 10 ? hours.toFixed(1) : Math.round(hours)} hr real`;
-}
 
 /**
  * Compact map counter for a stacked force. Original Ironfronts styling: a
@@ -99,7 +87,7 @@ const STANCE_OPTIONS: ReadonlyArray<{ command: ArmyPanelCommand; icon: IconName;
   { command: 'stance-retreat', icon: 'stance-retreat', label: 'Cautious', description: 'Retreats earlier but breaks off from combat sooner.' },
 ];
 
-export function supplyTooltip(supply: NonNullable<ArmyStackView['supply']>): TooltipContent {
+export function supplyTooltip(supply: NonNullable<ArmyStackView['supply']>, speed = 1): TooltipContent {
   const percent = supply.capacity > 0 ? Math.max(0, Math.min(100, supply.current / supply.capacity * 100)) : 100;
   return {
     title: `Supply ${Math.round(supply.current)} / ${Math.round(supply.capacity)} (${Math.round(percent)}%)`,
@@ -108,8 +96,8 @@ export function supplyTooltip(supply: NonNullable<ArmyStackView['supply']>): Too
       : 'Disconnected from supply. The reserve is being consumed.',
     children: [
       { label: supply.connected ? 'Refill' : 'Consumption', value: supply.connected
-        ? `+${Math.round(supply.capacity * supply.refillMultiplier)} / game h`
-        : `-${supply.depletionPerHour.toFixed(1)} / game h` },
+        ? `+${Math.round(supply.capacity * supply.refillMultiplier * speed)} /h`
+        : `-${(supply.depletionPerHour * speed).toFixed(1)} /h` },
       { label: 'Country shortfalls', value: supply.shortfalls.length
         ? `${supply.shortfalls.join(', ')} (−${supply.shortfalls.length * 20}% refill)` : 'None' },
       { label: 'Effectiveness', value: `${Math.round(supply.effectiveness * 100)}%`, content: {
@@ -179,6 +167,11 @@ export function renderSelectedArmyPanel(
   onInspectUnit?: (typeId: string) => void,
   onRename?: (name: string) => void,
 ): void {
+  const sameArmy = host.dataset.armyId === army.id;
+  const reportScroll = sameArmy ? host.querySelector<HTMLElement>('.ifg-army-panel__report')?.scrollTop ?? 0 : 0;
+  const unitScroll = sameArmy ? host.querySelector<HTMLElement>('.ifg-army-panel__units')?.scrollTop ?? 0 : 0;
+  const bodyScroll = sameArmy ? host.querySelector<HTMLElement>('.ifg-army-panel__body')?.scrollTop ?? 0 : 0;
+  host.dataset.armyId = army.id;
   host.style.setProperty('--army-country', army.countryColor);
   host.dataset.combat = army.combat;
   const header = node('header', 'ifg-army-panel__header');
@@ -225,7 +218,7 @@ export function renderSelectedArmyPanel(
   };
   const compositionStats = node('span', 'ifg-army-panel__header-stats');
   compositionStats.append(
-    headerMetric('Speed', 'stat-speed', army.identified === false || army.speed === undefined ? '--' : String(Math.round(army.speed))),
+    headerMetric('Speed', 'stat-speed', army.identified === false || army.speed === undefined ? '--' : `${Math.round(army.speed).toLocaleString()}/h`),
     headerMetric(army.domain === 'naval' ? 'Ships' : 'Troops', 'stat-troops', army.identified === false ? '--' : String(army.unitCount)),
   );
   const close = node('button', 'ifg-army-panel__close');
@@ -264,6 +257,7 @@ export function renderSelectedArmyPanel(
   }
 
   const stats = node('section', 'ifg-army-panel__stats');
+  const combatSpeed = army.combatSpeed ?? 1;
   stats.append(node('small', 'ifg-army-panel__eyebrow', 'Combat Profile Per Hour'));
   const statTable = node('table', 'ifg-army-panel__stat-table');
   const statHead = node('thead');
@@ -281,9 +275,10 @@ export function renderSelectedArmyPanel(
   for (const [key, label] of [['soft', 'Unarmored'], ['light', 'Light armor'], ['heavy', 'Heavy armor'], ['ship', 'Surface ship'], ['submarine', 'Submarine']] as const) {
     const row = node('tr'); row.append(node('th', undefined, label));
     for (const profile of [army.attack, army.defense]) {
-      const value = army.identified === false ? undefined : profile?.[key];
+      const base = army.identified === false ? undefined : profile?.[key];
+      const value = base === undefined ? undefined : base * combatSpeed;
       const cell = node('td', undefined, value === undefined ? '--' : formatDamageRate(value));
-      if (value !== undefined) bindTooltip(cell, () => ({title:`${value.toLocaleString(undefined,{maximumFractionDigits:3})} damage per game hour`}));
+      if (value !== undefined) bindTooltip(cell, () => ({ title: `${value.toLocaleString(undefined, { maximumFractionDigits: 3 })} damage per real hour` }));
       row.append(cell);
     }
     statBody.append(row);
@@ -318,7 +313,7 @@ export function renderSelectedArmyPanel(
     fill.style.width = `${percent}%`;
     fill.style.backgroundColor = percent >= 75 ? '#6d9b8d' : percent >= 25 ? '#d6a24f' : '#dc6e50';
     supplyBar.append(fill);
-    bindTooltip(supplyBar, () => supplyTooltip(supply));
+    bindTooltip(supplyBar, () => supplyTooltip(supply, army.resourceSpeed));
     const supplyDisplay = node('span', 'ifg-army-panel__supply-display');
     supplyDisplay.append(createIcon('supply', 'ifg-army-panel__supply-icon'), supplyBar);
     headerControls.append(supplyDisplay);
@@ -505,12 +500,12 @@ export function renderSelectedArmyPanel(
       bindTooltip(item, () => ({ title: label, description, status: value }));
       battleStats.append(item);
     };
-    stat('stat-attack', 'Outgoing damage', battle ? formatDamageRate(battle.outgoingDamagePerGameHour) : '---',
-      'HP dealt to enemy forces per game hour during this battle.');
-    stat('stat-defence', 'Incoming damage', battle ? formatDamageRate(battle.incomingDamagePerGameHour) : '---',
-      'HP your forces are expected to lose per game hour during this battle.');
-    stat('stat-speed', 'Estimated resolution', battle?.estimatedGameHours == null ? '---' : `${battle.estimatedGameHours.toFixed(1)}h`,
-      battle ? `${formatGameDuration(battle.estimatedGameHours)} · ${formatRealDuration(battle.estimatedRealSeconds)}` : 'No active battle.');
+    stat('stat-attack', 'Outgoing damage', battle ? formatDamageRate(battle.outgoingDamagePerGameHour * combatSpeed) : '---',
+      'HP dealt to enemy forces per real hour during this battle.');
+    stat('stat-defence', 'Incoming damage', battle ? formatDamageRate(battle.incomingDamagePerGameHour * combatSpeed) : '---',
+      'HP your forces are expected to lose per real hour during this battle.');
+    stat('stat-speed', 'Estimated resolution', battle?.estimatedRealSeconds == null ? '---' : formatEta(battle.estimatedRealSeconds),
+      'Estimated time remaining at the current combat speed.');
     stat('stat-health', 'Friendly losses', battle ? String(roundDisplayedHp(battle.friendlyCasualties)) : '---',
       'Friendly HP lost since this battle began.');
     stat('note-attacked', 'Enemy losses', battle ? String(roundDisplayedHp(battle.enemyCasualties)) : '---',
@@ -536,6 +531,9 @@ export function renderSelectedArmyPanel(
   center.append(composition);
   body.append(summary, center, report);
   host.replaceChildren(commands, header, body);
+  report.scrollTop = reportScroll;
+  unitRow.scrollTop = unitScroll;
+  body.scrollTop = bodyScroll;
   const nameStyle = getComputedStyle(nameLabel);
   const nameCanvas = document.createElement('canvas');
   const nameContext = nameCanvas.getContext('2d');

@@ -1,3 +1,4 @@
+import { combatTimeHours } from './session/time';
 /** Strategic strike: a one-shot, war-triggering province wipe. */
 
 import type { SimContext } from './sim-context';
@@ -41,7 +42,7 @@ export function stepWarheads(ctx: SimContext, dtHours: number): void {
   // Drop devastation entries whose window has passed so the save stays sparse.
   const devastation = ctx.state.provinceDevastation;
   if (devastation) {
-    const nowHours = ctx.state.clock.gameTimeHours;
+    const nowHours = combatTimeHours(ctx.state.clock);
     for (const key of Object.keys(devastation)) {
       if (devastation[Number(key)] <= nowHours) delete devastation[Number(key)];
     }
@@ -127,7 +128,7 @@ export function issueStrike(ctx: SimContext, command: StrikeCommand): CommandRes
 
   // Shatter the province's defences for a while — see stepCombat.
   (ctx.state.provinceDevastation ??= {})[provinceId] =
-    ctx.state.clock.gameTimeHours + DEVASTATION_HOURS;
+    combatTimeHours(ctx.state.clock) + DEVASTATION_HOURS;
 
   return { ok: true, strike: { attacker: countryId, defender: owner, provinceId, x, z } };
 }

@@ -220,9 +220,11 @@ export interface GameClock {
   generation?: number;
   pendingHours?: number;
   /** Persisted cadence debt keeps slow systems stable across saves/restarts. */
-  cadence?: { incomeHours: number; supplyHours: number; aiHours: number };
+  cadence?: { incomeHours: number; supplyHours: number; aiHours: number; phaseHours?: number };
   /** Monotonic simulation time in hours since scenario start. Drives gameplay. */
   gameTimeHours: number;
+  combatHours?: number;
+  researchHours?: number;
   readonly startDate: string;
   /** Visual world clock anchor. It advances at real 1x even while servers are down. */
   visualEpochMs?: number;

@@ -36,7 +36,7 @@ The root `npm run check` covers every workspace, architecture checks, script lin
 | `TICKET_SECRET` | local development value | HMAC secret used to verify gameplay tickets. Required to differ from the fallback in production. Must match the issuer. |
 | `INTERNAL_SERVICE_SECRET` | local development value | Bearer secret protecting `/internal/v2/*`. Required to differ from the fallback in production. Must match callers. |
 | `IRONFRONTS_DEBUG_CONTROLS_ENABLED` | `false` | Deployment gate for debug controls. Access additionally requires the signed `admin` account entitlement after password authentication. |
-| `IRONFRONTS_DEV_SIM_SPEED` | `100` | Absolute live campaign speed on debug deployments, clamped to 1–10,000×. Standard deployments use 100×. |
+| `IRONFRONTS_DEV_SIM_SPEED` | `100` | Starting multiplier for the campaign timeline and all six systems on debug deployments, clamped to 1–10,000×. Standard deployments use 100×. |
 | `IRONFRONTS_DEBUG_PASSWORD` | none | Server-side compatibility unlock secret. Use the admin account for automatic QA access. |
 | `NODE_ENV` | unset | When equal to `production`, startup rejects either fallback secret. |
 

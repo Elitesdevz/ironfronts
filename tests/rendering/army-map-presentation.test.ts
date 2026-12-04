@@ -5,14 +5,25 @@ import {
 } from '../../src/rendering/army-map-presentation';
 
 describe('army map presentation LOD data', () => {
-  it('draws an accepted destination even without road data and takes the short route across the seam', () => {
+  it('draws the planned crossing across the seam', () => {
     const start = { x: 990, z: 10 };
     const end = { x: 25, z: 10 };
-    const route = orderRoutePoints(start, end, undefined, 1_000);
+    const route = orderRoutePoints(start, [start, end], 1_000);
     const records: number[][] = [];
     drawOrderRoute(route, 1_000, false, (...record) => records.push(record));
     expect(records[0].slice(0, 4)).toEqual([990, 10, 1025, 10]);
     expect(records.slice(1).map(record => record.slice(2, 5))).toEqual([[25, 10, 1], [25, 10, 1]]);
+  });
+  it('keeps bends and points the final arrow along the last remaining leg', () => {
+    const from = { x: 0, z: 15 };
+    const route = orderRoutePoints(from, [{ x: 0, z: 0 }, { x: 0, z: 100 }, { x: 50, z: 100 }], 1_000);
+    const records: number[][] = [];
+    drawOrderRoute(route, 1_000, false, (...record) => records.push(record));
+    expect(records.filter(record => record[4] === 0).map(record => record.slice(0, 4)))
+      .toEqual([[0, 15, 0, 100], [0, 100, 50, 100]]);
+    expect(records.filter(record => record[4] === 1).map(record => record.slice(2, 4)))
+      .toEqual([[50, 100], [50, 100]]);
+    expect(orderRoutePoints(from, undefined, 1_000)).toEqual([]);
   });
   it('stops presenting bombardment when its source moves or its target leaves range/domain', () => {
     const source={x:990,z:0,status:'idle',artillery:{range:140}};

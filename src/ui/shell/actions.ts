@@ -40,6 +40,7 @@ export interface GameUiActions {
   researchTechnology(branch: TechnologyBranch): void;
   /** Read-only authoritative presentation catalogue used by shared info dossiers. */
   unitInfo?(typeId: string): Record<string, unknown> | undefined;
+  simulationSpeed?(track: import('../../game/session/simulation-speeds').SimulationSpeedTrack): number;
   buildingInfo?(buildingId: string): Record<string, unknown> | undefined;
 }
 export interface GameUiHandle {

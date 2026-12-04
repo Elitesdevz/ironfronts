@@ -1,5 +1,6 @@
 import { showGameConfirmation } from './game-confirmation';
 import { confirmArmyUpgrade } from '../ui/army-upgrade-dialog';
+import { realSecondsForHours } from '../game/session/simulation-speeds';
 import { describeOrderFailure } from '../ui/order-feedback';
 import { AudioManager } from '../audio/audio-manager';
 import type { UiStore } from '../ui/ui-state';
@@ -453,7 +454,9 @@ export function createSelection(
     if (command === 'upgrade') {
       const armyId = selectedArmyId;
       const quote = session.army(armyId)?.upgradeQuote;
-      if (quote?.entries.length) void confirmArmyUpgrade(quote, gameUnitLabel, signal).then((accepted) => {
+      if (!quote?.entries.length) return;
+      const eta = realSecondsForHours(quote.totalHours, session.speedFor('training'));
+      void confirmArmyUpgrade(quote, gameUnitLabel, eta, signal).then((accepted) => {
         if (accepted && !signal.aborted) session.orderUpgrade(armyId, quote.key);
       });
       return;

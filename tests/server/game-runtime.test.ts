@@ -83,6 +83,45 @@ describe('single authoritative game runtime', () => {
     expect(runtime.session.gameTimeHours).toBeCloseTo(1 / 1800);
   });
 
+  it('advances queues, research, combat timers and income at independent speeds', () => {
+    const runtime = new GameRuntime(tinyWorld());
+    const { session } = runtime;
+    session.setCampaignSpeed(1);
+    session.setSimulationSpeed('training', 4);
+    session.setSimulationSpeed('construction', 2);
+    session.setSimulationSpeed('research', 6);
+    session.setSimulationSpeed('combat', 8);
+    const { state } = session;
+    const country = state.countries[1];
+    for (const resource of Object.keys(country.stockpile) as Array<keyof typeof country.stockpile>) {
+      country.stockpile[resource] = 100_000;
+    }
+    state.provinceBuildings[0].barracks = 1;
+    expect(runtime.command(1, { type: 'produce', provinceId: 0, unitTypeId: 'infantry' }).ok).toBe(true);
+    expect(runtime.command(1, { type: 'build', provinceId: 0, buildingId: 'industry' }).ok).toBe(true);
+    expect(runtime.command(1, { type: 'research', branch: 'infantry' }).ok).toBe(true);
+
+    const cap = country.stockpileCap!.funds;
+    session.setSimulationSpeed('resources', 10);
+    expect(country.stockpileCap!.funds).toBeCloseTo(cap * 10);
+    country.stockpile.funds = 1_000;
+    const before = runtime.projection(1);
+    const training = before.productionQueues[0][0] as { workRate: number };
+    const construction = before.constructionQueues[0][0] as { workRate: number };
+    const elapsedHours = 0.01;
+    runtime.tick(elapsedHours);
+
+    expect(state.productionQueues[0][0].progressWork).toBeCloseTo(0.04 * training.workRate);
+    expect(state.constructionQueues[0][0].progressWork).toBeCloseTo(0.02 * construction.workRate);
+    expect(country.researchSlots?.[0]?.progressHours).toBeCloseTo(0.06);
+    expect(state.clock.combatHours).toBeCloseTo(0.08);
+    expect(state.clock.gameTimeHours).toBeCloseTo(elapsedHours);
+    expect(country.stockpile.funds).toBeCloseTo(1_000 + 0.1 * country.netIncome!.funds);
+    expect(runtime.projection(1).timeline?.speeds).toEqual({
+      movement: 1, training: 4, construction: 2, combat: 8, research: 6, resources: 10,
+    });
+  });
+
   it('projects the next movement waypoint with a sim-speed-aware wall-clock ETA', () => {
     const runtime = new GameRuntime(tinyWorld());
     const army = Object.values(runtime.session.state.armies).find((candidate) => candidate.ownerCountryId === 1)!;
@@ -109,6 +148,11 @@ describe('single authoritative game runtime', () => {
     expect(fast.durationMs).toBeCloseTo(normal.durationMs / 2);
     expect(normalArrival.remainingMs).toBeGreaterThan(normal.durationMs);
     expect(fastArrival.remainingMs).toBeCloseTo(normalArrival.remainingMs / 2);
+    runtime.session.setCampaignSpeed(1);
+    runtime.session.setSimulationSpeed('combat', 80);
+    expect(runtime.projection(1).armies[army.id].arrival!.remainingMs).toBeCloseTo(normalArrival.remainingMs);
+    runtime.session.setSimulationSpeed('movement', 4);
+    expect(runtime.projection(1).armies[army.id].arrival!.remainingMs).toBeCloseTo(normalArrival.remainingMs / 4);
   });
 
   it('projects authoritative embark timing at the active simulation speed', () => {
