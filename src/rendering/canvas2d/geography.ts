@@ -1,0 +1,364 @@
+import type { QualityPreset } from '../../graphics/quality';
+import type { CountryLabelLayer } from '../country-overlay';
+import { LABEL_GLYPH_STRIDE } from '../../country-labels/layout';
+import type { PerformanceLayerVisibility } from '../renderer-types';
+import type { CanonicalRoadNetworkMetadata, PropChunkRange, WorldManifest } from '../types';
+import type { WorldAssetBuffers } from '../world-assets';
+import { type MapView, unwrapMapX } from './map-view';
+
+type GeographyBuffers = Pick<WorldAssetBuffers, 'borderBuffer' | 'roadCenterlineBuffer' | 'treeBuffer' | 'buildingBuffer'
+  | 'lampBuffer' | 'barrierBuffer' | 'signBuffer'>;
+type PropKind = 'trees' | 'buildings' | 'lamps' | 'barriers' | 'signs';
+
+interface Borders {
+  province: Path2D;
+  coast: Path2D;
+  country: Path2D;
+  player: Path2D;
+}
+
+function appendSegment(path: Path2D, data: Float32Array, index: number): void {
+  path.moveTo(data[index], data[index + 1]);
+  path.lineTo(data[index + 2], data[index + 3]);
+}
+
+function stroke(ctx: CanvasRenderingContext2D, path: Path2D, color: string, width: number): void {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.stroke(path);
+}
+
+export class Geography {
+  private readonly borders: Float32Array;
+  private readonly borderPaths: Array<Borders | undefined>;
+  private readonly boundariesByProvince = new Map<number, Path2D>();
+  private readonly roads: [Map<number, Path2D>, Map<number, Path2D>] = [new Map(), new Map()];
+  private readonly props: Record<PropKind, Float32Array>;
+  private connections?: Path2D;
+  private waterways?: Path2D;
+  private playerId = 0;
+
+  constructor(
+    private readonly manifest: WorldManifest,
+    buffers: GeographyBuffers,
+    private readonly owners: Uint32Array,
+    network: CanonicalRoadNetworkMetadata,
+  ) {
+    this.borders = new Float32Array(buffers.borderBuffer);
+    this.borderPaths = new Array(manifest.borderChunks.ranges.length);
+    this.buildRoadPaths(network, new Float32Array(buffers.roadCenterlineBuffer));
+    this.props = {
+      trees: new Float32Array(buffers.treeBuffer), buildings: new Float32Array(buffers.buildingBuffer),
+      lamps: new Float32Array(buffers.lampBuffer), barriers: new Float32Array(buffers.barrierBuffer),
+      signs: new Float32Array(buffers.signBuffer),
+    };
+  }
+
+  updateBorders(playerId: number): void {
+    this.playerId = playerId;
+    this.borderPaths.fill(undefined);
+  }
+
+  setDebugLines(data: Float32Array, waterways: boolean): void {
+    const path = new Path2D();
+    for (let index = 0; index + 7 < data.length; index += 8) appendSegment(path, data, index);
+    if (waterways) this.waterways = path;
+    else this.connections = path;
+  }
+
+  drawDebugLines(ctx: CanvasRenderingContext2D, view: MapView, connections: boolean, waterways: boolean): void {
+    for (const offset of view.copies) {
+      ctx.save();
+      view.apply(ctx, offset);
+      if (connections && this.connections) stroke(ctx, this.connections, '#b8a05d', 1 / view.scale);
+      if (waterways && this.waterways) stroke(ctx, this.waterways, '#6dd0dc', 1.65 / view.scale);
+      ctx.restore();
+    }
+  }
+
+  drawBorders(ctx: CanvasRenderingContext2D, view: MapView, provinces: boolean, countries: boolean): number {
+    if (!provinces && !countries) return 0;
+    const { chunksX, chunksY } = this.manifest.borderChunks;
+    let visible = 0;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    for (const offset of view.copies) {
+      ctx.save();
+      view.apply(ctx, offset);
+      for (const chunk of this.visibleChunks(view, offset, chunksX, chunksY)) {
+        if (!this.manifest.borderChunks.ranges[chunk].instanceCount) continue;
+        const paths = this.borderPaths[chunk] ??= this.buildBorderPaths(chunk);
+        visible++;
+        if (provinces) {
+          stroke(ctx, paths.province, 'rgba(20,25,22,.58)', 0.82 / view.scale);
+          stroke(ctx, paths.coast, 'rgba(159,174,154,.25)', 0.72 / view.scale);
+        }
+        if (countries) {
+          stroke(ctx, paths.country, 'rgba(10,15,14,.82)', 2.05 / view.scale);
+          stroke(ctx, paths.country, 'rgba(182,180,146,.66)', 0.86 / view.scale);
+          stroke(ctx, paths.player, '#bca474', 1.2 / view.scale);
+        }
+      }
+      ctx.restore();
+    }
+    return visible;
+  }
+
+  drawHighlights(ctx: CanvasRenderingContext2D, view: MapView, hovered: number, selected: number): void {
+    for (const id of [hovered === selected ? 0 : hovered, selected]) {
+      if (!id) continue;
+      let path = this.boundariesByProvince.get(id);
+      if (!path) {
+        path = new Path2D();
+        for (let index = 0; index < this.borders.length; index += 8) {
+          if (this.borders[index + 4] === id || this.borders[index + 5] === id) appendSegment(path, this.borders, index);
+        }
+        this.boundariesByProvince.set(id, path);
+      }
+      for (const offset of view.copies) {
+        ctx.save();
+        view.apply(ctx, offset);
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        stroke(ctx, path, '#111615', (id === selected ? 4.5 : 3.2) / view.scale);
+        stroke(ctx, path, id === selected ? '#f0d998' : '#cbb582', (id === selected ? 2.15 : 1.35) / view.scale);
+        ctx.restore();
+      }
+    }
+  }
+
+  drawRoads(ctx: CanvasRenderingContext2D, view: MapView, roads: boolean, hidden: boolean): [number, number] {
+    const { chunksX, chunksY } = this.manifest.infrastructureChunks;
+    const counts: [number, number] = [0, 0];
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const offset of view.copies) {
+      ctx.save();
+      view.apply(ctx, offset);
+      const chunks = this.visibleChunks(view, offset, chunksX, chunksY);
+      if (roads) {
+        for (const chunk of chunks) {
+          const road = this.roads[0].get(chunk);
+          if (!road) continue;
+          counts[0]++;
+          stroke(ctx, road, '#262824', 1.85 / view.scale);
+          stroke(ctx, road, '#8a8067', 0.82 / view.scale);
+        }
+      }
+      if (hidden) {
+        ctx.setLineDash([1.5 / view.scale, 3 / view.scale]);
+        for (const chunk of chunks) {
+          const road = this.roads[1].get(chunk);
+          if (!road) continue;
+          counts[1]++;
+          stroke(ctx, road, '#a08c66', 1.12 / view.scale);
+        }
+      }
+      ctx.restore();
+    }
+    return counts;
+  }
+
+  drawProps(ctx: CanvasRenderingContext2D, view: MapView, layers: PerformanceLayerVisibility, quality: QualityPreset): {
+    trees: number; buildings: number; roadFurniture: number;
+  } {
+    const counts = { trees: 0, buildings: 0, roadFurniture: 0 };
+    if (view.scale < 0.20 / quality.propDistanceScale) return counts;
+    const { chunksX, chunksY } = this.manifest.propChunks;
+    const budgets = { trees: Math.min(quality.treeInstanceBudget, 8_000), buildings: Math.min(quality.buildingInstanceBudget, 4_000) };
+    for (const offset of view.copies) {
+      const chunks = this.visibleChunks(view, offset, chunksX, chunksY);
+      ctx.save();
+      view.apply(ctx, offset);
+      if (layers.trees) {
+        counts.trees += this.drawPropKind(ctx, view, offset, 'trees', chunks, budgets.trees - counts.trees);
+      }
+      if (layers.buildings) {
+        counts.buildings += this.drawPropKind(ctx, view, offset, 'buildings', chunks, budgets.buildings - counts.buildings);
+      }
+      if (layers.roadFurniture && quality.furniture && view.scale >= 0.9) {
+        for (const kind of ['lamps', 'barriers', 'signs'] as const) {
+          counts.roadFurniture += this.drawPropKind(ctx, view, offset, kind, chunks, 2_000);
+        }
+      }
+      ctx.restore();
+    }
+    return counts;
+  }
+
+  drawSettlements(
+    ctx: CanvasRenderingContext2D,
+    view: MapView,
+    junctions: ReadonlyArray<{ x: number; z: number; town: boolean }>,
+    capitals: ReadonlyArray<readonly [number, number]>,
+  ): void {
+    ctx.save();
+    ctx.strokeStyle = '#d4bd86';
+    ctx.fillStyle = '#292b24';
+    ctx.lineWidth = 1.1;
+    for (const offset of view.copies) {
+      for (const [x, z] of capitals) {
+        if (!view.visible(x + offset, z, 10)) continue;
+        const [px, py] = view.point(x + offset, z);
+        ctx.beginPath();
+        ctx.moveTo(px, py - 4.5);
+        ctx.lineTo(px + 4.5, py);
+        ctx.lineTo(px, py + 4.5);
+        ctx.lineTo(px - 4.5, py);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#d4bd86';
+        ctx.fillRect(px - 0.8, py - 0.8, 1.6, 1.6);
+        ctx.fillStyle = '#292b24';
+      }
+      if (view.scale < 0.30) continue;
+      for (const point of junctions) {
+        if (!view.visible(point.x + offset, point.z)) continue;
+        const [px, py] = view.point(point.x + offset, point.z);
+        ctx.beginPath();
+        ctx.arc(px, py, point.town ? 2.6 : 1.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  drawNightLights(ctx: CanvasRenderingContext2D, view: MapView, intensity: number): void {
+    if (intensity < 0.05 || view.scale < 0.28) return;
+    const { chunksX, chunksY, buildings } = this.manifest.propChunks;
+    const records = this.props.buildings;
+    ctx.save();
+    ctx.fillStyle = '#d1a96c';
+    ctx.globalAlpha = 0.75 * intensity;
+    ctx.beginPath();
+    for (const offset of view.copies) {
+      for (const chunk of this.visibleChunks(view, offset, chunksX, chunksY)) {
+        const { firstInstance, instanceCount } = buildings[chunk];
+        for (let index = firstInstance; index < firstInstance + instanceCount; index += 3) {
+          const i = index * 8;
+          const [x, y] = view.point(records[i] + offset, records[i + 1]);
+          ctx.rect(x, y, 1.4, 1.4);
+        }
+      }
+    }
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawPropKind(
+    ctx: CanvasRenderingContext2D, view: MapView, offset: number, kind: PropKind, chunks: number[], budget: number,
+  ): number {
+    const chunksByKind = this.manifest.propChunks[kind];
+    const records = this.props[kind];
+    const points = new Path2D();
+    const isTree = kind === 'trees';
+    const isBuilding = kind === 'buildings';
+    const step = Math.max(1, Math.ceil(0.7 / view.scale));
+    let count = 0;
+    for (const chunk of chunks) {
+      const { firstInstance, instanceCount }: PropChunkRange = chunksByKind[chunk];
+      for (let index = firstInstance; index < firstInstance + instanceCount && count < budget; index += step) {
+        const i = index * 8;
+        const x = records[i], z = records[i + 1];
+        if (!view.visible(x + offset, z, 10)) continue;
+        const size = Math.max(0.68 / view.scale, records[i + 2] * (isTree ? 1.65 : isBuilding ? 1.5 : 0.62));
+        if (isTree) {
+          points.moveTo(x + size, z);
+          points.arc(x, z, size, 0, Math.PI * 2);
+        } else {
+          points.rect(x - size, z - size * 0.65, size * 2, size * 1.3);
+        }
+        count++;
+      }
+    }
+    ctx.fillStyle = isTree ? '#263c30' : isBuilding ? '#9a8b72' : '#6a6c58';
+    ctx.fill(points);
+    if (isBuilding) stroke(ctx, points, '#302d25', 0.55 / view.scale);
+    return count;
+  }
+
+  private visibleChunks(view: MapView, offset: number, cols: number, rows: number): number[] {
+    const { width, height } = this.manifest.world;
+    const left = Math.max(0, Math.floor((view.bounds.left - offset) / width * cols) - 1);
+    const right = Math.min(cols - 1, Math.floor((view.bounds.right - offset) / width * cols) + 1);
+    const top = Math.max(0, Math.floor(view.bounds.top / height * rows) - 1);
+    const bottom = Math.min(rows - 1, Math.floor(view.bounds.bottom / height * rows) + 1);
+    const chunks: number[] = [];
+    for (let row = top; row <= bottom; row++) {
+      for (let col = left; col <= right; col++) chunks.push(row * cols + col);
+    }
+    return chunks;
+  }
+
+  private buildBorderPaths(chunk: number): Borders {
+    const { firstInstance, instanceCount } = this.manifest.borderChunks.ranges[chunk];
+    const paths = { province: new Path2D(), coast: new Path2D(), country: new Path2D(), player: new Path2D() };
+    for (let i = firstInstance * 8; i < (firstInstance + instanceCount) * 8; i += 8) {
+      const a = this.borders[i + 4], b = this.borders[i + 5];
+      appendSegment(b ? paths.province : paths.coast, this.borders, i);
+      if (!b || this.owners[a] === this.owners[b]) continue;
+      appendSegment(paths.country, this.borders, i);
+      if (this.owners[a] === this.playerId || this.owners[b] === this.playerId) appendSegment(paths.player, this.borders, i);
+    }
+    return paths;
+  }
+
+  private buildRoadPaths(network: CanonicalRoadNetworkMetadata, points: Float32Array): void {
+    const { width, height, wrapX } = this.manifest.world;
+    const { chunksX, chunksY } = this.manifest.infrastructureChunks;
+    const chunkFor = (x: number, z: number) => {
+      const col = Math.min(chunksX - 1, Math.max(0, Math.floor(x / width * chunksX)));
+      const row = Math.min(chunksY - 1, Math.max(0, Math.floor(z / height * chunksY)));
+      return row * chunksX + col;
+    };
+    for (const edge of network.edges) {
+      const bins = this.roads[edge.dotted ? 1 : 0];
+      const end = (edge.pointOffset + edge.pointCount - 1) * 2;
+      let x = points[edge.pointOffset * 2], z = points[edge.pointOffset * 2 + 1];
+      let priorPath: Path2D | undefined;
+      let priorCopy = 0;
+      for (let i = edge.pointOffset * 2 + 2; i <= end; i += 2) {
+        const nextX = unwrapMapX(points[i], x, width, wrapX), nextZ = points[i + 1];
+        if (i !== end && Math.hypot(nextX - x, nextZ - z) < 8) continue;
+        const chunk = chunkFor((x + nextX) * 0.5, (z + nextZ) * 0.5);
+        let path = bins.get(chunk);
+        if (!path) bins.set(chunk, path = new Path2D());
+        const shift = nextX - points[i];
+        if (path !== priorPath || priorCopy !== 0) path.moveTo(x, z);
+        path.lineTo(nextX, nextZ);
+        priorPath = path;
+        priorCopy = shift;
+        x = points[i];
+        z = nextZ;
+      }
+    }
+  }
+}
+
+export function drawCountryLabels(ctx: CanvasRenderingContext2D, view: MapView, labels: CountryLabelLayer | undefined): number {
+  if (!labels?.visibleLabelCount) return 0;
+  const atlas = labels.atlasCanvas;
+  const data = labels.renderData;
+  const countries = new Set<number>();
+  for (const offset of view.copies) {
+    ctx.save();
+    view.apply(ctx, offset);
+    for (let i = 0; i < data.length; i += LABEL_GLYPH_STRIDE) {
+      const x = data[i], z = data[i + 1], width = data[i + 4], height = data[i + 5];
+      if (height * view.scale < 6 || !view.visible(x + offset, z, width)) continue;
+      const sx = data[i + 6] * atlas.width, sy = data[i + 7] * atlas.height;
+      const sw = (data[i + 8] - data[i + 6]) * atlas.width, sh = (data[i + 9] - data[i + 7]) * atlas.height;
+      ctx.save();
+      ctx.translate(x, z);
+      ctx.rotate(Math.atan2(data[i + 3], data[i + 2]));
+      ctx.globalAlpha = Math.min(0.88, Math.max(0, (height * view.scale - 6) / 8));
+      ctx.drawImage(atlas, sx, sy, sw, sh, -width / 2, -height / 2, width, height);
+      ctx.restore();
+      countries.add(data[i + 11]);
+    }
+    ctx.restore();
+  }
+  return countries.size;
+}

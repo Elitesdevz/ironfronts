@@ -24,6 +24,7 @@ export class StrategyCamera {
   viewportHeight = 1;
   revision = 0;
 
+  private orthographic = false;
   private keys = new Set<string>();
   private dragMode: 'pan' | 'orbit' | null = null;
   /** True while the pointer is actively panning/orbiting — callers that do
@@ -48,6 +49,12 @@ export class StrategyCamera {
 
   constructor() {
     vec3.set(this.target, this.worldWidth * 0.5, 0, this.worldHeight * 0.5);
+  }
+
+  useOrthographicMap(): void {
+    this.orthographic = true;
+    this.matrixState[0] = Number.NaN;
+    this.recalculateMatrices();
   }
 
   configureWorld(width: number, height: number, wrapX = true): void {
@@ -169,7 +176,13 @@ export class StrategyCamera {
     this.position[0] = this.target[0] + Math.sin(this.yaw) * horizontal;
     this.position[1] = Math.sin(this.pitch) * this.distance;
     this.position[2] = this.target[2] + Math.cos(this.yaw) * horizontal;
-    mat4.perspectiveZO(this.projection, Math.PI / 4.1, this.viewportWidth / this.viewportHeight, 2, 40_000);
+    const aspect = this.viewportWidth / this.viewportHeight;
+    if (this.orthographic) {
+      const vertical = this.distance * 0.53;
+      mat4.orthoZO(this.projection, -vertical * aspect, vertical * aspect, -vertical, vertical, 2, 40_000);
+    } else {
+      mat4.perspectiveZO(this.projection, Math.PI / 4.1, aspect, 2, 40_000);
+    }
     mat4.lookAt(this.view, this.position, this.target, UP);
     mat4.multiply(this.viewProjection, this.projection, this.view);
     mat4.invert(this.inverseViewProjection, this.viewProjection);
@@ -243,7 +256,7 @@ export class StrategyCamera {
     // Left = orbit, middle = pan. Right-click is reserved for issuing army
     // orders (see main.ts) and must never move the camera.
     event.preventDefault();
-    this.dragMode = event.button === 0 ? 'orbit' : 'pan';
+    this.dragMode = event.button === 0 && (!this.orthographic || event.altKey) ? 'orbit' : 'pan';
     this.dragPointerId = event.pointerId;
     this.lastPointer = [event.clientX, event.clientY];
     this.canvas?.setPointerCapture?.(event.pointerId);
@@ -285,7 +298,7 @@ export class StrategyCamera {
       this.yaw -= dx * 0.0045;
       // Upper bound raised so the player can orbit up to the near-top-down
       // strategic start view (~1.45 rad ≈ 83°); a true 90° degenerates picking.
-      this.pitch = clamp(this.pitch + dy * 0.0035, 0.43, 1.45);
+      this.pitch = clamp(this.pitch + dy * 0.0035, this.orthographic ? 0.85 : 0.43, 1.45);
       this.recalculateMatrices();
     } else {
       this.panScreenDrag(event.clientX - dx, event.clientY - dy, event.clientX, event.clientY);
@@ -366,7 +379,7 @@ export class StrategyCamera {
     }
   }
 
-  private groundPoint(clientX: number, clientY: number): vec3 | null {
+  groundPoint(clientX: number, clientY: number): vec3 | null {
     const ray = this.screenRay(clientX, clientY);
     if (Math.abs(ray.direction[1]) < 0.0001) return null;
     const distance = -ray.origin[1] / ray.direction[1];

@@ -11,7 +11,7 @@ const joinGame = vi.hoisted(() => vi.fn());
 const screen = vi.hoisted(() => ({
   retry: new EventTarget(), back: new EventTarget(),
   setLoadingStage: vi.fn(), showLoader: vi.fn(), hideLoader: vi.fn(),
-  showUnsupported: vi.fn(), showLaunchError: vi.fn(), startLoadingQuotes: vi.fn(() => vi.fn()),
+  showLaunchError: vi.fn(), startLoadingQuotes: vi.fn(() => vi.fn()),
 }));
 
 vi.mock('../../src/app/campaign', () => ({ startCampaign }));
@@ -87,10 +87,12 @@ describe('campaign launch lifecycle', () => {
     expect(screen.showLaunchError).not.toHaveBeenCalled();
   });
 
-  it('settles the menu promise when WebGPU is unavailable', async () => {
+  it('launches the campaign and hides the loader when WebGPU is unavailable', async () => {
+    startCampaign.mockResolvedValueOnce(undefined);
     const game = setup(false);
     await game.launch(game.lobby, 7);
-    expect(screen.showUnsupported).toHaveBeenCalledOnce();
-    expect(startCampaign).not.toHaveBeenCalled();
+    expect(startCampaign).toHaveBeenCalledOnce();
+    expect(screen.hideLoader).toHaveBeenCalledOnce();
+    expect(screen.showLaunchError).not.toHaveBeenCalled();
   });
 });

@@ -10,13 +10,13 @@ await mkdir(outputDirectory, { recursive: true });
 const { browser, page, errors, headless } = await launchCheckPage();
 
 await page.goto(process.argv[2] ?? 'http://127.0.0.1:5173/', { waitUntil: 'networkidle' });
-await page.waitForFunction(() => document.querySelector('#loading')?.hasAttribute('hidden') || !document.querySelector('#unsupported')?.hasAttribute('hidden'), null, { timeout: 30_000 });
+await page.waitForFunction(() => document.querySelector('#loading')?.hasAttribute('hidden') || document.querySelector('#loading-error:not([hidden])') !== null, null, { timeout: 30_000 });
 await page.waitForTimeout(1_000);
 const status = await page.evaluate(() => ({
-  webgpu: Boolean(navigator.gpu),
-  unsupported: !(document.querySelector('#unsupported')?.hasAttribute('hidden') ?? true),
-  message: !(document.querySelector('#unsupported')?.hasAttribute('hidden') ?? true)
-    ? document.querySelector('#unsupported p:last-child')?.textContent ?? ''
+  renderer: document.querySelector('#world')?.getAttribute('data-renderer'),
+  launchFailed: document.querySelector('#loading-error:not([hidden])') !== null,
+  message: document.querySelector('#loading-error:not([hidden])') !== null
+    ? document.querySelector('#loading-error-message')?.textContent ?? ''
     : '',
 }));
 const validation = await page.evaluate(async () => {
@@ -45,7 +45,7 @@ if (validation.canalSystems !== 2) errors.push('validation: Kiel and Suez canal 
 if (validation.countries !== 200) errors.push(`validation: expected 200 countries, found ${validation.countries}`);
 await page.screenshot({ path: path.join(outputDirectory, 'overview.png') });
 
-if (!status.unsupported) {
+if (!status.launchFailed) {
   validation.visibleCountryLabels = await page.evaluate(() =>
     window.__ironfrontsRenderer?.getPerformanceSnapshot().workload.labels ?? 0);
   if (validation.visibleCountryLabels <= 0) errors.push('validation: no country labels are visible at world zoom');
@@ -177,4 +177,4 @@ const report = { ...status, headless, validation, errors };
 await writeJsonReport(outputDirectory, 'visual-report.json', report);
 console.log(JSON.stringify(report, null, 2));
 await browser.close();
-if (status.unsupported || errors.length) process.exitCode = 1;
+if (status.launchFailed || errors.length) process.exitCode = 1;

@@ -1,10 +1,10 @@
 # Browser Client
 
-The client is a Vite application with two HTML entries: `login.html` and the main dossier/game page in `index.html`. It authenticates through the auth server, maintains a filtered replica of the game server, and renders the generated world through WebGPU.
+The client is a Vite application with two HTML entries: `login.html` and the main dossier/game page in `index.html`. It authenticates through the auth server, maintains a filtered replica of the game server, and renders the generated world through WebGPU or Canvas 2D.
 
 ## Requirements and development
 
-- Current desktop Chrome or Edge with WebGPU and hardware acceleration
+- A current browser with Canvas 2D. WebGPU is optional and enables the 3D map.
 - Client, auth server, and game server configured with matching origins/endpoints
 - A built `public/world` package
 
@@ -35,7 +35,7 @@ On load, the page calls `GET /v1/auth/session`. An already authenticated browser
 
 The main entry checks the session before mounting the menu. An unauthenticated browser is redirected to `/login.html` and bootstrap is halted. It then fetches the v2 lobby and mounts the country-selection menu.
 
-The expensive renderer module graph, WebGPU device, and world assets are deliberately deferred until the player begins/continues an operation. Launch performs:
+The renderer modules, device negotiation, and world assets are deferred until the player begins/continues an operation. Launch performs:
 
 1. Claim the selected country if the account has no assignment.
 2. Switch music to the opening state.
@@ -47,7 +47,7 @@ The expensive renderer module graph, WebGPU device, and world assets are deliber
 8. Adapt the connection to `RemoteGameSession` and mount the HUD.
 9. Focus the authoritative start camera and upload visible armies/resources.
 
-If WebGPU or renderer initialization fails, the unsupported/error panel replaces the canvas.
+If WebGPU is unavailable or fails to initialize, campaign launch continues with Canvas 2D. If the alternate renderer or the world package fails to load, the loader offers Retry and Return to Command.
 
 ## HTTP client
 
@@ -167,11 +167,11 @@ URL parameters and development mode do not grant debug access.
 
 ## Teardown and failure behavior
 
-On non-bfcache `pagehide`, the client stops music/audio, destroys UI, clears presentation timers/listeners, closes the game connection, and disposes renderer resources. A lost WebGPU device logs the reason and reloads when the renderer was running. Uncaptured GPU validation errors are reported to the console.
+On non-bfcache `pagehide`, the client stops music/audio, destroys UI, clears presentation timers/listeners, closes the game connection, and disposes renderer resources. A lost WebGPU device switches the running map to Canvas 2D while the gameplay connection stays open. Uncaptured GPU validation errors are reported to the console.
 
 ## Current limitations
 
-- Desktop WebGPU is required; there is no WebGL renderer.
+- Canvas 2D presents a flat operations map with tactical counters and uses the same server projection and HUD.
 - The main orchestration file remains large and is a future refactor target.
 - Some debug controls represent renderer-local experimentation rather than server rules.
 - Optimistic queue entries use client timestamps only as temporary display IDs.

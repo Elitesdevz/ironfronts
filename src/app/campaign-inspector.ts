@@ -273,7 +273,7 @@ export function bindCampaignInspector(
       `target    ${stats.targetProvince ?? 'water'} @ ${stats.targetElevation.toFixed(2)}`,
       `province  ${stats.hoveredProvince ?? '—'}`,
       renderer
-        ? `graphics  ${renderer.graphicsQuality} @ ${renderer.effectiveRenderScale.toFixed(2)}x  ${canvas.width}x${canvas.height}`
+        ? `graphics  ${renderer.backend === 'canvas2d' ? 'Canvas 2D' : 'WebGPU'} · ${renderer.graphicsQuality} @ ${renderer.effectiveRenderScale.toFixed(2)}x  ${canvas.width}x${canvas.height}`
         : 'graphics  —',
       renderer
         ? (() => {
@@ -284,7 +284,7 @@ export function bindCampaignInspector(
       renderer
         ? (() => {
           const q = renderer.qualityReadout;
-          return `budgets   trees ${q.treeBudget.toLocaleString()}  bldg ${q.buildingBudget.toLocaleString()}  3D army <${q.armyModelRange}u (${q.armyModelCount} now)`;
+          return `budgets   trees ${q.treeBudget.toLocaleString()}  bldg ${q.buildingBudget.toLocaleString()}  ${renderer.backend === 'canvas2d' ? 'formations' : '3D army'} <${q.armyModelRange}u (${q.armyModelCount} now)`;
         })()
         : 'budgets   —',
       `trees     ${stats.trees.toLocaleString()}`,
