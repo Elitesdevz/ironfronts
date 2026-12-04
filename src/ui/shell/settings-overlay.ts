@@ -93,8 +93,7 @@ export function createSettingsOverlay(
   function render(state: Pick<StrategicUiState, 'paused' | 'debugUnlockAvailable' | 'debugEnabled' | 'quality' | 'frameRateCap' | 'effectiveRenderScale'>): void {
     // This overlay only blocks local input; the authoritative simulation continues.
     overlay.hidden = !state.paused;
-    debugRow.hidden = !(state.debugUnlockAvailable || state.debugEnabled);
-    debugButton.textContent = state.debugEnabled ? 'Open World Inspector' : 'Unlock World Inspector';
+    debugRow.hidden = state.debugEnabled || !state.debugUnlockAvailable;
     for (const [level, button] of qualityButtons) {
       const active = level === state.quality;
       button.classList.toggle('is-selected', active);

@@ -8,7 +8,7 @@ const mainTs = readFileSync(path.join(process.cwd(), 'src/app/campaign-inspector
 describe('World Inspector unlock UI', () => {
   it('offers an entitled user a visible password unlock in the System menu', () => {
     expect(gameUi).toContain("'Unlock World Inspector'");
-    expect(gameUi).toContain('state.debugUnlockAvailable || state.debugEnabled');
+    expect(gameUi).toContain('debugRow.hidden = state.debugEnabled || !state.debugUnlockAvailable');
     expect(gameUi).toContain('actions.requestDebugAccess?.()');
     expect(mainTs).toContain("window.prompt('World Inspector password')");
     expect(mainTs).toContain('session.unlockDebug(password)');

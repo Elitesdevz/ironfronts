@@ -61,14 +61,17 @@ export function bindCampaignInspector(
   let lastAppliedWeather: { raining: boolean; mode: string } | null = null;
   // Starts locked. The game-server deployment gate grants access after handshake.
   let debugEnabled = false;
+  let debugChordArmed = false;
+  diagnostics.hidden = true;
 
   const { buildingLabel, gameUnitLabel } = createCatalogPresentation(session);
 
   function syncDebugAccess(): void {
-    const newlyUnlocked = !debugEnabled && session.debugEnabled;
     debugEnabled = session.debugEnabled;
-    if (newlyUnlocked) { diagnostics.hidden = false; uiStore.patch({ paused: false }); }
-    if (!debugEnabled) diagnostics.hidden = true;
+    if (!debugEnabled) {
+      diagnostics.hidden = true;
+      debugChordArmed = false;
+    }
     uiStore.patch({ debugEnabled, debugUnlockAvailable: session.debugUnlockAvailable });
     setDebugHandles(window as unknown as Record<string, unknown>, debugEnabled, {
       renderer, combatEffects, session,
@@ -77,8 +80,7 @@ export function bindCampaignInspector(
   syncDebugAccess();
 
   function requestDebugAccess(): void {
-    if (session.debugEnabled) { diagnostics.hidden = false; uiStore.patch({ paused: false }); return; }
-    if (!session.debugUnlockAvailable) return;
+    if (session.debugEnabled || !session.debugUnlockAvailable) return;
     const password = window.prompt('World Inspector password');
     if (password) session.unlockDebug(password);
   }
@@ -167,12 +169,8 @@ export function bindCampaignInspector(
     renderer.setDebugView(mode);
     updateDebugHelp(mode);
   };
-  const toggleDiagnostics = () => {
-    if (!debugEnabled) return;
-    diagnostics.hidden = !diagnostics.hidden;
-  };
-  let debugChordArmed = false;
   window.addEventListener('keydown', (event) => {
+    if (!debugEnabled) return;
     if (event.ctrlKey && event.code === 'KeyD') {
       event.preventDefault();
       debugChordArmed = true;
@@ -181,7 +179,8 @@ export function bindCampaignInspector(
     if (debugChordArmed && event.code === 'KeyE') {
       event.preventDefault();
       debugChordArmed = false;
-      toggleDiagnostics();
+      diagnostics.hidden = !diagnostics.hidden;
+      if (!diagnostics.hidden) uiStore.patch({ paused: false });
       return;
     }
     if (diagnostics.hidden || (event.code !== 'BracketLeft' && event.code !== 'BracketRight')) return;
