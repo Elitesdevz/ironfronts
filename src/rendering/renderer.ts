@@ -1105,6 +1105,7 @@ export class WorldRenderer {
   }
 
   setArtilleryTargets(records: Float32Array, count: number): void {
+    this.canvas2d?.units.setArtilleryTargets(records, count);
     this.armyOverlays?.setArtilleryTargets(records, count);
   }
 

@@ -54,6 +54,7 @@ export class UnitMap {
   private markers: Float32Array = new Float32Array(0);
   private models: Float32Array = new Float32Array(0);
   private routes: Float32Array = new Float32Array(0);
+  private artilleryTargets: Float32Array = new Float32Array(0);
   private effects: Float32Array = new Float32Array(0);
   private markerTime = 0;
   private picks: ArmyPickEntry[] = [];
@@ -76,6 +77,10 @@ export class UnitMap {
 
   setRoutes(records: Float32Array, count: number): void {
     this.routes = records.subarray(0, count * 8);
+  }
+
+  setArtilleryTargets(records: Float32Array, count: number): void {
+    this.artilleryTargets = records.subarray(0, count * 8);
   }
 
   setEffects(records: Float32Array, count: number): void {
@@ -108,6 +113,7 @@ export class UnitMap {
   draw(ctx: CanvasRenderingContext2D, view: MapView, distance: number, elapsed: number, beauty: boolean): number {
     let count = 0;
     if (distance < 6_400) this.drawRoutes(ctx, view, elapsed);
+    if (beauty && distance < 7_200) this.drawArtilleryTargets(ctx, view, distance);
     if (distance >= ARMY_COUNTER_DISTANCE) return count;
     if (beauty) {
       this.drawCombat(ctx, view, elapsed);
@@ -242,36 +248,83 @@ export class UnitMap {
     ctx.restore();
   }
 
+  private screenSegment(
+    records: Float32Array, index: number, view: MapView, offset: number,
+  ): [number, number, number, number] | null {
+    const x = records[index] + offset;
+    const endX = unwrapMapX(records[index + 2] + offset, x, this.world.width, this.world.wrapX);
+    const [ax, ay] = view.point(x, records[index + 1]);
+    const [bx, by] = view.point(endX, records[index + 3]);
+    if (Math.max(ax, bx) < -15 || Math.min(ax, bx) > view.width + 15
+      || Math.max(ay, by) < -15 || Math.min(ay, by) > view.height + 15) return null;
+    return [ax, ay, bx, by];
+  }
+
   private drawRoutes(ctx: CanvasRenderingContext2D, view: MapView, elapsed: number): void {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (const offset of view.copies) {
       for (let i = 0; i < this.routes.length; i += 8) {
-        const x = this.routes[i] + offset, z = this.routes[i + 1];
-        const endX = unwrapMapX(this.routes[i + 2] + offset, x, this.world.width, this.world.wrapX);
-        const [ax, ay] = view.point(x, z), [bx, by] = view.point(endX, this.routes[i + 3]);
-        if (Math.max(ax, bx) < -15 || Math.min(ax, bx) > view.width + 15
-          || Math.max(ay, by) < -15 || Math.min(ay, by) > view.height + 15) continue;
-        ctx.strokeStyle = this.routes[i + 6] > 0.5 ? '#d2a36f'
-          : ['#dbc9a6', '#d6887b', '#8db7d2'][Math.round(this.routes[i + 4])] ?? '#dbc9a6';
-        ctx.globalAlpha = 0.52 + this.routes[i + 5] * 0.25;
-        ctx.lineWidth = 2;
-        ctx.setLineDash([6, 4]);
-        ctx.lineDashOffset = -elapsed * 10 - this.routes[i + 5] * 35;
+        const segment = this.screenSegment(this.routes, i, view, offset);
+        if (!segment) continue;
+        const [ax, ay, bx, by] = segment;
+        // The shared route writer supplies the shaft and both chevron wings.
+        const flags = this.routes[i + 7];
+        const wing = (flags & 1) !== 0;
+        const dimmed = (flags & 2) !== 0;
+        const fraction = this.routes[i + 5];
+        const pulse = (Math.cos((fraction * 9 - elapsed * 0.6) * Math.PI * 2) + 1) / 2;
+        const width = (dimmed ? 1.65 : 2.8) * (wing ? 0.8 : 1);
+        ctx.globalAlpha = (0.62 + fraction * 0.19 + pulse * 0.1) * (dimmed ? 0.58 : 1);
         ctx.beginPath();
         ctx.moveTo(ax, ay);
         ctx.lineTo(bx, by);
+        ctx.strokeStyle = '#21160f';
+        ctx.lineWidth = width + 1.45;
         ctx.stroke();
-        if (this.routes[i + 7] > 0.5) {
-          const heading = Math.atan2(by - ay, bx - ax);
-          ctx.setLineDash([]);
-          ctx.beginPath();
-          ctx.moveTo(bx - 9 * Math.cos(heading - 0.56), by - 9 * Math.sin(heading - 0.56));
-          ctx.lineTo(bx, by);
-          ctx.lineTo(bx - 9 * Math.cos(heading + 0.56), by - 9 * Math.sin(heading + 0.56));
-          ctx.stroke();
-        }
+        ctx.strokeStyle = this.routes[i + 6] > 0.5 ? '#d2a36f'
+          : ['#ebd5a5', '#f0826a', '#8db7d2'][Math.round(this.routes[i + 4])] ?? '#ebd5a5';
+        ctx.lineWidth = width;
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  private drawArtilleryTargets(ctx: CanvasRenderingContext2D, view: MapView, distance: number): void {
+    const fade = Math.min(1, (7_200 - distance) / 2_700);
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (const offset of view.copies) {
+      for (let i = 0; i < this.artilleryTargets.length; i += 8) {
+        const segment = this.screenSegment(this.artilleryTargets, i, view, offset);
+        if (!segment) continue;
+        const [ax, ay, bx, by] = segment;
+        const length = Math.hypot(bx - ax, by - ay);
+        if (length < 2) continue;
+        const tip = Math.min(12, length * 0.35);
+        const dx = (bx - ax) / length * tip;
+        const dy = (by - ay) / length * tip;
+        const selected = this.artilleryTargets[i + 4] > 0.5;
+        const color = selected ? '#f2845d' : '#cc5643';
+        ctx.globalAlpha = fade * (selected ? 0.98 : 0.72);
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx - dx * 0.65, by - dy * 0.65);
+        ctx.strokeStyle = '#431c16';
+        ctx.lineWidth = selected ? 5 : 4;
+        ctx.stroke();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = selected ? 2.75 : 1.8;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.lineTo(bx - dx - dy * 0.48, by - dy + dx * 0.48);
+        ctx.lineTo(bx - dx + dy * 0.48, by - dy - dx * 0.48);
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
       }
     }
     ctx.restore();
