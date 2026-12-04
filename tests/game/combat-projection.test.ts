@@ -3,6 +3,7 @@ import { stepCombat } from '../../src/game/combat';
 import { GAME_STATE_VERSION, emptyStockpile, type GameState } from '../../src/game/game-state';
 import { buildLandGraph } from '../../src/game/movement/graph';
 import { projectArmyView } from '../../src/game/player-view';
+import { issueAttack } from '../../src/game/commands/attack';
 import type { SimContext } from '../../src/game/sim-context';
 import { makeGroup, stackHp, type ArmyStack } from '../../src/game/units/army';
 import type { WorldData } from '../../src/game/world-data';
@@ -14,7 +15,7 @@ function army(id: string, ownerCountryId: number, x: number, node: number): Army
   };
 }
 
-function context(): SimContext {
+function context(fogOfWar = false): SimContext {
   const attackers = army('attackers', 1, 100, 0);
   attackers.status = 'moving';
   attackers.stance = 'attack';
@@ -36,7 +37,7 @@ function context(): SimContext {
   };
   const state: GameState = {
     version: GAME_STATE_VERSION, seed: 1, scenarioId: 'OP-1939-01', mode: 'campaign',
-    fogOfWar: false, economyEnabled: false,
+    fogOfWar, economyEnabled: false,
     clock: { gameTimeHours: 0, startDate: 'x' }, simulationTick: 1,
     countries: {
       1: { id: 1, name: 'A', color: '#fff', controller: 'player', stockpile: emptyStockpile(), income: emptyStockpile(), industryCapacity: 1 },
@@ -50,6 +51,42 @@ function context(): SimContext {
 }
 
 describe('authoritative combat projection', () => {
+  it('lets artillery bombard an unidentified contact and projects its actual fire rate', () => {
+    const ctx = context(true);
+    const { attackers, defenders } = ctx.state.armies;
+    attackers.status = 'idle';
+    attackers.units = [makeGroup('artillery', 2)];
+    attackers.order = null;
+    defenders.x = attackers.x + 120;
+    expect(projectArmyView(ctx.state, ctx.world, 1, defenders.id)).toMatchObject({
+      contact: 'contact', composition: null,
+    });
+    expect(issueAttack(ctx, {
+      type: 'attackArmy', countryId: 1, armyId: attackers.id,
+      target: { kind: 'army', armyId: defenders.id },
+    }).ok).toBe(true);
+
+    const before = stackHp(defenders);
+    stepCombat(ctx, 0.01);
+    const projected = projectArmyView(ctx.state, ctx.world, 1, attackers.id)!;
+    expect(projected.battleFronts).toEqual([]);
+    expect(projected.artillery?.targetArmyId).toBe(defenders.id);
+    expect(projected.artillery?.outgoingDamagePerGameHour).toBeCloseTo((before - stackHp(defenders)) / 0.01, 8);
+    expect(before).toBeGreaterThan(stackHp(defenders));
+    expect(projectArmyView(ctx.state, ctx.world, 1, defenders.id)?.composition).toBeNull();
+
+    attackers.artillery!.targetArmyId = null;
+    attackers.artillery!.manualTarget = false;
+    defenders.x = attackers.x + 60;
+    stepCombat(ctx, 0.01);
+    expect(projectArmyView(ctx.state, ctx.world, 1, attackers.id)?.artillery?.targetArmyId).toBe(defenders.id);
+    expect(projectArmyView(ctx.state, ctx.world, 1, defenders.id)?.composition?.hp).toBe(stackHp(defenders));
+
+    defenders.x = attackers.x + 400;
+    stepCombat(ctx, 0.01);
+    expect(projectArmyView(ctx.state, ctx.world, 1, attackers.id)?.artillery?.outgoingDamagePerGameHour).toBeUndefined();
+  });
+
   it('projects the exact current damage rates used by the next combat step', () => {
     const ctx = context();
     stepCombat(ctx, 0);

@@ -8,6 +8,9 @@ describe('SQLite authentication store', () => {
   it('hashes passwords, treats usernames case-insensitively, and authenticates', async () => {
     const store = new AuthStore();
     const account = await store.register('FieldMarshal', 'correct horse battery');
+    expect(store.accountUsernames([account.id, 'missing-account'])).toEqual([
+      { accountId: account.id, username: 'FieldMarshal' },
+    ]);
     expect(account.passwordHash).not.toContain('correct horse battery');
     expect(account.passwordSalt.length).toBeGreaterThan(10);
     await expect(store.register('fieldmarshal', 'another password')).rejects.toThrow(/already/i);

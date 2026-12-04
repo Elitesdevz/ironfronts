@@ -39,9 +39,9 @@ export function routeToRoadPosition(
     const forward = point.distanceAlongEdge >= start;
     const to = forward ? road.to : road.from;
     const from = forward ? road.from : road.to;
-    if (to === occupied.from || !allowed || allowed(from, to)) {
-      const distance = forward ? point.distanceAlongEdge : road.length - point.distanceAlongEdge;
-      const startDistance = forward ? start : road.length - start;
+    const distance = forward ? point.distanceAlongEdge : road.length - point.distanceAlongEdge;
+    const startDistance = forward ? start : road.length - start;
+    if (!allowed || allowed(from, to, { edgeId: road.id, startDistance, endDistance: distance })) {
       choices.push({ path: Math.abs(distance - startDistance) <= 1e-6 ? [army.graphNodeId] : [army.graphNodeId, to],
         roadDestination: { edgeId: road.id, from, to, distanceAlongEdge: distance },
         hours: landRoadHours(ctx, army, graph, from, to, wars, startDistance, distance) });
@@ -52,7 +52,8 @@ export function routeToRoadPosition(
     [road.from, road.to, point.distanceAlongEdge],
     [road.to, road.from, road.length - point.distanceAlongEdge],
   ]) {
-    if (distance > 1e-6 && allowed && !allowed(from, to)) continue;
+    if (distance > 1e-6 && allowed
+      && !allowed(from, to, { edgeId: road.id, startDistance: 0, endDistance: distance })) continue;
     const base = routeFromArmy(ctx, army, from, allowed, graph, cost);
     if (!base) continue;
     choices.push({ path: distance <= 1e-6 ? base : [...base, to],

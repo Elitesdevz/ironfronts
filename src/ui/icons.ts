@@ -36,6 +36,7 @@ export type IconName =
   | 'funds' | 'manpower' | 'food' | 'metal' | 'oil' | 'industry'
   | 'mode-strategic' | 'mode-political' | 'mode-diplomacy' | 'mode-terrain'
   | 'diplomacy' | 'economy' | 'objectives' | 'events' | 'provinces' | 'trade'
+  | 'nav-technology' | 'nav-diplomacy' | 'nav-trade' | 'nav-economy' | 'nav-objectives'
   | 'close' | 'focus' | 'expand' | 'system' | 'rally'
   | 'weather-clear' | 'weather-rain'
   | 'note-warning' | 'note-combat' | 'note-completed' | 'note-diplomacy' | 'note-information'
@@ -75,6 +76,11 @@ const ICONS: Record<IconName, IconDef> = {
   events: { kind: 'svg', value: svg('event') },
   provinces: { kind: 'svg', value: svg('provinces') },
   trade: { kind: 'svg', value: svg('trade') },
+  'nav-technology': { kind: 'img', value: ironfrontsPng('nav-technology') },
+  'nav-diplomacy': { kind: 'img', value: ironfrontsPng('nav-diplomacy') },
+  'nav-trade': { kind: 'img', value: ironfrontsPng('nav-trade') },
+  'nav-economy': { kind: 'img', value: ironfrontsPng('nav-economy') },
+  'nav-objectives': { kind: 'img', value: ironfrontsPng('nav-objectives') },
   rally: { kind: 'img', value: png('focus-rally') },
   close: { kind: 'svg', value: svg('close') },
   focus: { kind: 'svg', value: svg('focus') },

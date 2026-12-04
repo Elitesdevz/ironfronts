@@ -7,7 +7,9 @@ import { connectGame } from './auth-api';
 import { applyDelta } from './replica-store';
 import { InterpolatedGameClock, type GameClockReading } from './game-clock';
 
-type ResultCallback = (ok: boolean, reason?: string, wars?: readonly number[], appliedRevision?: number) => void;
+type ResultCallback = (
+  ok: boolean, reason?: string, wars?: readonly number[], appliedRevision?: number, armyId?: string,
+) => void;
 interface PendingCommand { timer: number; settle: ResultCallback; startedAt: number; commandType: string }
 type DiagnosticFields = Record<string, string | number | boolean | null>;
 export type ConnectionStatus = 'connecting' | 'ready' | 'resyncing' | 'disconnected' | 'closed' | 'incompatible';
@@ -219,7 +221,7 @@ export class GameConnection extends EventTarget {
               milliseconds: performance.now() - pending.startedAt,
               appliedRevision: message.appliedRevision ?? null, reason: message.reason ?? null,
             });
-            pending.settle(message.ok, message.reason, message.requiredWarCountryIds, message.appliedRevision);
+            pending.settle(message.ok, message.reason, message.requiredWarCountryIds, message.appliedRevision, message.armyId);
           }
         } else if (message.type === 'event') this.emitEvent(message.event);
         else if (message.type === 'clockSync') {

@@ -15,6 +15,7 @@
  */
 
 import { COUNTRY_FLAG } from '../../scripts/assets/flag-registry.mjs';
+import { bindTooltip } from './tooltip';
 
 const flagUrls = import.meta.glob('./assets/flags/*.svg', {
   eager: true, query: '?url', import: 'default',
@@ -67,4 +68,17 @@ export function createFlag(
     el.style.setProperty('--standard', color || '#8a8f88');
   }
   return el;
+}
+
+export function createCountryFlag(
+  country: string | null, color: string, variant: 'command' | 'inline', username?: string,
+): HTMLElement {
+  const flag = createFlag(country, color, variant);
+  if (!country) return flag;
+  flag.removeAttribute('aria-hidden');
+  flag.setAttribute('role', 'img');
+  flag.setAttribute('aria-label', username ? `${country}, player ${username}` : country);
+  flag.tabIndex = 0;
+  bindTooltip(flag, { title: country, description: username });
+  return flag;
 }

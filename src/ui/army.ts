@@ -9,12 +9,11 @@ import { formatDamageRate } from './combat-format';
  */
 
 import { createIcon, iconMarkup, type IconName } from './icons';
-import { roundDisplayedHp, summarizeBattleFronts, type BattleSidePresentation } from './army-presentation';
+import { roundDisplayedHp, summarizeBattleFronts, topCombatProfileRows, type BattleSidePresentation } from './army-presentation';
 import { bindTooltip, type TooltipContent } from './tooltip';
 import { createUnitPortrait, UNIT_ROLE_NOTE } from './unit-portraits';
 import { createRankInsignia, catalogueLevel } from './rank-insignia';
-import { createFlag } from './flags';
-import { stanceModifiers } from '../game/combat/stance';
+import { createCountryFlag } from './flags';
 import { COMBAT_FRONTAGE } from '../game/combat/constants';
 import { formatEta } from './shell/dom';
 import type { ArmyActivityKind, ArmyStackView, CombatStatus } from './ui-state';
@@ -172,13 +171,14 @@ export function renderSelectedArmyPanel(
   const unitScroll = sameArmy ? host.querySelector<HTMLElement>('.ifg-army-panel__units')?.scrollTop ?? 0 : 0;
   const bodyScroll = sameArmy ? host.querySelector<HTMLElement>('.ifg-army-panel__body')?.scrollTop ?? 0 : 0;
   host.dataset.armyId = army.id;
-  host.style.setProperty('--army-country', army.countryColor);
   host.dataset.combat = army.combat;
   const header = node('header', 'ifg-army-panel__header');
   const identity = node('span', 'ifg-army-panel__identity');
   const nameLabel = node('strong', 'ifg-army-panel__name', army.name);
   identity.append(nameLabel);
   const battle = army.combat === 'engaged' ? summarizeBattleFronts(army.battleFronts) : null;
+  const bombardmentRate = army.combat === 'idle' ? army.artillery?.outgoingDamagePerGameHour : undefined;
+  const bombarding = bombardmentRate !== undefined;
   const activityKind = army.activityKind ?? (army.combat === 'engaged' ? 'combat'
     : army.combat === 'retreating' ? 'retreating' : army.combat === 'moving' ? 'moving' : 'holding');
   const headerActivity = node('section', `ifg-army-panel__header-activity is-${activityKind}`);
@@ -272,10 +272,9 @@ export function renderSelectedArmyPanel(
     node('th', undefined, 'Attack'), node('th', undefined, 'Defence'));
   statHead.append(headingRow);
   const statBody = node('tbody');
-  for (const [key, label] of [['soft', 'Unarmored'], ['light', 'Light armor'], ['heavy', 'Heavy armor'], ['ship', 'Surface ship'], ['submarine', 'Submarine']] as const) {
+  for (const { label, attack, defense } of topCombatProfileRows(army)) {
     const row = node('tr'); row.append(node('th', undefined, label));
-    for (const profile of [army.attack, army.defense]) {
-      const base = army.identified === false ? undefined : profile?.[key];
+    for (const base of [attack, defense]) {
       const value = base === undefined ? undefined : base * combatSpeed;
       const cell = node('td', undefined, value === undefined ? '--' : formatDamageRate(value));
       if (value !== undefined) bindTooltip(cell, () => ({ title: `${value.toLocaleString(undefined, { maximumFractionDigits: 3 })} damage per real hour` }));
@@ -302,7 +301,7 @@ export function renderSelectedArmyPanel(
     }
   }
   const headerControls = node('span', 'ifg-army-panel__header-controls');
-  headerControls.append(createFlag(army.country, army.countryColor, 'command'));
+  headerControls.append(createCountryFlag(army.country, army.countryColor, 'command', army.ownerUsername));
   if (army.supply) {
     const supplyBar = node('span', 'ifg-army-panel__supply-bar');
     supplyBar.setAttribute('role', 'img');
@@ -436,28 +435,31 @@ export function renderSelectedArmyPanel(
   const activity = node('div', 'ifg-army-panel__activity');
   {
     activity.classList.add('ifg-army-panel__activity--combat');
-    const battleHeader = node('div', `ifg-battle__header${battle ? '' : ' is-inactive'}`);
+    const battleHeader = node('div', `ifg-battle__header${battle || bombarding ? '' : ' is-inactive'}`);
     const battleTitle = node('span');
     battleTitle.append(
       node('small', 'ifg-army-panel__eyebrow', 'Combat overview'),
       node('strong', undefined, battle
         ? battle.role === 'mixed' ? 'Contested battle' : battle.role === 'attack' ? 'Offensive' : 'Defensive line'
-        : 'Not engaged'),
+        : bombarding ? 'Bombarding' : 'Not engaged'),
     );
     battleHeader.append(
       battleTitle,
-      node('span', 'ifg-battle__front-count', battle ? `${battle.frontCount} ${battle.frontCount === 1 ? 'front' : 'fronts'}` : 'No active front'),
+      node('span', 'ifg-battle__front-count', battle
+        ? `${battle.frontCount} ${battle.frontCount === 1 ? 'front' : 'fronts'}`
+        : bombarding ? 'Ranged fire' : 'No active front'),
     );
 
     const battleSides = node('div', 'ifg-battle__sides');
       const appendSide = (
-        label: string, side: BattleSidePresentation | null, tone: 'friendly' | 'enemy',
+        label: string, side: Pick<BattleSidePresentation, 'hp' | 'baselineHp' | 'healthPercent'> | null,
+        tone: 'friendly' | 'enemy', unknownHp = '---',
     ): void => {
       const row = node('article', `ifg-battle-side ifg-battle-side--${tone}${side ? '' : ' is-inactive'}`);
       const sideHeader = node('div', 'ifg-battle-side__header');
       sideHeader.append(
         node('strong', undefined, label),
-        node('b', undefined, side ? `${roundDisplayedHp(side.hp)} / ${roundDisplayedHp(side.baselineHp)} HP` : '---'),
+        node('b', undefined, side ? `${roundDisplayedHp(side.hp)} / ${roundDisplayedHp(side.baselineHp)} HP` : unknownHp),
       );
       const healthTrack = node('span', 'ifg-battle-side__health');
       healthTrack.setAttribute('role', 'progressbar');
@@ -474,18 +476,20 @@ export function renderSelectedArmyPanel(
     const friendlySide = battle?.friendly ?? (army.identified === false || army.hp === undefined || army.maxHp === undefined
       ? null : {
         hp: army.hp, baselineHp: army.maxHp,
-        healthPercent: Math.round(army.health * 100), damagePerGameHour: 0,
+        healthPercent: Math.round(army.health * 100),
       });
-    const enemySide = battle?.enemy ?? null;
+    const targetHealth = bombarding ? army.artillery?.targetHealth : undefined;
+    const enemySide = battle?.enemy ?? (targetHealth ? {
+      hp: targetHealth.hp,
+      baselineHp: targetHealth.maxHp,
+      healthPercent: targetHealth.maxHp > 0 ? Math.round(100 * targetHealth.hp / targetHealth.maxHp) : 0,
+    } : null);
     appendSide(army.own ? 'Your forces' : 'Selected forces', friendlySide, army.own ? 'friendly' : 'enemy');
-    appendSide(army.own ? 'Enemy forces' : 'Opposing forces', enemySide, army.own ? 'enemy' : 'friendly');
+    appendSide(army.own ? 'Enemy forces' : 'Opposing forces', enemySide, army.own ? 'enemy' : 'friendly',
+      bombarding ? '??' : '---');
 
     activity.append(battleHeader, battleSides);
     const fronts = army.battleFronts ?? [];
-    const averageModifier = (key: 'supply' | 'protection'): number | null => fronts.length
-      ? fronts.reduce((sum, front) => sum + front.friendlyModifiers[key], 0) / fronts.length : null;
-    const supply = averageModifier('supply') ?? army.supply?.effectiveness ?? 1;
-    const protection = averageModifier('protection') ?? stanceModifiers(army.stance).damageTaken / supply;
     const frontageUsed = fronts.length
       ? fronts.reduce((sum, front) => sum + front.friendlyModifiers.frontageUsed, 0)
       : Math.min(COMBAT_FRONTAGE, army.unitCount);
@@ -500,10 +504,12 @@ export function renderSelectedArmyPanel(
       bindTooltip(item, () => ({ title: label, description, status: value }));
       battleStats.append(item);
     };
-    stat('stat-attack', 'Outgoing damage', battle ? formatDamageRate(battle.outgoingDamagePerGameHour * combatSpeed) : '---',
-      'HP dealt to enemy forces per real hour during this battle.');
-    stat('stat-defence', 'Incoming damage', battle ? formatDamageRate(battle.incomingDamagePerGameHour * combatSpeed) : '---',
-      'HP your forces are expected to lose per real hour during this battle.');
+    const outgoing = battle?.outgoingDamagePerGameHour ?? bombardmentRate;
+    const incoming = battle?.incomingDamagePerGameHour ?? (bombarding ? 0 : undefined);
+    stat('stat-attack', 'Outgoing damage', outgoing === undefined ? '---' : formatDamageRate(outgoing * combatSpeed),
+      bombarding ? 'HP dealt to the targeted force per real hour.' : 'HP dealt to enemy forces per real hour during this battle.');
+    stat('stat-defence', 'Incoming damage', incoming === undefined ? '---' : formatDamageRate(incoming * combatSpeed),
+      bombarding ? 'Incoming damage from this bombardment.' : 'HP your forces are expected to lose per real hour during this battle.');
     stat('stat-speed', 'Estimated resolution', battle?.estimatedRealSeconds == null ? '---' : formatEta(battle.estimatedRealSeconds),
       'Estimated time remaining at the current combat speed.');
     stat('stat-health', 'Friendly losses', battle ? String(roundDisplayedHp(battle.friendlyCasualties)) : '---',
@@ -512,15 +518,9 @@ export function renderSelectedArmyPanel(
       'Enemy HP lost since this battle began.');
     stat('stat-troops', 'Frontage', `${frontageUsed}/${frontageLimit}`,
       battle ? 'Troops committed across active fronts versus their frontage limit.' : 'Potential frontage if this army enters combat.');
-    stat('supply', 'Supply effectiveness', `${Math.round(supply * 100)}%`,
-      'Supply multiplier used for combat output and defence.');
-    stat('stat-defence', 'Damage taken multiplier', `×${protection.toFixed(2)}`,
-      'Combined stance and supply effect on incoming damage; lower is better.');
-    stat('cmd-retreat', 'Safe retreat routes', battle ? String(army.legalRetreatExits?.length ?? 0) : '---',
-      'Routes available to withdraw this army from close combat.');
     activity.append(battleStats);
   }
-  if (army.artillery?.targetArmyId) {
+  if (!bombarding && army.artillery?.targetArmyId) {
     activity.append(node('span', undefined,
       `${army.artillery.manualTarget ? 'Selected' : 'Automatic'} ${army.domain === 'naval' && army.artillery.range <= 26 ? 'naval engagement' : 'continuous bombardment'}: ${army.artillery.targetArmyId}`));
   }

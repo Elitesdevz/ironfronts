@@ -1,10 +1,17 @@
 import type { SimContext } from '../sim-context';
-import type { ArmyStack } from '../units/army';
+import type { ArmyStack, MoveOrder } from '../units/army';
 import { wrappedDistance } from '../geometry';
-import { findPath, pathLength, type EdgeAllowed, type EdgeCost } from './pathfind';
+import { findPath, pathLength, type EdgeAllowed, type EdgeCost, type RoadSegment } from './pathfind';
 import { edgeDistanceAtPoint, edgeIdBetween, type LandGraph } from './graph';
 
 export const ARRIVAL_DISTANCE = 0.01;
+
+interface OccupiedRoad {
+  edgeId: number;
+  from: number;
+  to: number;
+  distanceAlongEdge: number;
+}
 
 export function armyAtNode(ctx: SimContext, army: ArmyStack, node = army.graphNodeId): boolean {
   return node >= 0 && node < ctx.graph.nodeCount && wrappedDistance(
@@ -13,9 +20,7 @@ export function armyAtNode(ctx: SimContext, army: ArmyStack, node = army.graphNo
 }
 
 /** Physical edge persists through stop, split, combat and order replacement. */
-export function occupiedEdge(ctx: SimContext, army: ArmyStack): {
-  edgeId: number; from: number; to: number; distanceAlongEdge: number;
-} | null {
+export function occupiedEdge(ctx: SimContext, army: ArmyStack): OccupiedRoad | null {
   if (armyAtNode(ctx, army)) return null;
   if (army.edge) {
     const edgeId = army.edge.edgeId ?? edgeIdBetween(ctx.graph, army.edge.from, army.edge.to);
@@ -28,6 +33,26 @@ export function occupiedEdge(ctx: SimContext, army: ArmyStack): {
   return next !== undefined && edgeId >= 0
     ? { edgeId, from: army.graphNodeId, to: next,
       distanceAlongEdge: edgeDistanceAtPoint(ctx.graph, edgeId, army.graphNodeId, army.x, army.z) } : null;
+}
+
+/** A path can turn back on its first road or stop before reaching its last node. */
+export function routeLeg(
+  graph: LandGraph, startNode: number, to: number, occupied: OccupiedRoad | null = null,
+  destination?: MoveOrder['roadDestination'],
+): { from: number; segment?: RoadSegment } {
+  const from = occupied ? (to === occupied.to ? occupied.from : occupied.to) : startNode;
+  const stop = destination?.from === from && destination.to === to ? destination : undefined;
+  const edgeId = occupied?.edgeId ?? stop?.edgeId;
+  const edge = edgeId === undefined ? undefined : graph.edges?.[edgeId];
+  if (!edge) return { from };
+  const startDistance = occupied
+    ? (from === occupied.from ? occupied.distanceAlongEdge : edge.length - occupied.distanceAlongEdge)
+    : 0;
+  return { from, segment: {
+    edgeId: edge.id,
+    startDistance,
+    endDistance: stop?.edgeId === edge.id ? stop.distanceAlongEdge : edge.length,
+  } };
 }
 
 /** Distance on an occupied edge measured from the canonical `edge.from`. */
@@ -67,8 +92,8 @@ export function routeFromArmy(
   if (!edge) return null;
   const choices: Array<{ path: number[]; cost: number }> = [];
   for (const endpoint of [edge.from, edge.to]) {
-    // Returning to the origin is the only permitted recovery from a blocked edge.
-    if (endpoint !== edge.from && allowed && !allowed(edge.from, edge.to)) continue;
+    const leg = routeLeg(graph, army.graphNodeId, endpoint, edge);
+    if (allowed && !allowed(leg.from, endpoint, leg.segment)) continue;
     const tail = findPath(graph, endpoint, goal, allowed, edgeCost);
     if (!tail) continue;
     const tailCost = edgeCost
@@ -90,10 +115,15 @@ export function routeFromArmy(
   return choices[0]?.path ?? null;
 }
 
-export function leadingEdgeValid(ctx: SimContext, army: ArmyStack, next: number, allowed: EdgeAllowed): boolean {
+export function leadingEdgeValid(
+  ctx: SimContext, army: ArmyStack, next: number, allowed: EdgeAllowed,
+  destination?: MoveOrder['roadDestination'],
+): boolean {
   const edge = occupiedEdge(ctx, army);
-  if (edge) return (next === edge.from || next === edge.to)
-    && ctx.graph.adjacency[edge.from]?.includes(edge.to)
-    && (next === edge.from || allowed(edge.from, edge.to));
-  return Boolean(ctx.graph.adjacency[army.graphNodeId]?.includes(next)) && allowed(army.graphNodeId, next);
+  if (edge) {
+    if ((next !== edge.from && next !== edge.to) || !ctx.graph.adjacency[edge.from]?.includes(edge.to)) return false;
+    if (army.status === 'retreating' && next === edge.from) return true;
+  } else if (!ctx.graph.adjacency[army.graphNodeId]?.includes(next)) return false;
+  const leg = routeLeg(ctx.graph, army.graphNodeId, next, edge, destination);
+  return allowed(leg.from, next, leg.segment);
 }

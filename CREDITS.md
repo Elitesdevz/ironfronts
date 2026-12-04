@@ -62,6 +62,22 @@ centered on 256x256 transparent RGBA canvases for runtime use.
 | `src/ui/assets/icons/ironfronts/command-split.png` | Split command |
 | `src/ui/assets/icons/ironfronts/command-stop.png` | Stop command |
 
+#### Command sidebar icons
+
+OpenAI's built-in image generator produced the five sidebar icons for Ironfronts. The transparent artwork was trimmed and downscaled onto 128 × 128 px canvases.
+
+Each icon used this prompt with the corresponding subject from the table.
+
+> Create one square game UI icon for the Ironfronts WWII strategy game's sidebar. [Subject] Center a single balanced silhouette occupying most of the square with ample even transparent margins. Hand-painted strategy game inventory art, gently three-quarter front view, restrained weathered materials, warm ivory and aged brass highlights, confident dark outlines and strong contrast against olive-charcoal. Distinct simple forms must read clearly at 28 pixels. No frame, no backdrop, no floor, no shadow outside the silhouette, no text, no numbers, no logos, no watermark. Isolated on a truly transparent background.
+
+| Runtime file | Subject |
+|---|---|
+| `src/ui/assets/icons/ironfronts/nav-technology.png` | A vintage machined steel cog with a compact brass engineer’s drafting compass in front |
+| `src/ui/assets/icons/ironfronts/nav-diplomacy.png` | A single pale tan folded diplomatic envelope with a deep red circular wax seal |
+| `src/ui/assets/icons/ironfronts/nav-trade.png` | A small olive-brown wooden cargo crate with two compact brushed-brass arrows pointing in opposite directions in front |
+| `src/ui/assets/icons/ironfronts/nav-economy.png` | A small stack of antique brass coins with one large coin resting against the front at an angle |
+| `src/ui/assets/icons/ironfronts/nav-objectives.png` | A compact 1940s olive and brass field clipboard holding a pale sheet with two bold checkmarks |
+
 #### Strategic army-counter art
 
 **Source:** Original Ironfronts assets generated with OpenAI's built-in image

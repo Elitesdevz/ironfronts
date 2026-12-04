@@ -86,6 +86,52 @@ describe('canonical road movement', () => {
     expect(army.edge).toMatchObject({ edgeId: 0, distanceAlongEdge: 50 });
   });
 
+  it('only asks for war when the clicked road segment crosses the border', () => {
+    const base = context();
+    const ctx = { ...base, world: { ...base.world, provinceAt: (x: number) => x < 50 ? 1 : 2 } };
+    const army = ctx.state.armies.a;
+    army.order = null;
+    army.status = 'idle';
+    ctx.state.countries[2] = { ...ctx.state.countries[1], id: 2, name: 'B', controller: 'neutral' };
+    ctx.state.provinceOwners[2] = 2;
+
+    expect(issueMoveOrder(ctx, army.id, 40, 100).ok).toBe(true);
+    stepMovement(ctx, 10);
+    expect([army.x, army.z]).toEqual([40, 100]);
+
+    expect(issueMoveOrder(ctx, army.id, 20, 100).ok).toBe(true);
+    stepMovement(ctx, 1);
+    expect([army.x, army.z]).toEqual([20, 100]);
+    expect(ctx.state.relations).toEqual({});
+
+    expect(issueMoveOrder(ctx, army.id, 60, 100)).toMatchObject({ ok: false, requiredWarCountryIds: [2] });
+    expect(ctx.state.relations).toEqual({});
+    expect(issueMoveOrder(ctx, army.id, 60, 100, 'move', undefined, [2]).ok).toBe(true);
+    stepMovement(ctx, 1);
+    expect([army.x, army.z]).toEqual([60, 100]);
+  });
+
+  it('includes transit territory before a partial stop and excludes territory past it', () => {
+    const base = context();
+    const ctx = { ...base, world: { ...base.world, provinceAt: (x: number) => (
+      x >= 70 ? 3 : x >= 10 && x < 30 ? 2 : 1
+    ) } };
+    const army = ctx.state.armies.a;
+    army.order = null;
+    army.status = 'idle';
+    for (const id of [2, 3]) {
+      ctx.state.countries[id] = { ...ctx.state.countries[1], id, name: `Country ${id}`, controller: 'neutral' };
+      ctx.state.provinceOwners[id] = id;
+    }
+
+    expect(issueMoveOrder(ctx, army.id, 40, 100)).toMatchObject({ ok: false, requiredWarCountryIds: [2] });
+    expect(ctx.state.relations).toEqual({});
+    expect(issueMoveOrder(ctx, army.id, 40, 100, 'move', undefined, [2]).ok).toBe(true);
+    stepMovement(ctx, 10);
+    expect([army.x, army.z]).toEqual([40, 100]);
+    expect(ctx.state.relations).toEqual({ '1:2': 'war' });
+  });
+
   it('projects the accepted route geometry for active movement and an attack paused by combat', () => {
     const { state: base, world, graph } = context();
     const state = { ...base, fogOfWar: true };

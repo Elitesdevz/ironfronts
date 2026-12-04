@@ -58,7 +58,9 @@ export function revalidateOrder(session: SimContext, army: ArmyStack, order: Mov
     ? (targetArmy.edge?.to ?? targetArmy.order?.path[0] ?? targetArmy.graphNodeId)
     : nearestNode(merged, targetX, targetZ, 600, merged.component[army.graphNodeId]);
   const nextInvalid = nextIsSea
-    || (order.path.length > 0 && !leadingEdgeValid(session, army, order.path[0], edgeAllowed));
+    || (order.path.length > 0 && !leadingEdgeValid(
+      session, army, order.path[0], edgeAllowed, order.path.length === 1 ? order.roadDestination : undefined,
+    ));
   const pursuitChanged = order.target?.kind === 'army'
     && targetNode >= 0 && order.path[order.path.length - 1] !== targetNode;
   if (!nextInvalid && !pursuitChanged) return;

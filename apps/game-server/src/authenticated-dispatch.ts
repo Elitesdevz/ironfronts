@@ -134,6 +134,7 @@ export function createAuthenticatedDispatch(options: GameplayGatewayOptions, tra
     const acknowledgement: ServerMessage = {
       type: 'commandAck', commandId: message.commandId, ok: result.ok,
       ...(result.ok ? { appliedRevision: connection.revision } : {}),
+      ...(result.ok && result.armyId ? { armyId: result.armyId } : {}),
       ...(result.reason ? { reason: result.reason } : {}),
       ...(result.requiredWarCountryIds?.length
         ? { requiredWarCountryIds: result.requiredWarCountryIds } : {}),

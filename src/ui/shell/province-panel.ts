@@ -1,7 +1,7 @@
 import { INDUSTRY_BONUSES } from '../../game/economy/industry';
-import { createFlag } from '../flags';
+import { createCountryFlag } from '../flags';
 import { createIcon, RESOURCE_ICON, type IconName } from '../icons';
-import { groupQueueItems, type QueueGroup } from '../queue-presentation';
+import type { ProvinceQueueKind } from '@ironfronts/protocol';
 import { bindTooltip } from '../tooltip';
 import { createUnitPortrait, UNIT_ROLE_NOTE } from '../unit-portraits';
 import { createCatalogDossier, BUILDING_ICON } from '../catalog-dossier';
@@ -9,6 +9,7 @@ import { createRankInsignia, catalogueLevel } from '../rank-insignia';
 import type { QueueItem, StrategicUiState, UiStore } from '../ui-state';
 import type { GameUiActions } from './actions';
 import { el, formatEta, numberFormat } from './dom';
+import { createProvinceQueue } from './province-queue';
 
 /** Mirrors game/phase.ts's PHASE_LABELS — kept local rather than imported
  *  since the UI only ever sees the projected tier number, never game-core. */
@@ -45,127 +46,14 @@ const FACILITY_NOTE: Record<string, string> = {
   missileSite: 'Stockpiles strategic warheads and launches strikes within range.',
 };
 
-interface QueueSlot {
-  readonly root: HTMLDivElement;
-  readonly mask: HTMLSpanElement;
-  readonly count: HTMLSpanElement;
-  readonly meta: HTMLDivElement;
-  readonly percent: HTMLSpanElement;
-  readonly eta: HTMLSpanElement;
-  readonly bar: HTMLDivElement;
-  readonly fill: HTMLElement;
-  item: QueueGroup;
-}
-
-interface QueueView {
-  readonly slots: Map<string, QueueSlot>;
-  orderKey: string;
-}
-
-const queueViews = new WeakMap<HTMLElement, QueueView>();
-
-function createQueueSlot(
-  item: QueueGroup, thumbFor: (id: string, label: string) => HTMLElement,
-): QueueSlot {
-  const root = el('div', 'ifg-queue__item');
-  root.setAttribute('role', 'listitem');
-
-  const portrait = el('div', 'ifg-queue__portrait');
-  const mask = el('span', 'ifg-queue__progress-mask');
-  mask.setAttribute('aria-hidden', 'true');
-  const count = el('span', 'ifg-queue__count');
-  count.setAttribute('aria-hidden', 'true');
-  portrait.append(thumbFor(item.id, item.label), mask, count);
-
-  const percent = el('span', 'ifg-queue__percent');
-  const eta = el('span', 'ifg-queue__eta');
-  const status = el('div', 'ifg-queue__status');
-  status.append(percent, eta);
-  const bar = el('div', 'ifg-queue__bar');
-  bar.setAttribute('role', 'progressbar');
-  bar.setAttribute('aria-valuemin', '0');
-  bar.setAttribute('aria-valuemax', '100');
-  const fill = el('i');
-  bar.append(fill);
-  const meta = el('div', 'ifg-queue__meta');
-  meta.append(status, bar);
-  root.append(portrait, meta);
-
-  const slot: QueueSlot = { root, mask, count, meta, percent, eta, bar, fill, item };
-  bindTooltip(root, () => {
-    const current = slot.item;
-    const queued = current.count > 1 ? ` · ${current.count - 1} queued` : '';
-    return {
-      title: current.label,
-      status: current.active
-        ? `${Math.round(current.progress * 100)}% · ${formatEta(current.etaSeconds)} left${queued}`
-        : current.count > 1 ? `${current.count} queued` : 'Queued',
-    };
-  });
-  return slot;
-}
-
-/**
- * Update persistent queue slots in place. Progress ticks never replace the
- * artwork or fill nodes, so the clipped overlay and bar can move smoothly.
- */
-function updateQueue(
-  container: HTMLElement, items: readonly import('../ui-state').QueueItem[],
-  thumbFor: (id: string, label: string) => HTMLElement,
-): void {
-  const grouped = groupQueueItems(items);
-  let view = queueViews.get(container);
-  if (!view) {
-    view = { slots: new Map(), orderKey: '' };
-    queueViews.set(container, view);
-  }
-
-  const liveKeys = new Set(grouped.map((item) => item.key));
-  for (const key of view.slots.keys()) {
-    if (!liveKeys.has(key)) view.slots.delete(key);
-  }
-
-  const roots = grouped.map((item) => {
-    let slot = view.slots.get(item.key);
-    if (!slot) {
-      slot = createQueueSlot(item, thumbFor);
-      view.slots.set(item.key, slot);
-    }
-    slot.item = item;
-
-    const progress = Math.max(0, Math.min(100, Math.round(item.progress * 100)));
-    slot.root.classList.toggle('is-active', item.active);
-    slot.root.classList.toggle('is-queued', !item.active);
-    slot.root.dataset.count = String(item.count);
-    slot.meta.hidden = !item.active;
-    slot.count.hidden = item.count < 2;
-    slot.count.textContent = `×${item.count}`;
-    slot.mask.style.transform = `translateY(${item.active ? progress : 0}%)`;
-    slot.fill.style.width = `${progress}%`;
-    slot.percent.textContent = `${progress}%`;
-    slot.eta.textContent = `${formatEta(item.etaSeconds)} left`;
-    slot.bar.setAttribute('aria-valuenow', String(progress));
-    slot.bar.setAttribute('aria-label', `${item.label} progress`);
-    slot.root.setAttribute('aria-label', item.active
-      ? `${item.label}, ${progress} percent, ${formatEta(item.etaSeconds)} remaining${item.count > 1 ? `, ${item.count - 1} more queued` : ''}`
-      : `${item.label}, ${item.count > 1 ? `${item.count} orders queued` : 'queued'}`);
-    return slot.root;
-  });
-
-  const nextOrderKey = grouped.map((item) => item.key).join('|');
-  if (view.orderKey !== nextOrderKey) {
-    container.replaceChildren(...roots);
-    view.orderKey = nextOrderKey;
-  }
-}
-
 export function createProvincePanel(
   store: Pick<UiStore, 'get'>,
-  actions: Pick<GameUiActions, 'clearSelection' | 'focusSelected' | 'produceUnit' | 'buildStructure'>,
+  actions: Pick<GameUiActions, 'clearSelection' | 'focusSelected' | 'produceUnit' | 'buildStructure' | 'cancelProvinceOrder'>,
   dossier: ReturnType<typeof createCatalogDossier>,
 ) {
+  const selection = el('div', 'ifg-province-selection');
+  selection.hidden = true;
   const provinceCard = el('section', 'ifg-card ifg-card--province');
-  provinceCard.hidden = true;
   provinceCard.setAttribute('aria-live', 'polite');
 
   const pvName = el('strong', 'ifg-card__title', '');
@@ -178,8 +66,8 @@ export function createProvincePanel(
   pvClose.addEventListener('click', () => actions.clearSelection());
 
   const pvFlagHost = el('span', 'ifg-card__flag');
-  const pvHead = el('header', 'ifg-army-panel__header ifg-province-panel__header');
-  const pvHeadText = el('span', 'ifg-army-panel__identity ifg-province-panel__identity');
+  const pvHead = el('header', 'ifg-province-panel__header');
+  const pvHeadText = el('span', 'ifg-province-panel__identity');
   pvHeadText.append(pvName, pvSub);
 
   // Set/cleared by right-clicking the map (see main.ts) — a read-only status
@@ -204,7 +92,7 @@ export function createProvincePanel(
     pvFocusBtn.disabled = true;
     pvFocusBtn.title = 'Centre map — not available yet';
   }
-  const pvHeaderControls = el('span', 'ifg-army-panel__header-controls ifg-province-panel__header-controls');
+  const pvHeaderControls = el('span', 'ifg-province-panel__header-controls');
   pvHeaderControls.append(pvRally, pvFocusBtn);
   pvHeadText.prepend(pvFlagHost);
   pvHead.append(pvHeadText, pvHeaderControls, pvClose);
@@ -225,14 +113,12 @@ export function createProvincePanel(
   const pvFacChips = el('div', 'ifg-card__facchips');
   const pvFacChipByKey = new Map<string, { card: HTMLElement; level: HTMLElement }>();
   for (const { key, label, icon } of FACILITY_CHIPS) {
-    const card = el('article', 'ifg-facility-card');
+    const card = el('button', 'ifg-facility-card');
+    card.type = 'button';
     card.title = label;
-    card.tabIndex = 0; card.setAttribute('role', 'button');
     const level = el('small', 'ifg-facility-card__level', 'L1');
     card.append(createIcon(icon, 'ifg-facility-card__icon'), el('b', 'ifg-facility-card__name', label), level);
-    const inspect = (): void => dossier.openBuilding(key, Number(level.dataset.level ?? 1));
-    card.addEventListener('click', inspect);
-    card.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); inspect(); } });
+    card.addEventListener('click', () => dossier.openBuilding(key, Number(level.dataset.level ?? 1)));
     pvFacChipByKey.set(key, { card, level });
     pvFacChips.append(card);
   }
@@ -252,73 +138,75 @@ export function createProvincePanel(
   production.append(productionHeading, productionChips);
   let productionKey = '';
 
-  // PRODUCE — real unit queue for an owned province with the right building.
-  const pvProduce = el('div', 'ifg-card__resources ifg-card__queue-section');
-  pvProduce.hidden = true;
-  pvProduce.append(el('small', 'ifg-card__restitle', 'Training'));
-  const pvQueue = el('div', 'ifg-queue ifg-queue--production');
-  pvQueue.setAttribute('role', 'list');
-  pvQueue.setAttribute('aria-label', 'Unit production queue');
-  pvQueue.hidden = true;
-  pvProduce.append(pvQueue);
+  const cancelOrder = (queue: ProvinceQueueKind, orderId: string): void => {
+    const selected = store.get().selectedProvince;
+    if (!selected?.isOwn || selected.commandPending) return;
+    const orders = queue === 'training' ? selected.queue : selected.construction;
+    if (orders?.[0]?.orderId === orderId) actions.cancelProvinceOrder(selected.id, queue, orderId);
+  };
+  const trainingQueue = createProvinceQueue('Training', createIcon('unit-infantry'),
+    (item) => createUnitPortrait(item.id, item.label),
+    (orderId) => cancelOrder('training', orderId));
+  const constructionQueue = createProvinceQueue('Construction', createIcon('structure-plant'),
+    (item) => createIcon(FACILITY_ICON[item.id] ?? 'structure-plant'),
+    (orderId) => cancelOrder('construction', orderId));
 
-  // BUILD — construct a production building in an owned urban province.
-  const pvBuild = el('div', 'ifg-card__resources ifg-card__queue-section');
-  pvBuild.hidden = true;
-  const pvBuildTitle = el('small', 'ifg-card__restitle', 'Build');
-  pvBuild.append(pvBuildTitle);
-  const pvConstruction = el('div', 'ifg-queue ifg-queue--construction');
-  pvConstruction.setAttribute('role', 'list');
-  pvConstruction.setAttribute('aria-label', 'Building construction queue');
-  pvConstruction.hidden = true;
-  pvBuild.append(pvConstruction);
-
+  const pvDetails = el('div', 'ifg-card__province-details');
+  pvDetails.append(pvGrid, production);
   const pvOverview = el('div', 'ifg-card__overview');
-  pvOverview.append(pvFacilities, production);
+  pvOverview.append(pvFacilities);
   const pvActivity = el('div', 'ifg-card__activity');
-  pvActivity.append(pvProduce, pvBuild);
+  pvActivity.append(trainingQueue.element, constructionQueue.element);
   const pvBody = el('div', 'ifg-card__body');
-  pvBody.append(pvGrid, pvOverview, pvActivity);
+  pvBody.append(pvDetails, pvOverview, pvActivity);
   provinceCard.append(pvHead, pvBody);
 
-  // Large, thumb-friendly commands float above the compact card. They open a
-  // client-only chooser and continue to call the existing game actions.
   const pvCommandBar = el('div', 'ifg-province-commands');
   pvCommandBar.hidden = true;
-  const makeProvinceCommand = (label: string, icon: IconName): HTMLButtonElement => {
+  const makeProvinceCommand = (label: string, defaultIcon: IconName) => {
     const button = el('button', `ifg-province-command ifg-province-command--${label.toLowerCase()}`);
     button.type = 'button';
-    button.append(createIcon(icon, 'ifg-province-command__icon'), el('span', 'ifg-province-command__label', label));
+    const artwork = el('span', 'ifg-province-command__artwork');
+    artwork.setAttribute('aria-hidden', 'true');
+    artwork.append(createIcon(defaultIcon));
+    let artworkKey: string = defaultIcon;
+    const copy = el('span', 'ifg-province-command__copy');
+    const detail = el('span', 'ifg-province-command__detail');
+    detail.hidden = true;
+    copy.append(el('span', 'ifg-province-command__label', label), detail);
     const progress = el('span', 'ifg-province-command__progress');
-    progress.append(el('i'));
-    button.append(progress);
-    return button;
-  };
-  const pvTrainCommand = makeProvinceCommand('Train', 'stat-troops');
-  const pvBuildCommand = makeProvinceCommand('Build', 'industry');
-  pvCommandBar.append(pvTrainCommand, pvBuildCommand);
-  const paintProvinceCommand = (
-    button: HTMLButtonElement, defaultLabel: string, defaultIcon: IconName,
-    active: QueueItem | undefined, itemIcon: IconName | undefined,
-  ): void => {
-    const icon = itemIcon ? createIcon(itemIcon, 'ifg-province-command__icon')
-      : active ? createUnitPortrait(active.id, active.label)
-      : createIcon(defaultIcon, 'ifg-province-command__icon');
-    icon.classList.add('ifg-province-command__icon');
-    const label = el('span', 'ifg-province-command__label', active ? active.label : defaultLabel);
-    const progress = el('span', 'ifg-province-command__progress');
+    progress.setAttribute('aria-hidden', 'true');
+    progress.hidden = true;
     const fill = el('i');
-    fill.style.width = `${Math.round((active?.progress ?? 0) * 100)}%`;
     progress.append(fill);
-    if (active) {
-      button.classList.add('is-progressing');
-      button.setAttribute('aria-label', `${active.label}, ${Math.round(active.progress * 100)} percent, ${formatEta(active.etaSeconds)} remaining`);
-    } else {
-      button.classList.remove('is-progressing');
-      button.setAttribute('aria-label', defaultLabel);
-    }
-    button.replaceChildren(icon, label, progress);
+    button.append(artwork, copy, progress);
+
+    const render = (active?: QueueItem, itemIcon?: IconName): void => {
+      const nextArtworkKey = itemIcon ?? (active ? `portrait:${active.id}` : defaultIcon);
+      if (nextArtworkKey !== artworkKey) {
+        artworkKey = nextArtworkKey;
+        artwork.replaceChildren(itemIcon ? createIcon(itemIcon)
+          : active ? createUnitPortrait(active.id, active.label)
+          : createIcon(defaultIcon));
+      }
+      detail.hidden = !active;
+      progress.hidden = !active;
+      if (active) {
+        const percent = Math.round(active.progress * 100);
+        if (detail.textContent !== active.label) detail.textContent = active.label;
+        detail.title = active.label;
+        fill.style.width = `${percent}%`;
+        button.setAttribute('aria-label', `${label}: ${active.label}, ${percent} percent, ${formatEta(active.etaSeconds)} remaining`);
+      } else {
+        button.removeAttribute('aria-label');
+      }
+    };
+    return { button, render };
   };
+  const trainCommand = makeProvinceCommand('Train', 'unit-infantry');
+  const buildCommand = makeProvinceCommand('Build', 'structure-plant');
+  pvCommandBar.append(trainCommand.button, buildCommand.button);
+  selection.append(pvCommandBar, provinceCard);
 
   const pvPicker = el('div', 'ifg-province-picker');
   pvPicker.hidden = true;
@@ -336,16 +224,16 @@ export function createProvincePanel(
   pvPickerCard.append(pvPickerHead, pvPickerList);
   pvPicker.append(pvPickerCard);
   const closeProvincePicker = (): void => { pvPicker.hidden = true; };
-  let optimisticTrain: QueueItem | undefined;
-  let optimisticBuild: QueueItem | undefined;
   pvPickerClose.addEventListener('click', closeProvincePicker);
   pvPicker.addEventListener('click', (event) => { if (event.target === pvPicker) closeProvincePicker(); });
 
   const openProvincePicker = (mode: 'train' | 'build'): void => {
     const selected = store.get().selectedProvince;
-    if (!selected || !selected.isOwn) return;
+    if (!selected?.isOwn || selected.commandPending) return;
     const options = mode === 'train' ? (selected.producible ?? []) : (selected.buildable ?? []);
-    pvPickerTitle.textContent = mode === 'train' ? `Train in ${selected.name}` : `Build in ${selected.name}`;
+    const queued = mode === 'train' ? selected.queue?.length : selected.construction?.length;
+    const action = mode === 'train' ? (queued ? 'Queue training' : 'Train') : (queued ? 'Queue construction' : 'Build');
+    pvPickerTitle.textContent = `${action} in ${selected.name}`;
     pvPicker.setAttribute('aria-label', pvPickerTitle.textContent);
     pvPickerList.replaceChildren(...options.map((option) => {
       const button = el('button', 'ifg-province-picker__option');
@@ -389,14 +277,9 @@ export function createProvincePanel(
       }));
       if (!unavailable) button.addEventListener('click', () => {
         closeProvincePicker();
-        const optimistic: QueueItem = { id: option.id, label: option.name, active: true, progress: 0, etaSeconds: 0 };
         if (mode === 'train') {
-          optimisticTrain = optimistic;
-          paintProvinceCommand(pvTrainCommand, 'Train', 'stat-troops', optimistic, UNIT_PRODUCTION_ICON[family]);
           actions.produceUnit(selected.id, option.id);
         } else {
-          optimisticBuild = optimistic;
-          paintProvinceCommand(pvBuildCommand, 'Build', 'industry', optimistic, FACILITY_ICON[option.id]);
           actions.buildStructure(selected.id, option.id);
         }
       });
@@ -406,136 +289,85 @@ export function createProvincePanel(
     pvPicker.hidden = false;
     pvPickerList.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
   };
-  pvTrainCommand.addEventListener('click', () => openProvincePicker('train'));
-  pvBuildCommand.addEventListener('click', () => openProvincePicker('build'));
-
-  // ---------------- centered selected-army command overlay ----------------
+  trainCommand.button.addEventListener('click', () => openProvincePicker('train'));
+  buildCommand.button.addEventListener('click', () => openProvincePicker('build'));
 
   let pvFlagKey = '';
-  let pvResourceKey = '';
   let selectedProvinceId: number | null = null;
 
   function render(state: Pick<StrategicUiState, 'selectedProvince' | 'countryPhase'>): void {
     const province = state.selectedProvince;
     if ((province?.id ?? null) !== selectedProvinceId) {
       selectedProvinceId = province?.id ?? null;
-      optimisticTrain = undefined;
-      optimisticBuild = undefined;
       closeProvincePicker();
     }
-    provinceCard.hidden = !province;
+    selection.hidden = !province;
     pvCommandBar.hidden = !province?.isOwn;
-    if (!province) closeProvincePicker();
-    if (province) {
-      const ownTag = province.isOwn === true ? ' · Your territory'
-        : province.isOwn === false ? ' · Foreign' : '';
-      pvName.textContent = province.name;
-      pvSub.textContent = `${province.owner} · ${province.terrain}${ownTag}`;
-      provinceCard.classList.toggle('is-foreign', province.isOwn === false);
-      const nextPvFlagKey = `${province.owner}|${province.ownerColor}`;
-      if (nextPvFlagKey !== pvFlagKey) {
-        pvFlagKey = nextPvFlagKey;
-        pvFlagHost.replaceChildren(createFlag(province.owner, province.ownerColor, 'inline'));
-      }
-      // Owner colour drives the panel's left edge, matching the army panel.
-      provinceCard.style.setProperty('--pv-country', province.ownerColor || 'var(--ifg-brass)');
+    if (!province) return;
 
-      pvFieldValue.get('Allegiance')!.textContent = province.isOwn
-        ? (province.occupied ? 'Your command (occupied)' : 'Your command')
-        : province.owner;
-      pvFieldValue.get('Terrain')!.textContent = province.terrain;
-      const daily = province.dailyProduction;
-      const nextProductionKey = JSON.stringify(daily);
-      production.hidden = !daily;
-      occupationNote.hidden = !province.occupied;
-      if (daily && nextProductionKey !== productionKey) {
-        productionChips.replaceChildren(...([
-          ['funds', daily.funds], ['manpower', daily.manpower], [daily.resource, daily.amount],
-        ] as const).map(([resource, amount]) => {
-          const label = resource[0].toUpperCase() + resource.slice(1);
-          const chip = el('span', 'ifg-rchip');
-          chip.title = `${label} per real day`;
-          chip.append(createIcon(RESOURCE_ICON[resource], 'ifg-rchip__icon'),
-            el('b', 'ifg-rchip__value', numberFormat.format(Math.round(amount))));
-          return chip;
-        }));
-        productionKey = nextProductionKey;
-      }
-
-      const buildings = province.buildings;
-      for (const { key } of FACILITY_CHIPS) {
-        const chip = pvFacChipByKey.get(key)!;
-        const level = buildings?.[key] ?? 0;
-        chip.card.hidden = level <= 0;
-        chip.level.textContent = `Level ${level}`;
-        chip.level.dataset.level = String(level);
-      }
-      const nextPvResourceKey = [
-        province.isOwn,
-        (province.producible ?? []).map((u) => `${u.id}:${u.available}:${u.affordable}`).join(','),
-        (province.queue ?? []).map((q) => `${q.id}:${Math.round(q.progress * 100)}:${Math.round(q.etaSeconds)}`).join(','),
-        (province.buildable ?? []).map((b) => `${b.id}:${b.available}${b.affordable ? '+' : '-'}`).join(','),
-        (province.construction ?? []).map((q) => `${q.id}:${Math.round(q.progress * 100)}:${Math.round(q.etaSeconds)}`).join(','),
-        province.rally ? `${Math.round(province.rally.x)},${Math.round(province.rally.z)}` : '-',
-        province.commandPending ? 'pending' : '',
-        province.canSetRally ? 'rally-ok' : 'rally-blocked',
-      ].join('|');
-      if (nextPvResourceKey !== pvResourceKey) {
-        pvResourceKey = nextPvResourceKey;
-        // PRODUCE panel.
-        const prod = province.producible ?? [];
-        const q = province.queue ?? [];
-        pvProduce.hidden = !(province.isOwn && q.length > 0);
-        // Rally point: where finished units march. Set/moved/cleared by
-        // right-clicking the map — this chip just shows whether one is set.
-        pvRally.hidden = !(province.isOwn && prod.length > 0 && province.rally);
-        pvQueue.hidden = q.length === 0;
-        updateQueue(pvQueue, q, (id, label) => {
-          const thumb = createUnitPortrait(id, label);
-          thumb.classList.add('ifg-queue__thumb');
-          return thumb;
-        });
-
-        // BUILD panel — offered buildings and anything under construction.
-        const buildable = province.buildable ?? [];
-        const construction = province.construction ?? [];
-        pvBuild.hidden = !province.isOwn || construction.length === 0;
-        if (!pvBuild.hidden) {
-          const phaseLabel = state.countryPhase ? COUNTRY_PHASE_LABELS[state.countryPhase] : undefined;
-          pvBuildTitle.textContent = phaseLabel ? `Construction · ${phaseLabel}` : 'Construction';
-        }
-        pvConstruction.hidden = construction.length === 0;
-        updateQueue(pvConstruction, construction, (id, label) => {
-          const icon = FACILITY_ICON[id];
-          const thumb = icon ? createIcon(icon, 'ifg-queue__thumb ifg-icon') : el('span', 'ifg-queue__thumb');
-          if (!icon) thumb.textContent = label.slice(0, 1);
-          return thumb;
-        });
-
-        const queuedTraining = q.find((item) => item.active) ?? q[0];
-        const queuedConstruction = construction.find((item) => item.active) ?? construction[0];
-        if (queuedTraining) optimisticTrain = undefined;
-        if (queuedConstruction) optimisticBuild = undefined;
-        const activeTraining = queuedTraining ?? (province.commandPending ? optimisticTrain : undefined);
-        const activeConstruction = queuedConstruction ?? (province.commandPending ? optimisticBuild : undefined);
-        paintProvinceCommand(
-          pvTrainCommand, 'Train', 'stat-troops', activeTraining,
-          activeTraining ? UNIT_PRODUCTION_ICON[activeTraining.id.replace(/-l[2-8]$/, '')] : undefined,
-        );
-        paintProvinceCommand(
-          pvBuildCommand, 'Build', 'industry', activeConstruction,
-          activeConstruction ? FACILITY_ICON[activeConstruction.id] : undefined,
-        );
-        pvTrainCommand.disabled = province.commandPending === true || prod.length === 0;
-        pvBuildCommand.disabled = province.commandPending === true || buildable.length === 0;
-
-      }
+    const ownTag = province.isOwn === true ? ' · Your territory'
+      : province.isOwn === false ? ' · Foreign' : '';
+    pvName.textContent = province.name;
+    pvSub.textContent = `${province.owner} · ${province.terrain}${ownTag}`;
+    provinceCard.classList.toggle('is-foreign', province.isOwn === false);
+    const nextPvFlagKey = `${province.owner}|${province.ownerColor}|${province.ownerUsername ?? ''}`;
+    if (nextPvFlagKey !== pvFlagKey) {
+      pvFlagKey = nextPvFlagKey;
+      pvFlagHost.replaceChildren(createCountryFlag(province.owner, province.ownerColor, 'inline', province.ownerUsername));
     }
+    pvFieldValue.get('Allegiance')!.textContent = province.isOwn
+      ? (province.occupied ? 'Your command (occupied)' : 'Your command')
+      : province.owner;
+    pvFieldValue.get('Terrain')!.textContent = province.terrain;
+    const daily = province.dailyProduction;
+    const nextProductionKey = JSON.stringify(daily);
+    production.hidden = !daily;
+    occupationNote.hidden = !province.occupied;
+    if (daily && nextProductionKey !== productionKey) {
+      productionChips.replaceChildren(...([
+        ['funds', daily.funds], ['manpower', daily.manpower], [daily.resource, daily.amount],
+      ] as const).map(([resource, amount]) => {
+        const label = resource[0].toUpperCase() + resource.slice(1);
+        const chip = el('span', 'ifg-rchip');
+        chip.title = `${label} per real day`;
+        chip.append(createIcon(RESOURCE_ICON[resource], 'ifg-rchip__icon'),
+          el('b', 'ifg-rchip__value', numberFormat.format(Math.round(amount))));
+        return chip;
+      }));
+      productionKey = nextProductionKey;
+    }
+
+    const buildings = province.buildings;
+    for (const { key } of FACILITY_CHIPS) {
+      const chip = pvFacChipByKey.get(key)!;
+      const level = buildings?.[key] ?? 0;
+      chip.card.hidden = level <= 0;
+      chip.level.textContent = `Level ${level}`;
+      chip.level.dataset.level = String(level);
+    }
+
+    const isOwn = province.isOwn === true;
+    const pending = province.commandPending === true;
+    const prod = province.producible ?? [];
+    const buildable = province.buildable ?? [];
+    const training = province.queue ?? [];
+    const construction = province.construction ?? [];
+    pvRally.hidden = !(isOwn && prod.length > 0 && province.rally);
+    const phase = isOwn && state.countryPhase ? COUNTRY_PHASE_LABELS[state.countryPhase] : undefined;
+    constructionQueue.heading.textContent = phase ? `Construction · ${phase}` : 'Construction';
+    trainingQueue.render(training, isOwn, pending);
+    constructionQueue.render(construction, isOwn, pending);
+
+    const trainingHead = isOwn ? training[0] : undefined;
+    const constructionHead = isOwn ? construction[0] : undefined;
+    trainCommand.render(trainingHead, trainingHead ? UNIT_PRODUCTION_ICON[trainingHead.id.replace(/-l[2-8]$/, '')] : undefined);
+    buildCommand.render(constructionHead, constructionHead ? FACILITY_ICON[constructionHead.id] : undefined);
+    trainCommand.button.disabled = pending || prod.length === 0;
+    buildCommand.button.disabled = pending || buildable.length === 0;
   }
 
   return {
-    card: provinceCard,
-    commands: pvCommandBar,
+    selection,
     picker: pvPicker,
     closePicker: closeProvincePicker,
     render,

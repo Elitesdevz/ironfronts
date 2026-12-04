@@ -1,5 +1,7 @@
 /* Stable stylesheet entry; component styles live under src/ui/styles. */
 @import './styles/game-ui.css';
+@import './styles/command-dock.css';
+@import './styles/province-queue.css';
 
 .ifg-upgrade-dialog { max-width: min(38rem, calc(100vw - 2rem)); max-height: 85dvh; overflow: auto; }
 .ifg-upgrade-dialog__troops { padding: 0; list-style: none; display: grid; gap: .7rem; }

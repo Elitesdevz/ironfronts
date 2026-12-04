@@ -9,7 +9,10 @@ const integer = z.number().int().nonnegative();
 const point = z.object({ x: finite, z: finite });
 const buildingId = z.enum(['barracks', 'tankPlant', 'ordnance', 'missileSite', 'industry']);
 const stockpile = z.object({ funds: finite, manpower: finite, food: finite, stone: finite, metal: finite, oil: finite });
-const country = z.object({ id: integer, name: z.string(), color: z.string(), controller: z.enum(['player', 'ai', 'neutral']), alive: z.boolean() });
+const country = z.object({
+  id: integer, name: z.string(), username: z.string().optional(), color: z.string(),
+  controller: z.enum(['player', 'ai', 'neutral']), alive: z.boolean(),
+});
 const buildings = z.object({ barracks: integer.max(8), tankPlant: integer.max(8), ordnance: integer.max(8), missileSite: integer.max(8), industry: integer.max(5).optional() });
 const queue = z.object({ id: z.string(), ownerCountryId: integer, progressWork: nonnegative.optional(), totalWork: finite.positive().optional(), progressHours: nonnegative.optional(), totalHours: finite.positive().optional(), targetTier: integer.optional(), workRate: finite.positive().optional() });
 const unitQueue = queue.extend({ unitTypeId: z.string() });
@@ -54,7 +57,10 @@ const army = point.extend({ queuedOrders: z.array(z.discriminatedUnion('kind', [
     estimatedGameHours: nonnegative.nullable(), estimatedRealSeconds: nonnegative.nullable(),
     friendlyModifiers: combatRateModifiers, enemyModifiers: combatRateModifiers })).optional(),
   legalRetreatExits: z.array(point.extend({ firstNodeId: integer, destinationProvinceId: integer, bearing: z.string().optional() })).optional(),
-  artillery: z.object({ range: nonnegative, targetArmyId: z.string().nullable(), manualTarget: z.boolean() }).nullable().optional(),
+  artillery: z.object({
+    range: nonnegative, targetArmyId: z.string().nullable(), manualTarget: z.boolean(),
+    outgoingDamagePerGameHour: nonnegative.optional(),
+  }).nullable().optional(),
 });
 const timeline = z.object({ elapsedSeconds: nonnegative, speed: finite.min(1).max(10_000),
   speeds: z.record(z.enum(SIMULATION_SPEED_TRACKS), finite.min(1).max(10_000)).optional(),
@@ -127,7 +133,10 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
   z.object({ type: z.literal('baseline'), revision: integer, state: projectionSchema, catalogs, clock }),
   z.object({ type: z.literal('delta'), fromRevision: integer, revision: integer, delta, events: z.array(event) }),
   z.object({ type: z.literal('clockSync'), clock }),
-  z.object({ type: z.literal('commandAck'), commandId: z.string(), ok: z.boolean(), appliedRevision: integer.optional(), reason: z.string().optional(), requiredWarCountryIds: z.array(integer).optional() }),
+  z.object({
+    type: z.literal('commandAck'), commandId: z.string(), ok: z.boolean(), appliedRevision: integer.optional(),
+    armyId: z.string().optional(), reason: z.string().optional(), requiredWarCountryIds: z.array(integer).optional(),
+  }),
   z.object({ type: z.literal('event'), event }),
   z.object({ type: z.literal('pong'), sentAt: finite, serverEpochMs: finite }),
   z.object({ type: z.literal('error'), code: z.string(), message: z.string(), retryable: z.boolean().optional() }),

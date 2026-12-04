@@ -67,6 +67,14 @@ export class AuthStore {
     `);
   }
 
+  accountUsernames(accountIds: readonly string[]): Array<{ accountId: string; username: string }> {
+    const select = this.database.prepare('SELECT username FROM accounts WHERE id = ?');
+    return accountIds.flatMap((accountId) => {
+      const username = select.get(accountId)?.username;
+      return typeof username === 'string' ? [{ accountId, username }] : [];
+    });
+  }
+
   /**
    * Commander progression for an account, creating the default row
    * (`level 1, 0 XP, no commendations`) on first access. `level` is derived

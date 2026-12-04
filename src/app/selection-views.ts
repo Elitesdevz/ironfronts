@@ -20,6 +20,9 @@ export function createSelectionViews(session: RemoteGameSession) {
     targetingMode: TargetingMode,
   ): ArmyStackView {
     const comp = view.composition;
+    const artillery = view.artillery;
+    const artilleryTarget = artillery?.outgoingDamagePerGameHour !== undefined && artillery.targetArmyId
+      ? session.army(artillery.targetArmyId)?.composition : undefined;
     const inCloseCombat = view.status === 'engaged' && Boolean(view.battleFronts?.length);
     const combat = view.status === 'moving' ? 'moving'
       : inCloseCombat ? 'engaged'
@@ -104,6 +107,7 @@ export function createSelectionViews(session: RemoteGameSession) {
       id: view.id,
       country: view.ownerName,
       countryColor: view.ownerColor,
+      ownerUsername: session.state.countries[view.ownerCountryId]?.username,
       name: view.name,
       identified: comp !== null,
       unitCount: comp?.unitCount ?? 0,
@@ -157,7 +161,9 @@ export function createSelectionViews(session: RemoteGameSession) {
       supply: view.supply,
       legalRetreatExits: view.legalRetreatExits,
       battleFronts: view.battleFronts,
-      artillery: view.artillery,
+      artillery: artilleryTarget && artillery
+        ? { ...artillery, targetHealth: { hp: artilleryTarget.hp, maxHp: artilleryTarget.maxHp } }
+        : artillery,
     };
   }
 
@@ -174,6 +180,7 @@ export function createSelectionViews(session: RemoteGameSession) {
       name,
       owner: summary.ownerName,
       ownerColor: summary.ownerColor,
+      ownerUsername: session.state.countries[summary.ownerId]?.username,
       terrain,
       dailyProduction: daily && {
         ...daily, amount: daily.amount * resourceSpeed, funds: daily.funds * resourceSpeed,
@@ -199,8 +206,8 @@ export function createSelectionViews(session: RemoteGameSession) {
         : [],
       // Only the head order is being worked; it carries live progress/eta.
       queue: summary.isOwn
-        ? (session.state.productionQueues[provinceId] as Array<WorkOrderView & { unitTypeId: string }> ?? []).map((o, i) => ({
-            id: o.unitTypeId, label: gameUnitLabel(o.unitTypeId), active: i === 0,
+        ? (session.state.productionQueues[provinceId] as Array<WorkOrderView & { id: string; unitTypeId: string }> ?? []).map((o, i) => ({
+            orderId: o.id, id: o.unitTypeId, label: gameUnitLabel(o.unitTypeId),
             progress: i === 0 ? orderPercent(o) / 100 : 0, etaSeconds: i === 0 ? orderEtaSeconds(o, 'training') : 0,
           }))
         : [],
@@ -213,8 +220,8 @@ export function createSelectionViews(session: RemoteGameSession) {
           })
         : [],
       construction: summary.isOwn
-        ? (session.state.constructionQueues[provinceId] as Array<WorkOrderView & { buildingId: BuildingId; targetTier?: number }> ?? []).map((o, i) => ({
-            id: o.buildingId, label: `${buildingLabel(o.buildingId)}${(o.targetTier ?? 1) > 1 ? ` Level ${o.targetTier}` : ''}`, active: i === 0,
+        ? (session.state.constructionQueues[provinceId] as Array<WorkOrderView & { id: string; buildingId: BuildingId; targetTier?: number }> ?? []).map((o, i) => ({
+            orderId: o.id, id: o.buildingId, label: `${buildingLabel(o.buildingId)}${(o.targetTier ?? 1) > 1 ? ` Level ${o.targetTier}` : ''}`,
             progress: i === 0 ? orderPercent(o) / 100 : 0, etaSeconds: i === 0 ? orderEtaSeconds(o, 'construction') : 0,
           }))
         : [],

@@ -17,6 +17,7 @@ export type UiPhase = 'lobby' | 'loading' | 'in-game';
 
 export interface PlayerCountry {
   readonly name: string;
+  readonly username?: string;
   /** CSS colour string for the flag swatch. */
   readonly color: string;
 }
@@ -60,15 +61,12 @@ export interface WeatherState {
 
 /** One entry in a production or construction queue, 0 A.D.-style. */
 export interface QueueItem {
+  readonly orderId: string;
   readonly id: string;
   readonly label: string;
-  /** True only for the head order — the one actually advancing. */
-  readonly active: boolean;
-  /** 0..1, only meaningful when `active`. */
+  /** 0..1, for the head order. */
   readonly progress: number;
-  /** Estimated seconds of real time left at normal (1x) simulation speed,
-   *  only meaningful when `active`. A dev speed-up will finish sooner than
-   *  this reads — it is a normal-play estimate, not a live server countdown. */
+  /** Estimated real seconds left at the current simulation speed. */
   readonly etaSeconds: number;
 }
 
@@ -77,6 +75,7 @@ export interface SelectedProvince {
   readonly id: number;
   readonly name: string;
   readonly owner: string;
+  readonly ownerUsername?: string;
   readonly ownerColor: string;
   readonly terrain: string;
   readonly dailyProduction?: import('@ironfronts/protocol').ProvinceDailyProduction;
@@ -262,6 +261,7 @@ export interface ArmyStackView {
   readonly id: string;
   readonly country: string;
   readonly countryColor: string;
+  readonly ownerUsername?: string;
   readonly name: string;
   readonly unitCount: number;
   /** 0..1 */
@@ -358,6 +358,8 @@ export interface ArmyStackView {
   }>;
   readonly artillery?: {
     range: number; targetArmyId: string | null; manualTarget: boolean;
+    outgoingDamagePerGameHour?: number;
+    targetHealth?: { readonly hp: number; readonly maxHp: number };
   } | null;
 }
 

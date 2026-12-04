@@ -2,6 +2,7 @@ import type { FrameRateCap, QualityLevel } from '../../graphics/quality';
 import type { ArmyPanelCommand } from '../army';
 import type { MarketResource } from '../trade-panel';
 import type { MapMode, NavId, TechnologyBranch, TradeLegView } from '../ui-state';
+import type { ProvinceQueueKind } from '@ironfronts/protocol';
 
 export interface GameUiActions {
   setMapMode(mode: MapMode): void;
@@ -35,8 +36,9 @@ export interface GameUiActions {
   renameArmy(armyId: string, name: string): void;
   /** Queue a unit in the selected (own) province. */
   produceUnit(provinceId: number, unitTypeId: string): void;
-  /** Start a building in the selected (own, urban) province. */
+  /** Queue a building in the selected province. */
   buildStructure(provinceId: number, buildingId: string): void;
+  cancelProvinceOrder(provinceId: number, queue: ProvinceQueueKind, orderId: string): void;
   researchTechnology(branch: TechnologyBranch): void;
   /** Read-only authoritative presentation catalogue used by shared info dossiers. */
   unitInfo?(typeId: string): Record<string, unknown> | undefined;

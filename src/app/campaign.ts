@@ -245,6 +245,7 @@ export async function startCampaign(
     renameArmy: (armyId, name) => { if (session.ownsArmy(armyId)) session.renameArmy(armyId, name); },
     produceUnit: (provinceId, unitTypeId) => selection.handleProduce(provinceId, unitTypeId),
     buildStructure: (provinceId, buildingId) => selection.handleBuild(provinceId, buildingId),
+    cancelProvinceOrder: (provinceId, queue, orderId) => selection.handleCancelProvinceOrder(provinceId, queue, orderId),
     unitInfo: (typeId) => session.unit(typeId),
     simulationSpeed: (track) => session.speedFor(track),
     buildingInfo: (buildingId) => session.building(buildingId as BuildingId),
@@ -267,7 +268,6 @@ export async function startCampaign(
     inspector.renderStats(stats);
   };
   renderer.onDiplomacyChange = (state) => {
-    uiStore.patch({ playerCountry: { name: state.player.name, color: state.player.color } });
     if (state.enemies.length > 0) {
       void music.setState('war');
     } else if (state.enemies.length === 0 && music.getState() === 'war') {

@@ -101,16 +101,20 @@ export function stepMovement(session: SimContext, dtHours: number, contactTimes?
         beginNavalCrossing(session, army, targetNode);
         break;
       }
+      const roadDestination = order.path.length === 1 ? order.roadDestination : undefined;
       if (!leadingEdgeValid(
         session, army, targetNode,
         movementEdgeAllowed(session, army.ownerCountryId, army.status === 'retreating'),
+        roadDestination,
       )) {
         order.path.length = 0;
         break;
       }
-      const edgeId = army.edge?.edgeId
-        ?? (army.edge ? edgeIdBetween(graph, army.edge.from, army.edge.to)
-          : edgeIdBetween(graph, army.graphNodeId, targetNode));
+      const finalRoadId = roadDestination?.from === army.graphNodeId && roadDestination.to === targetNode
+        ? roadDestination.edgeId : undefined;
+      const edgeId = army.edge
+        ? (army.edge.edgeId ?? edgeIdBetween(graph, army.edge.from, army.edge.to))
+        : (finalRoadId ?? edgeIdBetween(graph, army.graphNodeId, targetNode));
       if (edgeId < 0) { order.path.length = 0; break; }
       army.edge ??= { edgeId, from: army.graphNodeId, to: targetNode, distanceAlongEdge: 0 };
       army.edge.edgeId = edgeId;
@@ -119,14 +123,12 @@ export function stepMovement(session: SimContext, dtHours: number, contactTimes?
       );
       const roadEdge = graph.edges[edgeId];
       const forward = targetNode === army.edge.to;
-      const exactStop = order.path.length === 1 && order.roadDestination?.edgeId === edgeId
-        && order.roadDestination.to === targetNode
-        && order.roadDestination.distanceAlongEdge > 1e-6
-        && order.roadDestination.distanceAlongEdge < roadEdge.length - 1e-6;
+      const exactStop = roadDestination?.edgeId === edgeId && roadDestination.to === targetNode
+        && roadDestination.distanceAlongEdge > 1e-6 && roadDestination.distanceAlongEdge < roadEdge.length - 1e-6;
       const exactDistance = exactStop
-        ? (army.edge.from === order.roadDestination!.from
-          ? order.roadDestination!.distanceAlongEdge
-          : roadEdge.length - order.roadDestination!.distanceAlongEdge)
+        ? (army.edge.from === roadDestination.from
+          ? roadDestination.distanceAlongEdge
+          : roadEdge.length - roadDestination.distanceAlongEdge)
         : null;
       const destination = exactDistance !== null
         ? edgePositionFrom(graph, edgeId, army.edge.from, exactDistance) : null;

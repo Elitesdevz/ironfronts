@@ -3,6 +3,7 @@ import type { SimulationSpeeds } from '../../../src/game/session/simulation-spee
 export interface PublicCountry {
   id: number;
   name: string;
+  username?: string;
   color: string;
   controller: 'player' | 'ai' | 'neutral';
   alive: boolean;
@@ -168,6 +169,7 @@ export interface ProjectedArmy {
     range: number;
     targetArmyId: string | null;
     manualTarget: boolean;
+    outgoingDamagePerGameHour?: number;
   } | null;
 }
 

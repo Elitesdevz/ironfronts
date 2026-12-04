@@ -209,7 +209,7 @@ export function issueMoveOrder(
   const required = new Set(forced);
   if (!preferred) {
     for (const countryId of warsRequiredForPath(
-      session, army.ownerCountryId, fallback.path,
+      session, army, fallback.path, fallback.roadDestination,
     )) required.add(countryId);
   }
   const confirmed = new Set(confirmedWarCountryIds);

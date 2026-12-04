@@ -4,6 +4,8 @@ import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { GameRuntimeSnapshot } from './runtime';
 
+const savedSeat = z.tuple([z.string().min(1), z.number().int().positive(), z.string().min(1).max(32).optional()]);
+
 export interface PersistedGame {
   formatVersion: 2;
   gameId: string;
@@ -25,7 +27,7 @@ export class GamePersistence {
       const raw = JSON.parse(await readFile(this.filePath, 'utf8'));
       const envelope = z.object({ formatVersion: z.literal(2), gameId: z.string(), gameVersion: z.string(), worldHash: z.string(),
         savedAtEpochMs: z.number().finite(), gameStartedAtEpochMs: z.number().finite(),
-        runtime: z.object({ version: z.literal(2), state: z.unknown(), seats: z.array(z.tuple([z.string().min(1), z.number().int().positive()])) }) }).parse(raw);
+        runtime: z.object({ version: z.literal(2), state: z.unknown(), seats: z.array(savedSeat) }) }).parse(raw);
       return { ...envelope, runtime: { ...envelope.runtime, state: parseGameState(envelope.runtime.state, envelope.gameStartedAtEpochMs) } };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;

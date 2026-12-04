@@ -6,6 +6,9 @@ import { GameRuntime } from '../../apps/game-server/src/runtime';
 import { GamePersistence } from '../../apps/game-server/src/persistence';
 import { diffProjection, projectFor } from '../../apps/game-server/src/projection';
 import type { WorldData, WorldProvince } from '../../src/game/world-data';
+import { projectionSchema } from '../../packages/protocol/src/server-schema';
+import { commandPayloadSchema } from '../../packages/protocol/src/client-messages';
+import { BUILDINGS } from '../../src/game/construction';
 
 function tinyWorld(): WorldData {
   const provinces: WorldProvince[] = Array.from({ length: 12 }, (_, id) => ({
@@ -32,6 +35,48 @@ function tinyWorld(): WorldData {
 }
 
 describe('single authoritative game runtime', () => {
+  it('cancels the projected active training order once and promotes the next order', () => {
+    const runtime = new GameRuntime(tinyWorld());
+    const { state } = runtime.session;
+    const country = state.countries[1];
+    state.provinceBuildings[0].barracks = 1;
+    Object.assign(country.stockpile, { funds: 2_000, manpower: 2_000, food: 2_000, metal: 2_000 });
+    delete country.stockpileCap;
+    const produce = { type: 'produce', provinceId: 0, unitTypeId: 'infantry' } as const;
+    expect(runtime.command(1, produce).ok).toBe(true);
+    const fundsAfterFirst = country.stockpile.funds;
+    expect(runtime.command(1, produce).ok).toBe(true);
+    const [active, next] = projectionSchema.parse(runtime.projection(1)).productionQueues[0];
+    const cancel = commandPayloadSchema.parse({ type: 'cancelProvinceOrder', provinceId: 0, queue: 'training', orderId: active.id });
+
+    expect(runtime.command(2, cancel).ok).toBe(false);
+    expect(runtime.command(1, cancel).ok).toBe(true);
+    expect(runtime.command(1, cancel).ok).toBe(false);
+    expect(country.stockpile.funds).toBe(fundsAfterFirst);
+    expect(state.productionQueues[0].map((order) => order.id)).toEqual([next.id]);
+  });
+
+  it('cancels dependent construction levels and returns unused resources within the cap', () => {
+    const runtime = new GameRuntime(tinyWorld());
+    const { state } = runtime.session;
+    const country = state.countries[1];
+    Object.assign(state.provinceBuildings[0], { barracks: 0, industry: 0 });
+    Object.assign(country.stockpile, { funds: 10_000, stone: 2_000, metal: 2_000 });
+    for (const buildingId of ['industry', 'barracks', 'industry'] as const) {
+      expect(runtime.command(1, { type: 'build', provinceId: 0, buildingId }).ok).toBe(true);
+    }
+    const [active, next, upgrade] = state.constructionQueues[0];
+    expect(upgrade.targetTier).toBe(2);
+    active.progressWork = active.totalWork! / 2;
+    const before = { ...country.stockpile };
+    country.stockpileCap = { ...before, funds: before.funds + 100, stone: before.stone + 1_000 };
+
+    expect(runtime.command(1, { type: 'cancelProvinceOrder', provinceId: 0, queue: 'construction', orderId: active.id }).ok).toBe(true);
+    expect(state.constructionQueues[0].map((order) => order.id)).toEqual([next.id]);
+    expect(country.stockpile.funds).toBe(before.funds + 100);
+    expect(country.stockpile.stone).toBe(before.stone + BUILDINGS.industry.tiers[0].cost.stone! / 2 + BUILDINGS.industry.tiers[1].cost.stone!);
+  });
+
   it('passes swept contact times through the live runtime before charging combat damage', () => {
     const runtime=new GameRuntime(tinyWorld());
     const state=runtime.session.state;
@@ -75,6 +120,25 @@ describe('single authoritative game runtime', () => {
       expect(delta?.redactions).toContain(`armies.${foreign.id}`);
     }
     expect(after.ownCountry).not.toHaveProperty('password');
+  });
+
+  it('projects usernames for new and existing seats without exposing account IDs', () => {
+    const world = tinyWorld();
+    const runtime = new GameRuntime(world);
+    expect(runtime.join('first-account', 1, 'FieldMarshal').ok).toBe(true);
+    expect(runtime.join('older-account', 2).ok).toBe(true);
+    const restored = new GameRuntime(world, runtime.snapshot());
+    expect(restored.seatsWithoutUsernames()).toEqual(['older-account']);
+    const before = restored.projection(1);
+    expect(before.countries[1].username).toBe('FieldMarshal');
+    expect(before.countries[2].username).toBeUndefined();
+
+    expect(restored.backfillSeatUsernames([{ accountId: 'older-account', username: 'Commander' }])).toBe(true);
+    const after = projectionSchema.parse(restored.projection(1));
+    expect(diffProjection(before, after)?.upserts.countries?.[2]).toMatchObject({ username: 'Commander' });
+    expect(after.countries[3].username).toBeUndefined();
+    expect(JSON.stringify(after.countries)).not.toContain('older-account');
+    expect(new GameRuntime(world, restored.snapshot()).projection(1).countries[2].username).toBe('Commander');
   });
 
   it('keeps advancing with no connected clients', () => {
@@ -236,7 +300,8 @@ describe('single authoritative game runtime', () => {
     const persistence = new GamePersistence(path.join(directory, 'game.json'));
     try {
       const runtime = new GameRuntime(tinyWorld());
-      expect(runtime.join('account-a', 1)).toMatchObject({ ok: true });
+      expect(runtime.join('account-a', 1, 'FieldMarshal')).toMatchObject({ ok: true });
+      expect(runtime.join('account-b', 2)).toMatchObject({ ok: true });
       runtime.session.state.provinceOwners[5] = 1;
       runtime.tick(2 / 1800);
       await persistence.save({
@@ -251,6 +316,9 @@ describe('single authoritative game runtime', () => {
       const saved = await persistence.load();
       const restored = new GameRuntime(tinyWorld(), saved!.runtime);
       expect(restored.seat('account-a')).toBe(1);
+      expect(restored.seat('account-b')).toBe(2);
+      expect(restored.projection(1).countries[1].username).toBe('FieldMarshal');
+      expect(restored.seatsWithoutUsernames()).toEqual(['account-b']);
       expect(restored.session.gameTimeHours).toBeCloseTo(2 / 1800, 5);
       expect(restored.session.state.countries[1].controller).toBe('player');
       expect(restored.session.state.provinceOwners[5]).toBe(1);

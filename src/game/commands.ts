@@ -9,6 +9,7 @@ import { issueMoveOrder, issueStop } from './units/movement';
 import { issueManualRetreat } from './combat';
 import { queueUnit } from './production';
 import { queueBuilding } from './construction';
+import { cancelProvinceOrder } from './commands/cancel-province-order';
 import { issueAttack } from './commands/attack';
 import { issueSplit } from './commands/split';
 import { issueStrike } from './strike';
@@ -135,6 +136,8 @@ function applyImmediateCommand(ctx: SimContext, command: GameCommand): CommandRe
         return { ok: false, reason: 'Not your province.' };
       }
       return queueBuilding(ctx, command.provinceId, command.buildingId, command.countryId);
+    case 'cancelProvinceOrder':
+      return cancelProvinceOrder(ctx, command);
     case 'research':
       return startResearch(ctx.state.countries[command.countryId], command.branch);
     case 'setRally': {

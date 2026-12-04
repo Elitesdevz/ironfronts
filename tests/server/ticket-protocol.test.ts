@@ -33,10 +33,11 @@ describe('game tickets and command wire schema', () => {
     expect(commandPayloadSchema.parse({
       type: 'retreatArmy', armyId: 'army-1', x: 700, z: 900,
     }).type).toBe('retreatArmy');
-    expect(commandPayloadSchema.parse({
-      type: 'splitArmy', armyId: 'army-1', groups: [{ typeId: 'infantry', count: 2 }],
-      x: 10, z: 20,
-    }).type).toBe('splitArmy');
+    const split = { type: 'splitArmy', armyId: 'army-1', groups: [{ typeId: 'infantry', count: 2 }] };
+    const attackTarget = { kind: 'army', armyId: 'army-2' };
+    expect(commandPayloadSchema.parse({ ...split, x: 10, z: 20 }).type).toBe('splitArmy');
+    expect(commandPayloadSchema.parse({ ...split, attackTarget })).toMatchObject({ attackTarget });
+    expect(commandPayloadSchema.safeParse({ ...split, x: 10, z: 20, attackTarget }).success).toBe(false);
   });
 
   it('validates diplomacy commands and strips forged sender ids', () => {

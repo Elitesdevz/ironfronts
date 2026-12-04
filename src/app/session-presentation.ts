@@ -23,6 +23,11 @@ export function bindSessionPresentation(
   const dateTime = required<HTMLInputElement>('debug-datetime');
   // Player identity -> renderer flag/tint + HUD.
   const player = session.ownCountry;
+  const playerIdentity = () => ({
+    name: session.ownCountry.name,
+    color: session.ownCountry.color,
+    username: session.state.countries[session.playerCountryId]?.username,
+  });
   // The world package contains scenario-start ownership. A continued session
   // must apply its authoritative snapshot before the first rendered frame;
   // capture events only cover changes that happen after this connection.
@@ -67,7 +72,7 @@ export function bindSessionPresentation(
   syncDiplomacyView(session);
 
   uiStore.patch({
-    playerCountry: { name: player.name, color: player.color },
+    playerCountry: playerIdentity(),
     resources: playerResourceLines(session),
     countryPhase: session.ownCountry.phase,
     technology: technologyView(session),
@@ -105,7 +110,12 @@ export function bindSessionPresentation(
       }
     }
     knownTechnologyLevels = { ...nextTechnology.levels };
-    uiStore.patch({ resources: playerResourceLines(session), countryPhase: session.ownCountry.phase, technology: nextTechnology });
+    uiStore.patch({
+      playerCountry: playerIdentity(),
+      resources: playerResourceLines(session),
+      countryPhase: session.ownCountry.phase,
+      technology: nextTechnology,
+    });
     presentation.syncArmyMarkers();
     presentation.syncCombatMarkers();
     presentation.spawnOngoingBattleFx();

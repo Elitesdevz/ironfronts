@@ -3,12 +3,25 @@ import type { ArmyStack } from '../units/army';
 import { ensureArmyRuntimeState, stackUnitCount } from '../units/army';
 import { unitType } from '../units/unit-catalog';
 import { computeArmyVisibility } from '../visibility';
-import { relationOf } from '../game-state';
+import { relationOf, type GameState } from '../game-state';
 import { wrappedDistance } from '../geometry';
 import { addDamage, applyPendingDamage, calculateDamage, type GroupRef, type PendingDamage } from './damage';
 import { removeArmyFromAllFronts } from './fronts';
 import type { CombatEvent } from './events';
 import { revealFiringArmy } from './targeting';
+import { combatDomain } from '../naval/transport';
+
+/** Damage from the latest ranged volley, discarded when combat steps again. */
+const landArtilleryFire = new WeakMap<ArmyStack, { targetArmyId: string; outgoingDamagePerGameHour: number }>();
+
+export function activeLandArtilleryFire(state: GameState, army: ArmyStack) {
+  const fire = landArtilleryFire.get(army);
+  if (!fire || army.status !== 'idle' || army.order || army.upgrade || army.navalCombatTargetArmyId
+    || army.artillery?.targetArmyId !== fire.targetArmyId) return undefined;
+  const target = state.armies[fire.targetArmyId];
+  return target && !target.retreat?.protected && relationOf(state, army.ownerCountryId, target.ownerCountryId) === 'war'
+    ? fire : undefined;
+}
 
 function artilleryDamage(
   army: ArmyStack, target: ArmyStack, dtHours: number, distance: number,
@@ -26,6 +39,7 @@ export function stepArtillery(session: SimContext, dtHours: number, events: Comb
   const countries = new Map<string, number>();
   const visibilityByCountry = new Map<number, ReturnType<typeof computeArmyVisibility>>();
   for (const army of armies) {
+    landArtilleryFire.delete(army);
     ensureArmyRuntimeState(army);
     if (army.upgrade || army.order || closeFired.has(army.id)) continue;
     if (army.status !== 'idle' && army.status !== 'atSea') continue;
@@ -57,7 +71,14 @@ export function stepArtillery(session: SimContext, dtHours: number, events: Comb
     army.artillery!.manualTarget = Boolean(target && target.id === manualId);
     army.artillery!.targetArmyId = target?.id ?? null;
     if (!target) continue;
-    addDamage(pending, artilleryDamage(army, target, dtHours, nearest));
+    const damage = artilleryDamage(army, target, dtHours, nearest);
+    addDamage(pending, damage);
+    if (dtHours > 0 && combatDomain(army) === 'land') {
+      landArtilleryFire.set(army, {
+        targetArmyId: target.id,
+        outgoingDamagePerGameHour: damage.reduce((total, entry) => total + entry.amount, 0) / dtHours,
+      });
+    }
     revealFiringArmy(session, army);
     countries.set(target.id, army.ownerCountryId);
     // Damage is continuous. The event is a presentation pulse only, sampled at
