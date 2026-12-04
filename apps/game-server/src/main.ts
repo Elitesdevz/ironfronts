@@ -77,7 +77,7 @@ let offlineCatchupHours = 0;
 if (persisted) {
   offlineCatchupHours = offlineSimulationHours(persisted.savedAtEpochMs);
   if (offlineCatchupHours > 0) {
-    runtime.tick(offlineCatchupHours);
+    runtime.session.tick(offlineCatchupHours, { planAi: false });
     runtime.session.pendingCompletions.length = 0;
     runtime.session.pendingBuildings.length = 0;
     runtime.session.pendingCaptures.length = 0;

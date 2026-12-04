@@ -106,7 +106,7 @@ describe('strategic AI across simultaneous wars and fronts', () => {
   it('reinforces both threatened Belgian fronts while Germany is also at war with Poland', () => {
     const ctx = context();
 
-    stepAi(ctx, 2);
+    stepAi(ctx);
 
     const reserves = [ctx.state.armies['be-reserve-west'], ctx.state.armies['be-reserve-east']];
     expect(reserves.every((army) => army.order?.intent === 'move')).toBe(true);

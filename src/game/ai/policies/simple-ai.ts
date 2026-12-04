@@ -8,12 +8,17 @@ import { defendCities, reinforceThreatenedFronts, retreatBrokenStack } from './d
 import { buildMilitaryFacilities, developIndustry, produceUnits } from './economy';
 import { assault, concentrate, mobilise, recaptureLostTerritory, strategicStrike } from './offense';
 import { negotiate } from './diplomacy';
+import { chooseAiResearch } from '../../technology';
+import type { AiChecks } from '../schedule';
 
 export { stepAiEconomy } from './economy';
 
-export function stepAi(session: SimContext, _dtHours: number): void {
+export function stepAi(
+  session: SimContext, due?: ReadonlyMap<number, AiChecks>, allowMilitaryOrders = true,
+): void {
   const state = session.state;
-  const aiCountries = Object.values(state.countries).filter((c) => c.controller === 'ai');
+  const aiCountries = Object.values(state.countries).filter((c) => c.controller === 'ai'
+    && (due === undefined || due.has(c.id)));
   if (aiCountries.length === 0) return;
 
   const memory = aiMemory(state);
@@ -21,24 +26,28 @@ export function stepAi(session: SimContext, _dtHours: number): void {
   const provincesByOwner = indexProvinces(session);
 
   for (const country of aiCountries) {
+    const checks = due?.get(country.id) ?? { economy: true };
     const situation = assess(session, memory, country.id, armiesByOwner, provincesByOwner);
-    retreatBrokenStack(session, situation);
-    defendCities(session, situation);
-    developIndustry(session, situation);
-    produceUnits(session, situation);
-    buildMilitaryFacilities(session, situation);
-    if (!situation.atWar) continue;
-    mobilise(session, memory, situation);
-    reinforceThreatenedFronts(session, situation);
-    const recapturing = recaptureLostTerritory(session, situation);
-    if (recapturing) {
-      strategicStrike(session, memory, situation);
-      negotiate(session, memory, situation);
-      continue;
+    if (allowMilitaryOrders) {
+      retreatBrokenStack(session, situation);
+      defendCities(session, situation);
     }
-    concentrate(session, memory, situation);
-    assault(session, memory, situation);
-    strategicStrike(session, memory, situation);
+    if (checks.economy) {
+      developIndustry(session, situation);
+      produceUnits(session, situation);
+      buildMilitaryFacilities(session, situation);
+    }
+    chooseAiResearch(country);
+    if (!situation.atWar) continue;
+    if (allowMilitaryOrders) {
+      mobilise(session, memory, situation);
+      reinforceThreatenedFronts(session, situation);
+      if (!recaptureLostTerritory(session, situation)) {
+        concentrate(session, memory, situation);
+        assault(session, memory, situation);
+      }
+      strategicStrike(session, memory, situation);
+    }
     negotiate(session, memory, situation);
   }
 }

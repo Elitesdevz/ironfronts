@@ -117,19 +117,23 @@ export function startResearch(country: CountryState | undefined, branch: Technol
   return { ok: true };
 }
 
-/** Advances research and gives AI countries a deterministic next project. */
+/** Pick the next project on the AI's planning cadence. */
+export function chooseAiResearch(country: CountryState): void {
+  const slots = ensureResearchSlots(country);
+  if (slots.every(Boolean)) return;
+  const levels = country.technologies ??= initialTechnologyLevels();
+  const available = TECHNOLOGY_BRANCHES.filter((branch) => levels[branch] < TECHNOLOGY_MAX_LEVEL
+    && !slots.some((research) => research?.branch === branch));
+  if (available.length) {
+    startResearch(country, available[(country.id + (country.phase ?? 1) + levels.infantry) % available.length]);
+  }
+}
+
+/** Advance projects with the research speed, independently of project selection. */
 export function stepTechnology(countries: Record<number, CountryState>, dtHours: number): void {
   for (const country of Object.values(countries)) {
     country.technologies ??= initialTechnologyLevels();
     const slots = ensureResearchSlots(country);
-    if (country.controller === 'ai' && slots.some((research) => research === null)) {
-      const available = TECHNOLOGY_BRANCHES.filter((branch) =>
-        country.technologies![branch] < TECHNOLOGY_MAX_LEVEL
-        && !slots.some((research) => research?.branch === branch));
-      if (available.length) {
-        startResearch(country, available[(country.id + (country.phase ?? 1) + country.technologies.infantry) % available.length]);
-      }
-    }
     for (let index = 0; index < slots.length; index += 1) {
       const research = slots[index];
       if (!research) continue;

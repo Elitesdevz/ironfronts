@@ -220,7 +220,7 @@ export interface GameClock {
   generation?: number;
   pendingHours?: number;
   /** Persisted cadence debt keeps slow systems stable across saves/restarts. */
-  cadence?: { incomeHours: number; supplyHours: number; aiHours: number; phaseHours?: number };
+  cadence?: { incomeHours: number; supplyHours: number; phaseHours?: number };
   /** Monotonic simulation time in hours since scenario start. Drives gameplay. */
   gameTimeHours: number;
   combatHours?: number;
@@ -280,8 +280,9 @@ export interface GameState {
   stockpileCapBaseline?: { day: number; average: Stockpile };
   /** Undirected-pair relation key "a:b" with a < b (absent = peace). */
   relations: Record<string, Relation>;
-  /** Campaign hour of the current declaration, indexed like relations. */
-  warStartedAtHours?: Record<string, number>;
+  /** Real timestamp of the current declaration, indexed like relations. */
+  warStartedAtEpochMs?: Record<string, number>;
+  aiSchedule?: Record<number, { strategyAtMs: number; lastStrategyAtMs?: number; economyAtMs: number }>;
 
   /**
    * Sparse: province id -> game-hour at which strike devastation lifts. While a
@@ -320,7 +321,7 @@ export function relationOf(state: GameState, a: number, b: number): Relation {
   return state.relations[relationKey(a, b)] ?? 'peace';
 }
 
-export function setRelation(state: GameState, a: number, b: number, relation: Relation): void {
+export function setRelation(state: GameState, a: number, b: number, relation: Relation, now = Date.now()): void {
   if (a === b) return;
   const key = relationKey(a, b);
   const previous = state.relations[key];
@@ -328,8 +329,8 @@ export function setRelation(state: GameState, a: number, b: number, relation: Re
   if (relation === 'peace') delete state.relations[key];
   else state.relations[key] = relation;
   if (relation === 'war') {
-    const starts = state.warStartedAtHours ??= {};
-    if (previous !== 'war' || starts[key] === undefined) starts[key] = state.clock.gameTimeHours;
+    const starts = state.warStartedAtEpochMs ??= {};
+    if (previous !== 'war' || starts[key] === undefined) starts[key] = now;
     // `a` is the aggressor at every authoritative war-declaration call site.
     // An unclaimed defender starts planning immediately instead of remaining
     // inert for the rest of the war.
@@ -341,8 +342,8 @@ export function setRelation(state: GameState, a: number, b: number, relation: Re
       proposal.status = 'withdrawn';
       proposal.resolvedAtTick = state.simulationTick;
     }
-  } else if (state.warStartedAtHours) {
-    delete state.warStartedAtHours[key];
+  } else if (state.warStartedAtEpochMs) {
+    delete state.warStartedAtEpochMs[key];
   }
   // A trade offer only makes sense between allies — pull any still-pending
   // one the moment the alliance it depended on ends, so neither side is left

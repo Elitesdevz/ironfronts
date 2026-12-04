@@ -69,21 +69,25 @@ function ctx(army: ArmyStack): SimContext {
 }
 
 describe('naval crossing (embark / at sea / disembark)', () => {
-  it('opens AI sea routes to player-occupied territory after 24 campaign hours', () => {
+  it('opens AI sea routes to player-occupied territory after 24 real hours', () => {
     const army = seaArmy();
     const c = ctx(army);
     c.state.countries[1].controller = 'ai';
     c.state.countries[2] = { ...c.state.countries[1], id: 2, controller: 'player' };
     c.state.provinceOwners[20] = 2;
-    setRelation(c.state, 2, 1, 'war');
-    const restored = { ...c, state: deserializeGameState(serializeGameState(c.state)) };
+    const declaredAt = Date.UTC(2026, 0, 20, 10);
+    setRelation(c.state, 2, 1, 'war', declaredAt);
+    const restored = {
+      ...c, state: deserializeGameState(serializeGameState(c.state)), wallTimeMs: declaredAt,
+    };
     const attack = (session: SimContext) => applyCommand(session, {
       type: 'attackArmy', countryId: 1, armyId: army.id, target: { kind: 'province', provinceId: 20 },
     });
 
-    restored.state.clock.gameTimeHours = 23.99;
+    restored.state.clock.gameTimeHours += 24 * 365;
+    restored.wallTimeMs = declaredAt + 24 * 3_600_000 - 1;
     expect(attack(restored).ok).toBe(false);
-    restored.state.clock.gameTimeHours = 24;
+    restored.wallTimeMs += 1;
     expect(attack(restored).ok).toBe(true);
     const transport = restored.state.armies[army.id];
     expect(transport.order?.path).toEqual([1]);
@@ -93,7 +97,7 @@ describe('naval crossing (embark / at sea / disembark)', () => {
     expect(transport.x).toBeGreaterThan(0);
 
     setRelation(restored.state, 1, 2, 'peace');
-    setRelation(restored.state, 1, 2, 'war');
+    setRelation(restored.state, 1, 2, 'war', restored.wallTimeMs);
     for (let i = 0; i < 10 && transport.order; i += 1) stepMovement(restored, 1);
     expect(transport.x).toBe(0);
     expect(transport.status).toBe('idle');

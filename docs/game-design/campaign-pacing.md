@@ -6,7 +6,9 @@ Phase II and III become available through military development or at the day 3 a
 
 In the debug inspector, Movement also controls retreats and naval transit. Training includes refits. Construction controls building queues. Combat includes warhead accrual, reveal and devastation timers, and AI planning. Research includes the timed phase fallbacks. Resources controls production, stockpile limits, upkeep, shortages, and army supply. The two presets apply 1× or 50× to all six systems. The visual clock continues to follow real time.
 
-AI land forces can invade a player's starting provinces along a shared land border with one of the AI's still-held starting provinces. Capturing a border province gives the AI no new invasion rights. Player-occupied territory remains open to invasion by land and, starting 24 campaign hours after war is declared, by sea. The naval delay uses the campaign clock. Existing wars without a recorded declaration hour start their delay when the save is first loaded under these rules.
+AI countries stagger strategic and research decisions. Combat speed can lengthen the time between strategic checks, which are always at least one real minute apart. Recruitment, Industry, and military construction checks are at least one real hour apart. From 23:00 to 08:00 Amsterdam time, the AI issues no new movement or attack orders. Existing orders continue.
+
+AI land forces can invade a player's starting provinces along a shared land border with one of the AI's still-held starting provinces. Capturing a border province gives the AI no new invasion rights. Player-occupied territory remains open to invasion by land and, starting 24 real hours after war is declared, by sea. Existing wars without a real declaration timestamp start their delay when the save is first loaded under these rules.
 
 ## Provincial economy
 

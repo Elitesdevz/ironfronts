@@ -37,7 +37,7 @@ const stateSchema = z.object({ version: z.literal(4), seed: number, scenarioId: 
     gameTimeHours: positive, startDate: z.string(),
     combatHours: positive.optional(), researchHours: positive.optional(),
     initialEpochMs: number.min(-8.64e15).max(8.64e15).optional(), generation: id.optional(), pendingHours: positive.optional(),
-    cadence: z.object({ incomeHours: positive, supplyHours: positive, aiHours: positive, phaseHours: positive.optional() }).optional(),
+    cadence: z.object({ incomeHours: positive, supplyHours: positive, phaseHours: positive.optional() }).optional(),
     visualEpochMs: number.min(-8.64e15).max(8.64e15).optional(),
     visualAnchorRealEpochMs: number.min(-8.64e15).max(8.64e15).optional(),
     visualUtcOffsetMinutes: number.int().min(-840).max(840).optional(),
@@ -77,7 +77,10 @@ const stateSchema = z.object({ version: z.literal(4), seed: number, scenarioId: 
   provinceEconomies: record(z.object({ resource: z.enum(['food', 'stone', 'metal', 'oil']).optional(), baseProduction: stockpile,
     productionCapacity: number.positive(), constructionCapacity: number.positive() })).default({}),
   relations: record(z.enum(['peace', 'allied', 'war'])),
-  warStartedAtHours: record(positive).default({}),
+  warStartedAtEpochMs: record(positive).default({}),
+  aiSchedule: record(z.object({
+    strategyAtMs: positive, lastStrategyAtMs: positive.optional(), economyAtMs: positive,
+  })).optional(),
   provinceDevastation: record(positive).default({}),
   diplomacyMessages: record(z.object({ id: z.string(), fromCountryId: id, toCountryId: id, body: z.string(), sentAtTick: id })).default({}),
   diplomacyProposals: record(z.object({ id: z.string(), fromCountryId: id, toCountryId: id, kind: z.enum(['alliance', 'peace']), status: z.enum(['pending', 'accepted', 'declined', 'withdrawn']), createdAtTick: id, resolvedAtTick: id.optional() })).default({}),
@@ -92,7 +95,7 @@ export function parseGameState(input: unknown, initialEpochMs = INITIAL_GAME_EPO
   const parsed = stateSchema.parse(input);
   parsed.clock.initialEpochMs ??= initialEpochMs;
   parsed.clock.generation ??= 0;
-  parsed.clock.cadence ??= { incomeHours: 0, supplyHours: 0, aiHours: 0 };
+  parsed.clock.cadence ??= { incomeHours: 0, supplyHours: 0 };
   parsed.clock.visualGeneration ??= 0;
   parsed.nextFrontId ??= 1;
   parsed.provinceDevastation ??= {};
@@ -100,8 +103,9 @@ export function parseGameState(input: unknown, initialEpochMs = INITIAL_GAME_EPO
   parsed.diplomacyProposals ??= {};
   parsed.resourceTradeProposals ??= {};
   parsed.nextDiplomacyId ??= 1;
+  const nowEpochMs = Date.now();
   for (const [pair, relation] of Object.entries(parsed.relations)) {
-    if (relation === 'war') parsed.warStartedAtHours[pair] ??= parsed.clock.gameTimeHours;
+    if (relation === 'war') parsed.warStartedAtEpochMs[pair] ??= nowEpochMs;
   }
   for (const country of Object.values(parsed.countries)) {
     country.warheads ??= 0;

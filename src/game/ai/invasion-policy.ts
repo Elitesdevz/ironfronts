@@ -2,7 +2,7 @@ import { relationKey, relationOf } from '../game-state';
 import type { SimContext } from '../sim-context';
 import type { MoveOrder } from '../units/army';
 
-const NAVAL_INVASION_DELAY_HOURS = 24;
+const NAVAL_INVASION_DELAY_MS = 24 * 60 * 60 * 1_000;
 
 export function canAiEnterProvince(
   { state, world }: SimContext, countryId: number, provinceId: number,
@@ -19,16 +19,15 @@ export function canAiEnterProvince(
 }
 
 export function canAiUseSeaAgainst(
-  { state }: SimContext, countryId: number, opponentId: number,
+  { state, wallTimeMs }: SimContext, countryId: number, opponentId: number,
 ): boolean {
   if (state.countries[countryId]?.controller !== 'ai'
     || state.countries[opponentId]?.controller !== 'player') return true;
   const relation = relationOf(state, countryId, opponentId);
   if (relation === 'allied') return true;
   if (relation !== 'war') return false;
-  const start = state.warStartedAtHours?.[relationKey(countryId, opponentId)];
-  return start !== undefined
-    && state.clock.gameTimeHours - start + 1e-9 >= NAVAL_INVASION_DELAY_HOURS;
+  const start = state.warStartedAtEpochMs?.[relationKey(countryId, opponentId)];
+  return start !== undefined && (wallTimeMs ?? Date.now()) - start >= NAVAL_INVASION_DELAY_MS;
 }
 
 export function canAiTakeSeaRoute(
