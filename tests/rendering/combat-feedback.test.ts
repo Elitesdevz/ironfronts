@@ -11,7 +11,7 @@ const notifications = readFileSync(path.join(root, 'src/ui/notifications.ts'), '
 describe('attack-order feedback', () => {
   it('shows the attack cursor for both identified enemies and contact-only blips', () => {
     const fn = selection.slice(selection.indexOf('function updateWorldCursor'), selection.indexOf('function selectProvince'));
-    expect(fn).toContain('Boolean(hovered && !hovered.own)');
+    expect(fn).toContain('Boolean(attackArmyAt(clientX, clientY))');
     expect(fn).not.toMatch(/hovered\.contact === 'visible'/);
     expect(fn).toContain('action-attack.png');
     expect(fn).toContain('cursor-no.png');
@@ -98,7 +98,7 @@ describe('locatable notification', () => {
 describe('combat huddle (visual-only positioning)', () => {
   it('groups engaged armies by their authoritative front id, then nudges only the displayed armyMotion', () => {
     const start = main.indexOf('// Combat huddle (visual only)');
-    const block = main.slice(start, main.indexOf('for (const army of Object.values(session.state.armies)) {', start) + 4_000);
+    const block = main.slice(start, main.indexOf('const destination =', start));
     // Anchors are grouped by the front id each engaged army reports (not a
     // distance/grid heuristic), so no pair the sim considers engaged can be missed.
     expect(block).toMatch(/Object\.values\(session\.state\.armies\)\s*\.filter\(\(a\) => a\.status === 'engaged'\)/);

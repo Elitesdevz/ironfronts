@@ -1,4 +1,5 @@
 import { commonWgsl } from './common';
+import { TROOP_MODEL_SCALE } from './land-animation-constants';
 
 /** Soft contact shadows keep the small models grounded without shadow-map draws. */
 export const landShadowShader = commonWgsl + /* wgsl */ `
@@ -20,7 +21,7 @@ struct ShadowOut {
   let corner=corners[vertex];
   let ship=kind==5u||kind>=9u;
   let family=select(select(kind,0u,kind==6u||kind==7u),2u,kind==8u);
-  let local=select(corner*radii[min(family,3u)],vec2f(corner.x*6.5,corner.y*12.0+9.0),ship);
+  let local=select(corner*radii[min(family,3u)]*${TROOP_MODEL_SCALE},vec2f(corner.x*6.5,corner.y*12.0+9.0),ship);
   let heading=select(unit.b.w,unit.c.w,(u32(unit.b.z)&8u)!=0u&&kind>0u);
   let offset=vec2f(local.x*cos(heading)-local.y*sin(heading),local.x*sin(heading)+local.y*cos(heading));
   let travel=select(0.0,clamp((uniforms.sunTime.w-unit.d.w)/max(.0001,unit.d.z),0.0,1.0),unit.d.z>0.0);

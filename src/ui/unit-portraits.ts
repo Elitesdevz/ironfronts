@@ -45,10 +45,10 @@ const PORTRAIT_BY_TYPE: Readonly<Record<string, string>> = {
 
 /** One-line role note per unit family, shown in the portrait-card tooltip. */
 export const UNIT_ROLE_NOTE: Readonly<Record<string, string>> = {
-  militia: 'Territorial infantry: camouflage equals technology level. Revealed by armored cars with sufficient reveal level, or for one game hour after firing.',
+  militia: 'Territorial infantry. Camouflage equals technology level. Armored cars with sufficient reveal level can detect it. Firing temporarily reveals its position.',
   battleship: 'Heavy surface ship with ranged artillery. Strong against destroyers, vulnerable to submarines.',
   destroyer: 'Fast surface escort: reveal level equals technology level. Detects submarines within its vision radius and counters them with depth charges.',
-  submarine: 'Concealed torpedo vessel. Holds fire until ordered to attack; returns fire when attacked. Firing reveals it for one game hour.',
+  submarine: 'Concealed torpedo vessel. Holds fire until ordered to attack and returns fire when attacked. Firing temporarily reveals its position.',
   transport: 'Fragile convoy carrying land troops. Hull strength and defensive firepower scale with Naval Logistics level.',
   infantry: 'Cheap line infantry — slow, cheap to replace, holds ground and digs in.',
   'armored-car': 'Fast recon — wide view range, light gun, screens the advance.',

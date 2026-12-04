@@ -1,5 +1,6 @@
 import { showGameConfirmation } from './game-confirmation';
 import { confirmArmyUpgrade } from '../ui/army-upgrade-dialog';
+import { realSecondsForHours } from '../game/session/simulation-speeds';
 import { describeOrderFailure } from '../ui/order-feedback';
 import { AudioManager } from '../audio/audio-manager';
 import type { UiStore } from '../ui/ui-state';
@@ -10,6 +11,7 @@ import { RemoteGameSession } from '../client/remote-session';
 import type { Notify } from './notifications';
 import { createCatalogPresentation, type BuildingId } from './catalog-presentation';
 import { createSelectionViews, type TargetingMode } from './selection-views';
+import { diplomacyRelation } from './diplomacy-presentation';
 
 type QueuedArmyOrder =
   | { kind: 'move'; x: number; z: number }
@@ -151,27 +153,37 @@ export function createSelection(
   /** A one-shot red reticle that snaps onto the click point and fades. Pure DOM,
    *  no renderer pipeline — the immediate "acknowledged" cue for an attack order. */
   let attackFlashEl: HTMLDivElement | null = null;
+  function attackArmyAt(clientX: number, clientY: number): string | undefined {
+    let neutral: string | undefined;
+    for (const id of renderer.pickArmiesAt(clientX, clientY)) {
+      const army = session.army(id);
+      if (!army || army.own) continue;
+      const relation = diplomacyRelation(session, army.ownerCountryId);
+      if (relation === 'war') return id;
+      if (relation === 'neutral') neutral ??= id;
+    }
+    return neutral;
+  }
+
   function attackOrderAt(
-    renderer: WorldRenderer, session: RemoteGameSession, selectedId: string,
     clientX: number, clientY: number,
   ): QueuedAttackOrder | { kind: 'invalid'; reason: string } {
+    const targetArmyId = attackArmyAt(clientX, clientY);
+    const groups = selectedArmyId ? session.army(selectedArmyId)?.composition?.groups : undefined;
+    if (groups?.length && groups.every(group => session.unit(group.typeId)?.category === 'artillery')) {
+      return targetArmyId ? { kind: 'attackArmy', targetArmyId }
+        : { kind: 'invalid', reason: 'Choose an enemy army within artillery range.' };
+    }
     const ground = renderer.groundPointAt(clientX, clientY);
     const provinceId = ground ? renderer.provinceIdAtWorld(ground[0], ground[1]) : -1;
     const centerProvinceId = renderer.pickProvinceCenterAt(clientX, clientY);
-    // Province centres win over co-located army markers. Use the exact centre,
-    // not the marker's offset click point, so the authoritative target agrees.
     if (centerProvinceId !== null && !session.ownsProvince(centerProvinceId)) {
       const center = renderer.provinceCenter(centerProvinceId);
       if (center) return {
         kind: 'attackProvince', provinceId: centerProvinceId, x: center[0], z: center[1],
       };
     }
-    const targetArmyId = renderer.pickArmyAt(clientX, clientY);
-    const pickedTarget = targetArmyId && targetArmyId !== selectedId
-      ? session.army(targetArmyId) : null;
-    if (targetArmyId && targetArmyId !== selectedId && pickedTarget && !pickedTarget.own) {
-      return { kind: 'attackArmy', targetArmyId };
-    }
+    if (targetArmyId) return { kind: 'attackArmy', targetArmyId };
     if (!ground || provinceId < 0) {
       return { kind: 'invalid', reason: 'Aim at an enemy army or a province centre to attack.' };
     }
@@ -248,7 +260,7 @@ export function createSelection(
           return ground ? { kind: 'move' as const, x: ground[0], z: ground[1] }
             : { kind: 'invalid' as const, reason: 'Choose a destination on land.' };
         })()
-        : attackOrderAt(renderer, session, selectedArmyId, clientX, clientY);
+        : attackOrderAt(clientX, clientY);
       if (queued.kind === 'invalid') {
         pushNotification('warning', 'Invalid queued order', queued.reason);
       } else {
@@ -287,7 +299,7 @@ export function createSelection(
       }
     }
     if (targetingMode === 'attack' && selectedArmyId && session.ownsArmy(selectedArmyId)) {
-      const attack = attackOrderAt(renderer, session, selectedArmyId, clientX, clientY);
+      const attack = attackOrderAt(clientX, clientY);
       const targetArmyId = attack.kind === 'attackArmy' ? attack.targetArmyId : null;
       const ground = attack.kind === 'attackProvince' ? [attack.x, attack.z] as const : [0, 0] as const;
       const provinceId = attack.kind === 'attackProvince' ? attack.provinceId : -1;
@@ -299,8 +311,7 @@ export function createSelection(
       const acknowledgeAttack = (): void => {
         flashAttackTarget(clientX, clientY);
         void audio.playUiCue('confirm');
-        pushNotification('information', 'Attack order issued',
-          'Your force is advancing to engage.');
+        pushNotification('information', 'Attack order issued');
       };
       const result = attack.kind === 'invalid'
         ? { ok: false as const, reason: attack.reason }
@@ -391,16 +402,13 @@ export function createSelection(
       pushNotification('warning', title, body);
     };
 
-    const targetArmyId = renderer.pickArmyAt(clientX, clientY);
-    if (targetArmyId && targetArmyId !== selectedArmyId) {
-      const target = session.army(targetArmyId);
-      if (target && !target.own) {
-        const result = session.orderAttackArmy(selectedArmyId, targetArmyId);
-        if (!result.ok) orderFeedback(result.reason ?? 'Invalid target.');
-        refreshSelectedArmy(session);
-        syncArmyMarkers();
-        return true;
-      }
+    const targetArmyId = attackArmyAt(clientX, clientY);
+    if (targetArmyId) {
+      const result = session.orderAttackArmy(selectedArmyId, targetArmyId);
+      if (!result.ok) orderFeedback(result.reason ?? 'Invalid target.');
+      refreshSelectedArmy(session);
+      syncArmyMarkers();
+      return true;
     }
 
     const ground = renderer.groundPointAt(clientX, clientY);
@@ -446,7 +454,9 @@ export function createSelection(
     if (command === 'upgrade') {
       const armyId = selectedArmyId;
       const quote = session.army(armyId)?.upgradeQuote;
-      if (quote?.entries.length) void confirmArmyUpgrade(quote, gameUnitLabel, signal).then((accepted) => {
+      if (!quote?.entries.length) return;
+      const eta = realSecondsForHours(quote.totalHours, session.speedFor('training'));
+      void confirmArmyUpgrade(quote, gameUnitLabel, eta, signal).then((accepted) => {
         if (accepted && !signal.aborted) session.orderUpgrade(armyId, quote.key);
       });
       return;
@@ -533,20 +543,10 @@ export function createSelection(
     // every one of those moves. The cursor just holds its last state until
     // the drag ends and a real hover position resumes driving it.
     if (renderer.camera.isDragging) return;
-    const hoveredId = renderer.pickArmyAt(clientX, clientY);
-    const hovered = hoveredId && hoveredId !== selectedArmyId ? session.army(hoveredId) : null;
-    const strikable = Boolean(hovered && !hovered.own);
-    // In attack mode a click also lands on enemy/neutral *territory* (an
-    // orderAttackProvince fallback), so the cursor must accept a province the
-    // same way the click does — otherwise it reads "not allowed" over ground
-    // the order will happily take.
-    const groundStrikable = targetingMode === 'attack' && !strikable && (() => {
-      const ground = renderer.groundPointAt(clientX, clientY);
-      if (!ground) return false;
-      const provinceId = renderer.provinceIdAt(clientX, clientY);
-      return provinceId >= 0 && !session.ownsProvince(provinceId);
-    })();
-    if (strikable || groundStrikable) {
+    const strikable = targetingMode === 'attack'
+      ? attackOrderAt(clientX, clientY).kind !== 'invalid'
+      : Boolean(attackArmyAt(clientX, clientY));
+    if (strikable) {
       canvas.style.cursor = 'url(/cursors/action-attack.png) 1 1, crosshair';
     } else if (targetingMode === 'attack') {
       canvas.style.cursor = 'url(/cursors/cursor-no.png) 13 14, not-allowed';

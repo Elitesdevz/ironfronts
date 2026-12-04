@@ -1,3 +1,4 @@
+import { combatTimeHours } from './session/time';
 import { armyCamouflageLevel } from './units/army';
 import { SpatialIndex } from './spatial-index';
 /**
@@ -118,7 +119,7 @@ export function computeArmyVisibility(
       continue;
     }
     const nearby = positions.query(army.x, army.z, radius);
-    const camo = (army.revealedUntilHours ?? 0) > state.clock.gameTimeHours ? 0 : armyCamouflageLevel(army);
+    const camo = (army.revealedUntilHours ?? 0) > combatTimeHours(state.clock) ? 0 : armyCamouflageLevel(army);
     const detected = camo === 0 || nearby.some((source) => (source.revealLevel ?? 0) >= camo
       && wrappedDistanceSq(source.x, source.z, army.x, army.z, world.width) <= source.outerSq);
     if (!detected) { result.set(army.id, 'hidden'); continue; }

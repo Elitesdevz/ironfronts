@@ -389,7 +389,9 @@ export class GameConnection extends EventTarget {
   readEpochMs(): number { return this.gameClock.readEpochMs(); }
   readClock(): GameClockReading { return this.gameClock.read(); }
   unlockDebug(password: string): void { this.send({ type: 'devUnlockDebug', password }); }
-  setDevSimSpeed(multiplier: number): void { this.send({ type: 'devSetSimSpeed', multiplier }); }
+  setDevSimSpeed(multiplier: number, track?: import('../game/session/simulation-speeds').SimulationSpeedTrack): void {
+    this.send({ type: 'devSetSimSpeed', multiplier, track });
+  }
   setDevClock(epochMs: number): void { this.send({ type: 'devSetClock', epochMs }); }
   linkDevClockToTimezone(timeZone: string): void {
     this.send({ type: 'devLinkClockTimezone', timeZone });

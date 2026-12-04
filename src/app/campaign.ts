@@ -246,6 +246,7 @@ export async function startCampaign(
     produceUnit: (provinceId, unitTypeId) => selection.handleProduce(provinceId, unitTypeId),
     buildStructure: (provinceId, buildingId) => selection.handleBuild(provinceId, buildingId),
     unitInfo: (typeId) => session.unit(typeId),
+    simulationSpeed: (track) => session.speedFor(track),
     buildingInfo: (buildingId) => session.building(buildingId as BuildingId),
   };
   const gameUi = mountGameUi(uiStore, gameUiActions);

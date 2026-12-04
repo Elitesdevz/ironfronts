@@ -11,6 +11,7 @@ import { GamePersistence, type PersistedGame } from './persistence';
 import { createInternalApiServer } from './internal-api';
 import { GameplayGateway } from './gameplay-gateway';
 import { DiagnosticLog, type DiagnosticLevel } from './diagnostic-log';
+import type { SimulationSpeedTrack } from '@ironfronts/game-core';
 
 const diagnosticLog = new DiagnosticLog(config.diagnosticsPath);
 const consoleInfoEvents = new Set(['listening', 'diagnostics_file_enabled']);
@@ -85,7 +86,8 @@ if (persisted) {
   }
 }
 const gameClock = new AuthoritativeGameClock(() => runtime.session.state);
-const scheduler = new SimulationScheduler((hours) => runtime.tick(hours));
+const scheduler = new SimulationScheduler((hours) =>
+  runtime.tick(hours * runtime.session.campaignMultiplier / runtime.session.fastestMultiplier));
 runtime.updateWeather();
 
 function persistedGame(): PersistedGame {
@@ -115,25 +117,29 @@ const server = createInternalApiServer({
   afterJoin: saveGame,
   log,
 });
-// One live speed drives the authoritative simulation and every player's projection.
 const devControlsEnabled = config.debugControlsEnabled;
-let simSpeedMultiplier = config.simulationSpeed;
+const campaignSpeed = (): number => runtime.session.campaignMultiplier;
+const pendingCampaignSeconds = (): number => scheduler.pendingSeconds * campaignSpeed() / runtime.session.fastestMultiplier;
 /** Debug changes are clamped to the supported absolute speed range. */
-function setDevSimSpeed(multiplier: number): void {
+function setDevSimSpeed(multiplier: number, track?: SimulationSpeedTrack): void {
   if (!devControlsEnabled) return;
-  simSpeedMultiplier = clampSimSpeed(multiplier);
-  log('info', 'dev_sim_speed_changed', { multiplier: simSpeedMultiplier });
+  const speed = clampSimSpeed(multiplier);
+  const previousFastest = runtime.session.fastestMultiplier;
+  if (track) runtime.session.setSimulationSpeed(track, speed);
+  else runtime.session.setCampaignSpeed(speed);
+  scheduler.rescaleDebt(runtime.session.fastestMultiplier / previousFastest);
+  log('info', 'dev_sim_speed_changed', { multiplier: speed, track });
 }
 
 let lastPumpSteps = 0;
 let lastPumpMilliseconds = 0;
-let effectiveSpeed = simSpeedMultiplier;
+let effectiveSpeed = campaignSpeed();
 let previousPumpAt = performance.now();
 function pumpSimulation(): void {
   const started = performance.now();
   const realElapsedSeconds = Math.max(0, started - previousPumpAt) / 1_000;
   const gameBefore = runtime.session.gameTimeHours;
-  lastPumpSteps = scheduler.pump(simSpeedMultiplier);
+  lastPumpSteps = scheduler.pump(runtime.session.fastestMultiplier);
   const finished = performance.now();
   lastPumpMilliseconds = finished - started;
   previousPumpAt = started;
@@ -156,10 +162,10 @@ const gateway: GameplayGateway = new GameplayGateway({
   saveGameInBackground,
   publishNow: publishProjection,
   beforeDebugChange: pumpSimulation,
-  devSimSpeed: { get: () => simSpeedMultiplier, set: setDevSimSpeed, enabled: devControlsEnabled },
+  devSimSpeed: { get: campaignSpeed, set: setDevSimSpeed, enabled: devControlsEnabled },
   devDiagnostics: { get: () => ({
-    requestedSpeed: simSpeedMultiplier, effectiveSpeed: Math.max(0, effectiveSpeed),
-    pendingSimulationSeconds: scheduler.pendingSeconds, lastPumpSteps, lastPumpMilliseconds,
+    requestedSpeed: campaignSpeed(), effectiveSpeed: Math.max(0, effectiveSpeed),
+    pendingSimulationSeconds: pendingCampaignSeconds(), lastPumpSteps, lastPumpMilliseconds,
     overloaded: scheduler.pendingSeconds > 1,
   }) },
   log,
@@ -167,7 +173,7 @@ const gateway: GameplayGateway = new GameplayGateway({
 });
 
 const publisher: ProjectionPublisher = new ProjectionPublisher(runtime, () => gateway.connections,
-  (connection, message) => gateway.send(connection, message), () => simSpeedMultiplier);
+  (connection, message) => gateway.send(connection, message), campaignSpeed);
 let lastPublishMilliseconds = 0;
 let maximumPublishMilliseconds = 0;
 function publishProjection(): void {
@@ -206,9 +212,9 @@ const healthTimer = setInterval(() => {
   const memory = process.memoryUsage();
   log(intervalMilliseconds >= 7_500 || lastPumpMilliseconds >= 250 ? 'warn' : 'info', 'server_health', {
     eventLoopDelayMilliseconds: Math.max(0, intervalMilliseconds - 5_000),
-    simulationSpeed: simSpeedMultiplier,
+    simulationSpeed: campaignSpeed(),
     effectiveSpeed,
-    pendingSimulationSeconds: scheduler.pendingSeconds,
+    pendingSimulationSeconds: pendingCampaignSeconds(),
     lastPumpSteps,
     lastPumpMilliseconds,
     lastPublishMilliseconds,

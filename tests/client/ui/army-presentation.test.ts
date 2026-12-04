@@ -7,10 +7,10 @@ import { supplyTooltip } from '../../../src/ui/army';
 describe('selected army presentation', () => {
   it('explains one supply reserve, refill shortfalls, and the active penalty', () => {
     const tooltip = supplyTooltip({ capacity: 100, current: 40, connected: true,
-      refillMultiplier: 0.6, shortfalls: ['food', 'oil'], effectiveness: 0.75, depletionPerHour: 2 });
+      refillMultiplier: 0.6, shortfalls: ['food', 'oil'], effectiveness: 0.75, depletionPerHour: 2 }, 10);
     expect(tooltip.title).toBe('Supply 40 / 100 (40%)');
     expect(tooltip.children).toEqual(expect.arrayContaining([
-      expect.objectContaining({ label: 'Refill', value: '+60 / game h' }),
+      expect.objectContaining({ label: 'Refill', value: '+600 /h' }),
       expect.objectContaining({ label: 'Country shortfalls', value: 'food, oil (−40% refill)' }),
       expect.objectContaining({ value: '75%' }),
       expect.objectContaining({ label: 'Damage taken', value: '133%' }),

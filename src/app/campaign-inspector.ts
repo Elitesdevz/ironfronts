@@ -1,5 +1,5 @@
 import { setDebugHandles } from '../client/debug-access';
-import { MAX_DEBUG_GAME_SPEED, MIN_DEBUG_GAME_SPEED } from '../game/pacing';
+import { bindCampaignSpeedControls } from './campaign-speed-controls';
 import { AudioManager } from '../audio/audio-manager';
 import type { UiStore } from '../ui/ui-state';
 import type { WorldRenderer, TimeOfDayState } from '../renderer';
@@ -27,10 +27,6 @@ export function bindCampaignInspector(
   const debugWeatherMode = required<HTMLSelectElement>('debug-weather-mode');
   const debugWeatherState = required<HTMLOutputElement>('debug-weather-state');
   const debugThunder = required<HTMLButtonElement>('debug-thunder');
-  const debugSimSpeedState = required<HTMLOutputElement>('debug-sim-speed-state');
-  const debugSimSpeedInput = required<HTMLInputElement>('debug-sim-speed');
-  const debugSimSpeedNumber = required<HTMLInputElement>('debug-sim-speed-number');
-  const debugSimSpeedButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-sim-speed]')];
   const debugServerHealth = required<HTMLElement>('debug-server-health');
   const debugServerWarning = required<HTMLElement>('debug-server-warning');
   const debugView = required<HTMLSelectElement>('debug-view');
@@ -236,44 +232,7 @@ export function bindCampaignInspector(
     debugTimeState.textContent = `${state.stage} · ${state.clock}`;
   }
 
-  const simSpeedGroup = required<HTMLElement>('debug-sim-speed-controls');
-  const clampDebugSpeed = (value: number): number =>
-    Math.max(MIN_DEBUG_GAME_SPEED, Math.min(MAX_DEBUG_GAME_SPEED, Math.round(value * 10) / 10));
-
-  function syncSimSpeedUi(): void {
-    simSpeedGroup.hidden = !session.devSimSpeedEnabled;
-    debugSimSpeedState.textContent = `${session.devSimSpeed.toLocaleString(undefined, { maximumFractionDigits: 1 })}×`;
-    if (document.activeElement !== debugSimSpeedInput) debugSimSpeedInput.value = String(Math.log10(session.devSimSpeed));
-    if (document.activeElement !== debugSimSpeedNumber) debugSimSpeedNumber.value = session.devSimSpeed.toFixed(1);
-    for (const button of debugSimSpeedButtons) {
-      button.setAttribute('aria-pressed', String(Number(button.dataset.simSpeed) === session.devSimSpeed));
-    }
-  }
-  syncSimSpeedUi();
-  debugSimSpeedInput.addEventListener('input', () => {
-    const multiplier = clampDebugSpeed(10 ** Number(debugSimSpeedInput.value));
-    debugSimSpeedNumber.value = multiplier.toFixed(1);
-  }, attemptListener);
-  debugSimSpeedInput.addEventListener('change', () => {
-    const multiplier = clampDebugSpeed(10 ** Number(debugSimSpeedInput.value));
-    session.setDevSimSpeed(multiplier);
-  }, attemptListener);
-  debugSimSpeedNumber.addEventListener('change', () => {
-    const entered = debugSimSpeedNumber.valueAsNumber;
-    if (!Number.isFinite(entered)) {
-      debugSimSpeedNumber.value = session.devSimSpeed.toFixed(1);
-      return;
-    }
-    const multiplier = clampDebugSpeed(entered);
-    debugSimSpeedNumber.value = multiplier.toFixed(1);
-    debugSimSpeedInput.value = String(Math.log10(multiplier));
-    session.setDevSimSpeed(multiplier);
-  }, attemptListener);
-  for (const button of debugSimSpeedButtons) {
-    button.addEventListener('click', () => {
-      session.setDevSimSpeed(Number(button.dataset.simSpeed));
-    }, attemptListener);
-  }
+  const syncSimSpeedUi = bindCampaignSpeedControls(session, attemptListener);
 
   /**
    * Apply the server-broadcast debug time-of-day/rain override to this client's

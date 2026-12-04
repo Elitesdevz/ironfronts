@@ -1,6 +1,6 @@
 import {
   navalLaunchPoint, GameSession, UNIT_TYPES, BUILDINGS, nearestNode, unitType,
-  setWeatherMode, updateRealWeather,
+  setWeatherMode, updateRealWeather, fitsStockpile,
   type GameCommand, type GameState, type WorldData,
 } from '@ironfronts/game-core';
 import {
@@ -22,11 +22,11 @@ export class GameRuntime {
 
   constructor(readonly world: WorldData, snapshot?: GameRuntimeSnapshot) {
     this.session = snapshot
-      ? GameSession.restore(snapshot.state, world)
+      ? GameSession.restore(snapshot.state, world, config.simulationSpeed)
       : GameSession.create({
         scenarioId: config.scenarioId, theater: 'global', startDate: '1 Sep 1939',
         playerCountryId: 0, sandbox: false,
-      }, world);
+      }, world, config.simulationSpeed);
     if (snapshot) {
       for (const [accountId, countryId] of snapshot.seats) {
         if (!accountId || this.seatsByAccount.has(accountId) || !this.session.state.countries[countryId] || this.accountsByCountry.has(countryId)) {
@@ -92,11 +92,12 @@ export class GameRuntime {
   snapshot(): GameRuntimeSnapshot {
     return { version: 2, state: this.session.snapshot(), seats: [...this.seatsByAccount.entries()] };
   }
-  projection(countryId: number, simulationSpeedMultiplier = 1, debugProduction = false): PlayerProjection {
+  projection(countryId: number, simulationSpeedMultiplier = this.session.campaignMultiplier, debugProduction = false): PlayerProjection {
     const gameHoursPerRealSecond = SIMULATION_TICK_HOURS * 1_000 / SIMULATION_INTERVAL_MS
       * simulationSpeedMultiplier;
     return projectFor(this.session.state, this.world, this.session.graph, countryId,
-      gameHoursPerRealSecond, Date.now(), debugProduction);
+      gameHoursPerRealSecond, Date.now(), debugProduction,
+      simulationSpeedMultiplier === this.session.campaignMultiplier ? this.session.simulationSpeeds : undefined);
   }
 
   command(countryId: number, payload: CommandPayload) {
@@ -177,6 +178,7 @@ export class GameRuntime {
     const country = this.session.state.countries[countryId];
     if (!country) return { ok: false, message: `Country ${countryId} does not exist.` };
     if (!Number.isFinite(amount) || amount <= 0) return { ok: false, message: 'Amount must be positive.' };
+    if (!fitsStockpile(country, resource, amount)) return { ok: false, message: `Not enough ${resource} storage.` };
     country.stockpile[resource] += amount;
     return { ok: true, message: `Added ${amount.toLocaleString()} ${resource} to ${country.name} (${countryId}).` };
   }

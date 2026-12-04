@@ -64,6 +64,7 @@ export interface CountryState {
   readonly color: string;
   controller: ControllerType;
   stockpile: Stockpile;
+  stockpileCap?: Stockpile;
   /** Passive per-game-hour income, recomputed by the economy system. */
   income: Stockpile;
   upkeep?: Stockpile;
@@ -219,9 +220,11 @@ export interface GameClock {
   generation?: number;
   pendingHours?: number;
   /** Persisted cadence debt keeps slow systems stable across saves/restarts. */
-  cadence?: { incomeHours: number; supplyHours: number; aiHours: number };
+  cadence?: { incomeHours: number; supplyHours: number; aiHours: number; phaseHours?: number };
   /** Monotonic simulation time in hours since scenario start. Drives gameplay. */
   gameTimeHours: number;
+  combatHours?: number;
+  researchHours?: number;
   readonly startDate: string;
   /** Visual world clock anchor. It advances at real 1x even while servers are down. */
   visualEpochMs?: number;
@@ -273,6 +276,8 @@ export interface GameState {
   battleFronts: Record<string, BattleFrontState>;
   /** Permanent provincial production and local throughput. */
   provinceEconomies?: Record<number, ProvinceEconomy>;
+  /** Domestic hourly production averaged at the start of this campaign day. */
+  stockpileCapBaseline?: { day: number; average: Stockpile };
   /** Undirected-pair relation key "a:b" with a < b (absent = peace). */
   relations: Record<string, Relation>;
 

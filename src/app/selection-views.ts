@@ -1,6 +1,8 @@
 import type { RemoteGameSession } from '../client/remote-session';
 import { aggregateTroopStat, armyActivityLabel, summarizeBattleFronts } from '../ui/army-presentation';
 import type { ArmyStackView, SelectedProvince } from '../ui/ui-state';
+import { formatEta } from '../ui/shell/dom';
+import { realSecondsForHours } from '../game/session/simulation-speeds';
 import { createCatalogPresentation, costLabelFrom, type BuildingId, type WorkOrderView } from './catalog-presentation';
 
 const NAVAL_TRANSIT_STATUSES = new Set(['embarking', 'atSea', 'disembarking']);
@@ -115,14 +117,18 @@ export function createSelectionViews(session: RemoteGameSession) {
       combat,
       moveOrder: view.moveOrder,
       groups,
-      speed: comp?.speed,
+      speed: comp?.speed === undefined ? undefined : comp.speed * session.speedFor('movement'),
+      combatSpeed: session.speedFor('combat'),
+      resourceSpeed: session.speedFor('resources'),
       domain: comp?.domain,
       transportLevel: comp?.transport?.level,
       attack: scaledManifestationProfile(comp?.combatProfile?.attack)
         ?? aggregateTroopStat(groups, 'attack', gameUnit),
       defense: scaledManifestationProfile(comp?.combatProfile?.defense)
         ?? aggregateTroopStat(groups, 'defense', gameUnit),
-      activity: view.upgrade ? `Upgrading · ${view.upgrade.remainingHours.toFixed(1)} game h remaining` : activity,
+      activity: view.upgrade
+        ? `Upgrading · ${formatEta(realSecondsForHours(view.upgrade.remainingHours, session.speedFor('training')))} remaining`
+        : activity,
       activityKind,
       upgrading: Boolean(view.upgrade),
       upgradeQuote: view.upgradeQuote,
@@ -161,13 +167,18 @@ export function createSelectionViews(session: RemoteGameSession) {
     provinceId: number, name: string, terrain: string,
   ): SelectedProvince {
     const summary = session.describeProvince(provinceId);
+    const daily = summary.dailyProduction;
+    const resourceSpeed = session.speedFor('resources');
     return {
       id: provinceId,
       name,
       owner: summary.ownerName,
       ownerColor: summary.ownerColor,
       terrain,
-      dailyProduction: summary.dailyProduction,
+      dailyProduction: daily && {
+        ...daily, amount: daily.amount * resourceSpeed, funds: daily.funds * resourceSpeed,
+        manpower: daily.manpower * resourceSpeed,
+      },
       isOwn: summary.isOwn,
       occupied: summary.occupied,
       coastal: false,
@@ -190,7 +201,7 @@ export function createSelectionViews(session: RemoteGameSession) {
       queue: summary.isOwn
         ? (session.state.productionQueues[provinceId] as Array<WorkOrderView & { unitTypeId: string }> ?? []).map((o, i) => ({
             id: o.unitTypeId, label: gameUnitLabel(o.unitTypeId), active: i === 0,
-            progress: i === 0 ? orderPercent(o) / 100 : 0, etaSeconds: i === 0 ? orderEtaSeconds(o) : 0,
+            progress: i === 0 ? orderPercent(o) / 100 : 0, etaSeconds: i === 0 ? orderEtaSeconds(o, 'training') : 0,
           }))
         : [],
       buildable: summary.isOwn
@@ -204,7 +215,7 @@ export function createSelectionViews(session: RemoteGameSession) {
       construction: summary.isOwn
         ? (session.state.constructionQueues[provinceId] as Array<WorkOrderView & { buildingId: BuildingId; targetTier?: number }> ?? []).map((o, i) => ({
             id: o.buildingId, label: `${buildingLabel(o.buildingId)}${(o.targetTier ?? 1) > 1 ? ` Level ${o.targetTier}` : ''}`, active: i === 0,
-            progress: i === 0 ? orderPercent(o) / 100 : 0, etaSeconds: i === 0 ? orderEtaSeconds(o) : 0,
+            progress: i === 0 ? orderPercent(o) / 100 : 0, etaSeconds: i === 0 ? orderEtaSeconds(o, 'construction') : 0,
           }))
         : [],
       rally: summary.isOwn ? session.rallyPoint(provinceId) : null,

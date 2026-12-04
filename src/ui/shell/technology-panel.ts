@@ -130,7 +130,7 @@ export function createTechnologyPanel(
     const activeKey = state.technology.slots.map((active) => active
       ? `${active.branch}:${active.targetLevel}:${Math.round(active.progress * 1000)}:${Math.round(active.etaSeconds)}` : '-').join('|');
     const quoteKey = Object.values(state.technology.levelQuotes).flat().map((quote) =>
-      `${quote.affordable}:${quote.lockedReason ?? ''}:${Object.values(quote.cost).join(',')}`).join('|');
+      `${quote.etaSeconds}:${quote.affordable}:${quote.lockedReason ?? ''}:${Object.values(quote.cost).join(',')}`).join('|');
     const nextKey = `${selectedTechTab}|${selectedTechnology}:${selectedTechnologyLevel}|${Object.values(state.technology.levels).join(',')}|${activeKey}|${quoteKey}|${state.technology.pending}`;
     if (nextKey === techRenderKey) return;
     techRenderKey = nextKey;
@@ -295,7 +295,7 @@ export function createTechnologyPanel(
       costRow.append(item);
     }
     const duration = el('span');
-    duration.append(createIcon('objectives'), el('b', undefined, `${quote.hours} game h`));
+    duration.append(createIcon('objectives'), el('b', undefined, formatEta(quote.etaSeconds)));
     costRow.append(duration); details.append(costRow);
     const action = el('button', 'ifg-tech__start');
     action.type = 'button';

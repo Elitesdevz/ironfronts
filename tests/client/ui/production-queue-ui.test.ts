@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { createCatalogPresentation } from '../../../src/app/catalog-presentation';
+import type { RemoteGameSession } from '../../../src/client/remote-session';
 
 const root = process.cwd();
 const gameUi = readFileSync(path.join(root, 'src/ui/shell/province-panel.ts'), 'utf8');
-const catalog = readFileSync(path.join(root, 'src/app/catalog-presentation.ts'), 'utf8');
 const mainTs = readFileSync(path.join(root, 'src/app/selection-views.ts'), 'utf8');
 
 describe('0 A.D.-style production/construction queue', () => {
@@ -42,9 +43,12 @@ describe('0 A.D.-style production/construction queue', () => {
     expect(gameUi).toContain('${q.id}:${Math.round(q.progress * 100)}:${Math.round(q.etaSeconds)}');
   });
 
-  it('computes eta from the centralized simulation rate and unified multiplier', () => {
-    expect(catalog).toContain('GAME_PACE.clock.simulationHoursPerRealSecond');
-    expect(catalog).toContain('session.devSimSpeed');
+  it('uses the relevant speed and facility throughput for each queue ETA', () => {
+    const session = { speedFor: (track: string) => track === 'training' ? 10 : 2 } as RemoteGameSession;
+    const { orderEtaSeconds } = createCatalogPresentation(session);
+    const order = { totalWork: 22, progressWork: 2, workRate: 2 };
+    expect(orderEtaSeconds(order, 'training')).toBe(3_600);
+    expect(orderEtaSeconds(order, 'construction')).toBe(18_000);
   });
 
   it('disables province actions while intent is pending and uses server affordability', () => {

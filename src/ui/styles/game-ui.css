@@ -2311,20 +2311,24 @@
 }
 .ifg-card--province .ifg-card__overview { border-right: 1px solid var(--ifg-rule-soft); }
 .ifg-card--province .ifg-card__activity { overflow-y: auto; overscroll-behavior: contain; }
-.ifg-card--province .ifg-card__facilities { margin: 0 0 8px; }
+.ifg-card--province .ifg-card__facilities { --facility-height: 75px; --facility-min-width: 48px; margin: 0 0 8px; }
 .ifg-card--province .ifg-card__facchips {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(48px, 1fr));
+  display: flex;
+  flex-wrap: nowrap;
   gap: 5px;
   margin-top: 5px;
+  block-size: calc(var(--facility-height) + 10px);
+  overflow: auto hidden;
+  scrollbar-width: thin;
 }
 .ifg-facility-card {
   position: relative;
+  flex: 0 0 max(var(--facility-min-width), calc((100% - 20px) / 5));
   display: grid;
   grid-template-rows: minmax(38px, 1fr) auto;
   place-items: center;
   min-width: 0;
-  height: 75px;
+  height: var(--facility-height);
   padding: 4px 3px 3px;
   color: var(--ifg-text);
   background: #10120e;
@@ -2355,12 +2359,8 @@
 }
 .ifg-card--province .ifg-card__resources { margin: 0 0 8px; min-width: 0; }
 .ifg-card--province .ifg-card__reschips { flex-wrap: nowrap; overflow-x: auto; }
-.ifg-card--province .ifg-card__resstatus {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.ifg-card__production-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.ifg-card__occupation { color: #ea8a76; font-size: 10px; white-space: nowrap; cursor: help; }
 .ifg-card--province .ifg-card__queue-section .ifg-queue { margin-top: 4px; flex-wrap: nowrap; overflow-x: auto; }
 .ifg-card--province .ifg-queue--construction .ifg-queue__item.is-active {
   flex: 0 0 auto;
@@ -2523,10 +2523,9 @@
   .ifg-card--province .ifg-card__grid { gap: 6px; padding: 9px 8px 5px 3px; }
   .ifg-card--province .ifg-card__overview,
   .ifg-card--province .ifg-card__activity { padding: 8px 7px; }
-  .ifg-card--province .ifg-card__facchips { grid-template-columns: repeat(2, minmax(42px, 1fr)); }
-  .ifg-facility-card { height: 60px; grid-template-rows: minmax(30px, 1fr) auto; }
+  .ifg-card--province .ifg-card__facilities { --facility-height: 60px; --facility-min-width: 42px; }
+  .ifg-facility-card { grid-template-rows: minmax(30px, 1fr) auto; }
   .ifg-facility-card__icon { width: 34px; height: 30px; }
-  .ifg-card--province .ifg-card__resstatus,
   .ifg-card--province .ifg-card__actions { display: none; }
   .ifg-province-commands { gap: 7px; }
   .ifg-province-command { width: min(43vw, 150px); height: 54px; grid-template-columns: 38px minmax(52px, 1fr); padding-inline: 7px; }

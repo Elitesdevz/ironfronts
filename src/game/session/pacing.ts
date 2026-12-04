@@ -3,8 +3,7 @@
  *
  * Every duration is expressed in simulation hours and every rate is per
  * simulation hour. One simulation second equals one real second at 1x. The
- * server multiplies elapsed real time by the campaign speed before advancing
- * the simulation. Individual systems use the resulting simulation time.
+ * server advances each system at its own multiplier of elapsed real time.
  */
 export const GAME_PACE = {
   clock: {

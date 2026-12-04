@@ -166,16 +166,16 @@ export function issueAttack(ctx: SimContext, command: AttackCommand): CommandRes
     return {ok:true};
   }
   if (artilleryOnly) {
-  if (required.some((id) => !command.confirmedWarCountryIds?.includes(id))) {
-    return { ok: false, reason: 'War declaration required.', requiredWarCountryIds: required };
-  }
-
-    if (army.status !== 'idle') {
+    if (army.status !== 'idle' || army.order) {
       return { ok: false, reason: 'Artillery must be stationary.' };
     }
     const range = Math.max(...army.units.map((group) => unitType(group.typeId).engagementRange));
-    if (wrappedDistance(army.x, army.z, target.x, target.z, ctx.world.width) > range) {
+    if (distance > range) {
       return { ok: false, reason: 'Target is outside artillery range.' };
+    }
+    if (target.retreat?.protected) return { ok: false, reason: 'That army is in protected retreat.' };
+    if (required.some((id) => !command.confirmedWarCountryIds?.includes(id))) {
+      return { ok: false, reason: 'War declaration required.', requiredWarCountryIds: required };
     }
     for (const id of required) setRelation(ctx.state, army.ownerCountryId, id, 'war');
     army.artillery!.targetArmyId = target.id;

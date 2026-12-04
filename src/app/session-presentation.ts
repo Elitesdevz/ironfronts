@@ -1,7 +1,7 @@
 import type { ResourceLine, TechnologyBranch, UiStore } from '../ui/ui-state';
 import type { WorldRenderer } from '../renderer';
 import { RemoteGameSession } from '../client/remote-session';
-import { GAME_PACE } from '../game/pacing';
+import { realSecondsForHours } from '../game/session/simulation-speeds';
 import { TECHNOLOGY_BRANCHES, TECHNOLOGY_HOURS_BY_LEVEL, TECHNOLOGY_LABELS, technologyCost } from '../game/technology';
 import { required } from './dom';
 import { createDiplomacyPresentation } from './diplomacy-presentation';
@@ -129,12 +129,13 @@ const technologyView = (session: RemoteGameSession) => {
     ...(session.ownCountry.technologies ?? {}),
   };
   const stockpile = session.ownCountry.stockpile;
+  const speed = session.speedFor('research');
   const quoteFor = (branch: TechnologyBranch, targetLevel: number) => {
     const cost = technologyCost(branch, targetLevel);
     const affordable = Object.entries(cost).every(([resource, amount]) =>
       stockpile[resource as keyof typeof stockpile] >= (amount ?? 0));
     return {
-      level: targetLevel, hours: TECHNOLOGY_HOURS_BY_LEVEL[targetLevel],
+      level: targetLevel, etaSeconds: realSecondsForHours(TECHNOLOGY_HOURS_BY_LEVEL[targetLevel], speed),
       cost: cost as Partial<Record<'funds' | 'food' | 'metal' | 'oil', number>>, affordable,
     };
   };
@@ -154,8 +155,7 @@ const technologyView = (session: RemoteGameSession) => {
       branch: research.branch,
       targetLevel: research.targetLevel,
       progress: Math.min(1, research.progressHours / research.totalHours),
-      etaSeconds: Math.max(0, research.totalHours - research.progressHours)
-        / (GAME_PACE.clock.simulationHoursPerRealSecond * session.devSimSpeed),
+      etaSeconds: realSecondsForHours(Math.max(0, research.totalHours - research.progressHours), speed),
     } : null),
   };
 };
@@ -169,16 +169,19 @@ function playerResourceLines(session: RemoteGameSession): ResourceLine[] {
   const country = session.ownCountry;
   const s = country.stockpile;
   const inc = country.income;
+  const speed = session.speedFor('resources');
   // Net rates account for military upkeep.
   const line = (
     id: ResourceLine['id'], label: string, value: number, key?: keyof typeof s,
   ): ResourceLine => ({
     id, label, value: Math.round(value),
-    delta: key ? Number((country.netIncome?.[key] ?? inc[key]).toFixed(1)) : undefined,
-    production: key ? Number(inc[key].toFixed(1)) : undefined,
-    upkeep: key ? Number((country.upkeep?.[key] ?? 0).toFixed(1)) : undefined,
+    stockpileCap: key ? country.stockpileCap?.[key] : undefined,
+    delta: key ? Number(((inc[key] - (country.upkeep?.[key] ?? 0)) * speed).toFixed(1)) : undefined,
+    production: key ? Number((inc[key] * speed).toFixed(1)) : undefined,
+    upkeep: key ? Number(((country.upkeep?.[key] ?? 0) * speed).toFixed(1)) : undefined,
     coverage: key && key !== 'manpower' && key !== 'stone' ? country.coverage?.[key] : 1,
-    reserveHours: key && key !== 'manpower' && key !== 'stone' ? country.reserveHours?.[key] : null,
+    reserveHours: key && key !== 'manpower' && key !== 'stone' && country.reserveHours?.[key] != null
+      ? country.reserveHours[key] / speed : null,
     shortageSeverity: key && key !== 'manpower' && key !== 'stone' ? country.shortages?.[key]?.severity : 0,
   });
   const lines = [

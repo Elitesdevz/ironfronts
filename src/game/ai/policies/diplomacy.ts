@@ -1,3 +1,4 @@
+import { combatTimeHours } from '../../session/time';
 import type { SimContext } from '../../sim-context';
 import { applyCommand } from '../../commands';
 import type { AiMemory, Assessment } from '../assessment';
@@ -25,7 +26,7 @@ export function negotiate(session: SimContext, memory: AiMemory, situation: Asse
     return;
   }
   if (!situation.losing || situation.enemyIds.size < MULTI_FRONT_WARS) return;
-  const now = state.clock.gameTimeHours;
+  const now = combatTimeHours(state.clock);
   const last = memory.lastPeaceOfferHours.get(situation.countryId);
   if (last !== undefined && now - last < PEACE_OFFER_COOLDOWN_HOURS) return;
 

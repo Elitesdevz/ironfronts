@@ -20,6 +20,7 @@ interface Stockpile { funds: number; manpower: number; food: number; stone: numb
 interface OwnCountry {
   id: number; name: string; color: string; controller: string;
   stockpile: Stockpile; income: Stockpile; industryCapacity: number;
+  stockpileCap?: Stockpile;
   upkeep?: Stockpile; netIncome?: Stockpile;
   coverage?: Record<PhysicalResource | 'funds', number>;
   reserveHours?: Record<PhysicalResource | 'funds', number | null>;
@@ -122,7 +123,12 @@ export class RemoteGameSession extends EventTarget {
   get debugUnlockAvailable(): boolean { return this.connection.debugUnlockAvailable; }
   unlockDebug(password: string): void { this.connection.unlockDebug(password); }
   get devSimSpeedEnabled(): boolean { return this.connection.devSimSpeedEnabled; }
-  setDevSimSpeed(multiplier: number): void { this.connection.setDevSimSpeed(multiplier); }
+  speedFor(track: import('../game/session/simulation-speeds').SimulationSpeedTrack): number {
+    return this.state.timeline?.speeds?.[track] ?? this.devSimSpeed;
+  }
+  setDevSimSpeed(multiplier: number, track?: import('../game/session/simulation-speeds').SimulationSpeedTrack): void {
+    this.connection.setDevSimSpeed(multiplier, track);
+  }
   setDevClock(epochMs: number): void { this.connection.setDevClock(epochMs); }
   linkDevClockToTimezone(timeZone: string): void { this.connection.linkDevClockToTimezone(timeZone); }
 

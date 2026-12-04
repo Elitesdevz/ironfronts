@@ -39,6 +39,7 @@ export {
   gaussianHubContribution, resourceHubSpread, wrappedWorldDistance,
 } from '../../../src/game/economy/resource-generation';
 export { provinceHourlyOutput } from '../../../src/game/economy/province-output';
+export { fitsStockpile } from '../../../src/game/economy/stockpile-cap';
 export { RESOURCE_HUBS } from '../../../src/game/economy/resource-hubs';
 export { runEconomySimulation } from '../../../src/game/economy/simulator';
 export type { GameCommand, CommandResult } from '../../../src/game/commands';
@@ -53,6 +54,7 @@ export {
 export {
   GAME_PACE, NORMAL_GAME_SPEED, MIN_DEBUG_GAME_SPEED, MAX_DEBUG_GAME_SPEED,
 } from '../../../src/game/pacing';
+export { type SimulationSpeeds, type SimulationSpeedTrack } from '../../../src/game/session/simulation-speeds';
 export { movementEdgeAllowed } from '../../../src/game/units/movement';
 export { parseGameState } from '../../../src/game/state-schema';
 export {

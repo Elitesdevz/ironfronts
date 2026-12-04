@@ -3,6 +3,7 @@ import {
   type GameState, type ResourceKey, type ResourceTradeProposal, type TradeLeg,
 } from './game-state';
 import type { CommandResult } from './commands/types';
+import { fitsStockpile } from './economy/stockpile-cap';
 import {
   isAlive, nextRecordId, samePair, validateCountries, validatePlayerRecipient,
 } from './diplomacy';
@@ -37,13 +38,16 @@ export function marketTrade(
   if (action === 'buy') {
     const cost = amount * price;
     if (country.stockpile.funds < cost) return { ok: false, reason: 'Insufficient funds.' };
+    if (!fitsStockpile(country, resource, amount)) return { ok: false, reason: `Not enough ${resource} storage.` };
     country.stockpile.funds -= cost;
     country.stockpile[resource] += amount;
     return { ok: true };
   }
   if (country.stockpile[resource] < amount) return { ok: false, reason: `Insufficient ${resource}.` };
+  const proceeds = amount * price * MARKET_SELL_SPREAD;
+  if (!fitsStockpile(country, 'funds', proceeds)) return { ok: false, reason: 'Not enough funds storage.' };
   country.stockpile[resource] -= amount;
-  country.stockpile.funds += amount * price * MARKET_SELL_SPREAD;
+  country.stockpile.funds += proceeds;
   return { ok: true };
 }
 
@@ -120,6 +124,13 @@ export function respondResourceTrade(
   }
   if (responder.stockpile[proposal.request.resource] < proposal.request.amount) {
     return { ok: false, reason: `${responder.name} can no longer afford this trade.` };
+  }
+  const sameResource = proposal.offer.resource === proposal.request.resource;
+  if (!fitsStockpile(proposer, proposal.request.resource, proposal.request.amount - (sameResource ? proposal.offer.amount : 0))) {
+    return { ok: false, reason: `${proposer.name} does not have enough storage for this trade.` };
+  }
+  if (!fitsStockpile(responder, proposal.offer.resource, proposal.offer.amount - (sameResource ? proposal.request.amount : 0))) {
+    return { ok: false, reason: `${responder.name} does not have enough storage for this trade.` };
   }
 
   proposer.stockpile[proposal.offer.resource] -= proposal.offer.amount;

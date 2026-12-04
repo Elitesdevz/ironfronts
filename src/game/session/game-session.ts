@@ -15,7 +15,8 @@ import { stepArmyUpgrades } from '../units/upgrades';
 import { parseGameState } from '../state-schema';
 import { validateWorldState } from '../state-invariants';
 import { MAX_SIMULATION_STEP_HOURS } from './time';
-import { GAME_PACE } from './pacing';
+import { GAME_PACE, NORMAL_GAME_SPEED } from './pacing';
+import { uniformSimulationSpeeds, type SimulationSpeeds, type SimulationSpeedTrack } from './simulation-speeds';
 import type { GameState } from '../game-state';
 import { cloneGameState, relationOf, serializeGameState, setRelation } from '../game-state';
 import type { LandGraph } from '../movement/graph';
@@ -24,6 +25,7 @@ import { scenarioById } from '../scenario-catalog';
 import { initGameState, type InitResult } from '../scenario-init';
 import type { WorldData } from '../world-data';
 import { applyIncome, recomputeIncome } from '../economy';
+import { refreshStockpileCaps, stockpileCapDay } from '../economy/stockpile-cap';
 import { stepMovement } from '../units/movement';
 import { stepProduction, type UnitCompletion } from '../production';
 import { stepConstruction, type BuildingCompletion } from '../construction';
@@ -48,6 +50,8 @@ const AI_INTERVAL = GAME_PACE.clock.aiPlanningHours;
 const SUPPLY_INTERVAL = GAME_PACE.clock.supplyRefreshHours;
 
 export class GameSession {
+  private campaignSpeed: number;
+  private speeds: SimulationSpeeds;
   readonly state: GameState;
   readonly graph: LandGraph;
   readonly world: WorldData;
@@ -59,21 +63,23 @@ export class GameSession {
   readonly pendingCaptures: CaptureEvent[] = [];
   readonly pendingCombat: CombatEvent[] = [];
 
-  private constructor(init: InitResult, world: WorldData) {
+  private constructor(init: InitResult, world: WorldData, campaignSpeed: number) {
     this.state = init.state;
     this.graph = init.graph;
     this.world = world;
     this.diagnostics = init.diagnostics;
-    recomputeIncome(this.state, this.world);
+    this.campaignSpeed = campaignSpeed;
+    this.speeds = uniformSimulationSpeeds(campaignSpeed);
+    this.refreshEconomy();
   }
 
-  static create(selection: ScenarioSelection, world: WorldData): GameSession {
+  static create(selection: ScenarioSelection, world: WorldData, campaignSpeed: number = NORMAL_GAME_SPEED): GameSession {
     const scenario = scenarioById(selection.scenarioId);
-    return new GameSession(initGameState(selection, scenario, world), world);
+    return new GameSession(initGameState(selection, scenario, world), world, campaignSpeed);
   }
 
   /** Restore a validated plain-data snapshot while rebuilding world-derived graph caches. */
-  static restore(state: GameState, world: WorldData): GameSession {
+  static restore(state: GameState, world: WorldData, campaignSpeed: number = NORMAL_GAME_SPEED): GameSession {
     const restored = parseGameState(state);
     const scenario = scenarioById(restored.scenarioId);
     const scaffold = initGameState({
@@ -87,7 +93,7 @@ export class GameSession {
     for (const [id, economy] of Object.entries(scaffold.state.provinceEconomies ?? {})) {
       if (!restored.provinceEconomies[Number(id)]?.resource) restored.provinceEconomies[Number(id)] = economy;
     }
-    const session = new GameSession({ ...scaffold, state: restored }, world);
+    const session = new GameSession({ ...scaffold, state: restored }, world, campaignSpeed);
     validateWorldState(session);
     return session;
   }
@@ -96,9 +102,29 @@ export class GameSession {
     return this.state.clock.gameTimeHours;
   }
 
+  get campaignMultiplier(): number { return this.campaignSpeed; }
+  get simulationSpeeds(): SimulationSpeeds { return this.speeds; }
+  get fastestMultiplier(): number { return Math.max(this.campaignSpeed, ...Object.values(this.speeds)); }
+
+  setCampaignSpeed(speed: number): void {
+    this.campaignSpeed = speed;
+    this.speeds = uniformSimulationSpeeds(speed);
+    refreshStockpileCaps(this.state, speed);
+  }
+
+  setSimulationSpeed(track: SimulationSpeedTrack, speed: number): void {
+    this.speeds = { ...this.speeds, [track]: speed };
+    if (track === 'resources') refreshStockpileCaps(this.state, speed);
+  }
+
+  refreshEconomy(): void {
+    recomputeIncome(this.state, this.world);
+    refreshStockpileCaps(this.state, this.speeds.resources);
+  }
+
   /** Recompute economy immediately after an authorized developer mutation. */
   refreshDerivedState(): void {
-    recomputeIncome(this.state, this.world);
+    this.refreshEconomy();
     stepSupply(this);
   }
 
@@ -107,9 +133,10 @@ export class GameSession {
   tick(dtHours: number): void {
     if (!Number.isFinite(dtHours)) throw new Error('Simulation duration must be finite.');
     if (!(dtHours > 0)) return;
+    const maxCampaignStep = MAX_TICK_HOURS * this.campaignSpeed / this.fastestMultiplier;
     this.state.clock.pendingHours = (this.state.clock.pendingHours ?? 0) + dtHours;
     while ((this.state.clock.pendingHours ?? 0) > 1e-12) {
-      const stepHours = Math.min(MAX_TICK_HOURS, this.state.clock.pendingHours ?? 0);
+      const stepHours = Math.min(maxCampaignStep, this.state.clock.pendingHours ?? 0);
       this.step(stepHours);
       this.state.clock.pendingHours = Math.max(0, (this.state.clock.pendingHours ?? 0) - stepHours);
     }
@@ -117,49 +144,67 @@ export class GameSession {
 
   private step(dtHours: number): void {
     this.state.simulationTick += 1;
-    this.state.clock.gameTimeHours += dtHours;
+    const clock = this.state.clock;
+    const baseHours = dtHours / this.campaignSpeed;
+    const movementHours = baseHours * this.speeds.movement;
+    const combatHours = baseHours * this.speeds.combat;
+    const trainingHours = baseHours * this.speeds.training;
+    const resourceHours = baseHours * this.speeds.resources;
+    const researchHours = baseHours * this.speeds.research;
+    clock.combatHours = (clock.combatHours ?? clock.gameTimeHours) + combatHours;
+    clock.researchHours = (clock.researchHours ?? clock.gameTimeHours) + researchHours;
+    clock.gameTimeHours += dtHours;
 
-    const cadence = this.state.clock.cadence ??= { incomeHours: 0, supplyHours: 0, aiHours: 0 };
-    cadence.incomeHours += dtHours;
-    cadence.supplyHours += dtHours;
-    cadence.aiHours += dtHours;
+    const cadence = clock.cadence ??= { incomeHours: 0, supplyHours: 0, aiHours: 0 };
+    cadence.incomeHours += resourceHours;
+    cadence.supplyHours += resourceHours;
+    cadence.aiHours += combatHours;
+    cadence.phaseHours = (cadence.phaseHours ?? 0) + researchHours;
 
     // --- economy -------------------------------------------------
     if (this.state.economyEnabled) {
-      if (cadence.incomeHours + 1e-12 >= INCOME_RECOMPUTE_INTERVAL) {
+      const newDay = this.state.stockpileCapBaseline?.day !== stockpileCapDay(this.state);
+      if (newDay || cadence.incomeHours + 1e-12 >= INCOME_RECOMPUTE_INTERVAL) {
         cadence.incomeHours %= INCOME_RECOMPUTE_INTERVAL;
-        recomputeIncome(this.state, this.world);
+        if (newDay) this.refreshEconomy();
+        else recomputeIncome(this.state, this.world);
+      }
+      if (cadence.phaseHours + 1e-12 >= INCOME_RECOMPUTE_INTERVAL) {
+        cadence.phaseHours %= INCOME_RECOMPUTE_INTERVAL;
         stepPhaseProgression(this);
       }
-      applyIncome(this.state, dtHours);
+      applyIncome(this.state, resourceHours);
     }
 
     // --- gameplay systems, fixed order ------------------------------
     advanceQueuedArmyOrders(this);
     const captureCount = this.pendingCaptures.length;
-    const contactTimes = new Map<string,number>();
-    for (const cap of stepMovement(this, dtHours, contactTimes)) this.pendingCaptures.push(cap);
+    const contactTimes = new Map<string, number>();
+    for (const cap of stepMovement(this, movementHours, contactTimes)) this.pendingCaptures.push(cap);
+    if (combatHours !== movementHours) {
+      for (const [id, hours] of contactTimes) contactTimes.set(id, hours * combatHours / movementHours);
+    }
     if (cadence.supplyHours + 1e-12 >= SUPPLY_INTERVAL) {
       const elapsedSupplyHours = cadence.supplyHours;
-      cadence.supplyHours %= SUPPLY_INTERVAL;
+      cadence.supplyHours = 0;
       stepSupply(this, elapsedSupplyHours);
     }
-    const completed = stepConstruction(this, dtHours);
+    const completed = stepConstruction(this, baseHours * this.speeds.construction);
     this.pendingBuildings.push(...completed);
-    stepWarheads(this, dtHours);
-    stepTechnology(this.state.countries, dtHours);
-    for (const done of stepProduction(this, dtHours)) this.pendingCompletions.push(done);
-    for (const ev of stepCombat(this, dtHours, contactTimes)) this.pendingCombat.push(ev);
-    stepArmyUpgrades(this, dtHours);
+    stepWarheads(this, combatHours);
+    stepTechnology(this.state.countries, researchHours);
+    for (const done of stepProduction(this, trainingHours)) this.pendingCompletions.push(done);
+    for (const ev of stepCombat(this, combatHours, contactTimes)) this.pendingCombat.push(ev);
+    stepArmyUpgrades(this, trainingHours);
     for (const cap of stepCapture(this)) this.pendingCaptures.push(cap);
     if (this.state.economyEnabled && (this.pendingCaptures.length > captureCount
       || completed.some(building => building.buildingId === 'industry'))) {
-      recomputeIncome(this.state, this.world);
+      this.refreshEconomy();
     }
     // --- simple defensive AI (slow cadence) -----------------------
     if (cadence.aiHours + 1e-12 >= AI_INTERVAL) {
       const elapsedAiHours = cadence.aiHours;
-      cadence.aiHours %= AI_INTERVAL;
+      cadence.aiHours = 0;
       stepAi(this, elapsedAiHours);
     }
   }
