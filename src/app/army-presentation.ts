@@ -7,7 +7,7 @@ import type { WorldRenderer } from '../renderer';
 import { RemoteGameSession } from '../client/remote-session';
 import { CombatEffectPool, effectDensityForDistance } from '../rendering/combat-effects';
 import { buildArmyCompositionRows, buildArmyFormation, canPresentArtilleryFire } from '../rendering/army-map-presentation';
-import { ArmyMotionInterpolator, type ArmyPickEntry } from '../rendering/army-motion';
+import { ArmyMotionInterpolator, type ArmyMotionSample, type ArmyPickEntry } from '../rendering/army-motion';
 import { buildBattleAnchors, combatHuddleOffset, groupEngagedByFront } from '../rendering/combat-huddle';
 import { MISSILE_RANGE } from '../game/strike';
 import { wrapX, wrappedDeltaX, wrappedDistance } from '../game/geometry';
@@ -160,6 +160,7 @@ export function createArmyPresentation(
     const routeWidth = renderer.manifest?.world.wrapX ? worldWidth : 0;
     const activeArmyIds = new Set<string>();
     const activeModelKeys = new Set<string>();
+    let selectedCenter: ArmyMotionSample | undefined;
     armyPickScratch.length = 0;
 
     function writeRangeRing(
@@ -292,6 +293,7 @@ export function createArmyPresentation(
         renderer.manifest?.world.width ?? 0,
         session.state.timeline,
       );
+      if (army.id === selectedArmyId) selectedCenter = armyMotionRaw;
       const battleAnchor = army.status === 'engaged' ? battleAnchors.get(army.id) : undefined;
       const huddle = battleAnchor ? combatHuddleOffset({ x: army.x, z: army.z }, battleAnchor, undefined, undefined, worldWidth) : null;
       // Nudge the displayed x/z (and the in-flight motion target, so a stack
@@ -620,6 +622,7 @@ export function createArmyPresentation(
       }
     }
     renderer.setArmyMarkers(armyMarkerScratch, count, armyPickScratch, armyModelScratch, modelCount);
+    renderer.setSelectedArmyCenter(selectedCenter);
     renderer.setOrderRoutes(routeScratch, routeCount);
     let targetCount = 0;
     const now = Date.now();

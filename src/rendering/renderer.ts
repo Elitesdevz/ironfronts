@@ -5,7 +5,8 @@ import { requestWebGpuDevice } from './gpu-device';
 import { createInstanceLayer } from './instance-layer';
 import { createSceneGeometry } from './scene-geometry';
 import { generateRoadJunctions } from '../graphics/road-junctions';
-import type { ArmyPickEntry } from './army-motion';
+import type { ArmyMotionSample, ArmyPickEntry } from './army-motion';
+import { MapReferenceLayer } from './map-reference-layer';
 import { vec3 } from 'gl-matrix';
 import { StrategyCamera } from './camera';
 import { buildPropVisibility, buildTerrainVisibility, capVisibleInstances } from './chunk-visibility';
@@ -108,6 +109,7 @@ export class WorldRenderer {
   private linePipeline!: GPURenderPipeline;
   private artilleryTargetPipeline!: GPURenderPipeline;
   private mapMarkerPipeline!: GPURenderPipeline;
+  private mapReferencePipeline!: GPURenderPipeline;
   private armyMarkerPipeline!: GPURenderPipeline;
   private armyCompositionPipeline!: GPURenderPipeline;
   private armyModelPipeline!: GPURenderPipeline;
@@ -153,6 +155,7 @@ export class WorldRenderer {
   private provinceData!: Uint16Array;
   /** Static road junction and small-town markers. */
   private mapMarkers?: InstanceLayer;
+  private mapReferences?: MapReferenceLayer;
   private armyOverlays?: ArmyOverlays;
   private static readonly ARMY_MODEL_RANGE_BASE = 1_900;
   /** Flat (ax, az, bx, bz) edges of the movement/road graph — junction input. */
@@ -498,28 +501,20 @@ export class WorldRenderer {
     this.camera.minimumAltitude = Math.max(80,this.heightData.reduce((peak,height)=>Math.max(peak,height),0)+24);
     this.roadCenterlines = new Float32Array(roadCenterlineBuffer);
     this.provinceData = new Uint16Array(provinceBuffer);
-    const [network, graph, details] = await Promise.all([
+    const [network, connections, details] = await Promise.all([
       this.assets.fetchWorldJson<CanonicalRoadNetworkMetadata>(this.manifest.sidecars.roadNetwork.url),
       this.assets.fetchWorldBinary(this.manifest.buffers.connections.url).catch(() => undefined),
       this.assets.fetchWorldJson<{
         provinces: Array<{ id: number; center: [number, number]; population: number }>;
-      }>(this.manifest.sidecars.provinceDetails.url).catch(() => undefined),
+      }>(this.manifest.sidecars.provinceDetails.url),
     ]);
     this.ensureLive();
     this.roadNetwork = network;
-    if (graph) this.connectionGraph = new Float32Array(graph);
-    if (details) {
-      // The 250 most populous provinces stand in for "real cities" — junction
-      // markers keep clear of these so they never crowd a labelled settlement.
-      this.settlementCenters = details.provinces
-        .slice()
-        .sort((a, b) => b.population - a.population)
-        .slice(0, 250)
-        .map((province) => province.center);
-      for (const province of details.provinces) {
-        this.provinceCenterById.set(province.id, province.center);
-      }
-    }
+    this.connectionGraph = connections ? new Float32Array(connections) : undefined;
+    // Keep junction markers clear of the major settlements.
+    this.settlementCenters = details.provinces.slice().sort((a, b) => b.population - a.population)
+      .slice(0, 250).map((province) => province.center);
+    for (const { id, center } of details.provinces) this.provinceCenterById.set(id, center);
     this.waterwayMask = buildWaterwayMask(
       new Uint8Array(navigationBuffer),
       this.manifest.fields.navigation.width * this.manifest.fields.navigation.height,
@@ -717,6 +712,8 @@ export class WorldRenderer {
     this.signs = createInstanceLayer(this.device, 'road signs', signBuffer, this.manifest.buffers.signs.count, 4, this.instanceLayout, true);
     this.borders = createInstanceLayer(this.device, 'borders', borderBuffer, this.manifest.buffers.borders.count, 0, this.lineLayout);
     this.createStrategicMarkerLayer();
+    this.mapReferences = new MapReferenceLayer(this.device, this.lineLayout, this.manifest,
+      this.provinceCenterById, this.connectionGraph, (x, z) => this.sampleHeight(x, z));
     this.armyOverlays.initialize();
     this.updateBorderVisibility();
   }
@@ -758,6 +755,7 @@ export class WorldRenderer {
 
   private releaseGpu(): void {
     this.armyOverlays = undefined;
+    this.mapReferences = undefined;
     if (!this.deviceReady) return;
     this.deviceReady = false;
     this.device.removeEventListener('uncapturederror', this.onUncapturedError);
@@ -995,6 +993,7 @@ export class WorldRenderer {
     this.linePipeline = pipelines.lines;
     this.artilleryTargetPipeline = pipelines.artilleryTargets;
     this.mapMarkerPipeline = pipelines.mapMarkers;
+    this.mapReferencePipeline = pipelines.mapReferences;
     this.armyMarkerPipeline = pipelines.armyMarkers;
     this.armyCompositionPipeline = pipelines.armyComposition;
     this.armyModelPipeline = pipelines.armyModels;
@@ -1107,6 +1106,10 @@ export class WorldRenderer {
   setArtilleryTargets(records: Float32Array, count: number): void {
     this.canvas2d?.units.setArtilleryTargets(records, count);
     this.armyOverlays?.setArtilleryTargets(records, count);
+  }
+
+  setSelectedArmyCenter(sample: ArmyMotionSample | undefined): void {
+    this.mapReferences?.setArmyCenter(sample, this.elapsed);
   }
 
   setArmyMarkers(
@@ -1525,6 +1528,12 @@ export class WorldRenderer {
       pass.setVertexBuffer(0, this.geometry.roadMesh.vertex);
       pass.setIndexBuffer(this.geometry.roadMesh.index, 'uint32');
       this.drawChunkedInfrastructure(pass, this.manifest.infrastructureChunks.roads, 'roads');
+      const harborRoads = this.mapReferences?.harborRoads;
+      if (harborRoads) {
+        pass.setVertexBuffer(0, harborRoads.mesh.vertex);
+        pass.setIndexBuffer(harborRoads.mesh.index, 'uint32');
+        this.drawChunkedInfrastructure(pass, harborRoads.ranges, 'roads');
+      }
     }
     if (this.showHiddenConnections) {
       pass.setVertexBuffer(0, this.geometry.hiddenConnectionMesh.vertex);
@@ -1567,8 +1576,7 @@ export class WorldRenderer {
 
     pass.setPipeline(this.linePipeline);
     if (this.showBorders || (this.showCountryOverlay && this.performanceLayers.countryBorders)) {
-      pass.setBindGroup(1, this.borders.bindGroup);
-      this.drawChunkedLines(pass, this.borders, this.manifest.borderChunks.ranges, 'borders');
+      this.drawChunkedInstances(pass, this.borders, this.manifest.borderChunks.ranges, 'borders', 6);
     }
     if (this.showConnections && this.connections) {
       pass.setBindGroup(1, this.connections.bindGroup);
@@ -1592,9 +1600,11 @@ export class WorldRenderer {
         this.drawWorldCopies(pass, 6, this.mapMarkers.count, 'debugLines');
       }
     }
+    this.mapReferences?.drawMap(pass, this.mapReferencePipeline, this.camera.position[1], this.drawChunks);
     this.armyOverlays?.drawArmies(
       pass, this.armyPipelines, this.armyModelDrawDistance, this.debugView, this.drawCopies, this.drawIndexedCopies,
     );
+    this.mapReferences?.drawArmy(pass, this.mapReferencePipeline, this.drawCopies);
 
   }
 
@@ -1751,6 +1761,7 @@ export class WorldRenderer {
   };
   private readonly drawCopies = this.drawWorldCopies.bind(this);
   private readonly drawIndexedCopies = this.drawIndexedWorldCopies.bind(this);
+  private readonly drawChunks = this.drawChunkedInstances.bind(this);
 
   private drawWorldCopies(
     pass: GPURenderPassEncoder, vertexCount: number, perCopyCount: number, category: RenderCategory,
@@ -1853,26 +1864,23 @@ export class WorldRenderer {
     }
   }
 
-  /**
-   * The merged visible-range list only depends on the camera and the (static)
-   * chunk layout, so it used to get rebuilt — fresh arrays, a sort, a full
-   * chunk scan — every single frame regardless of whether the camera had
-   * moved. Cache it per camera revision, the same way drawPropChunks/
-   * drawCityLights already cache their visible-instance sets.
-   */
-  private readonly borderVisibleCache: {
+  /** Borders and static markers share a chunk grid and cache draws until the camera moves. */
+  private readonly chunkedInstanceCache = new WeakMap<InstanceLayer, {
     revision: number;
     visibleChunks: number;
     perCopy: Array<{ firstInstance: number; instanceCount: number }[]>;
-  } = { revision: -1, visibleChunks: 0, perCopy: [] };
+  }>();
 
-  private drawChunkedLines(
+  private drawChunkedInstances(
     pass: GPURenderPassEncoder,
     layer: InstanceLayer,
     ranges: Array<{ firstInstance: number; instanceCount: number }>,
-    category: 'borders',
+    category: 'borders' | 'debugLines',
+    vertexCount: number,
   ): void {
-    if (this.borderVisibleCache.revision !== this.camera.revision) {
+    const copies = this.visibleWorldCopies();
+    let cached = this.chunkedInstanceCache.get(layer);
+    if (cached?.revision !== this.camera.revision) {
       const chunksX = this.manifest.borderChunks.chunksX;
       const chunksY = this.manifest.borderChunks.chunksY;
       const chunkWidth = this.manifest.world.width / chunksX;
@@ -1880,7 +1888,7 @@ export class WorldRenderer {
       const chunkRadius = Math.hypot(chunkWidth, chunkHeight) * 0.62;
       const perCopy: Array<{ firstInstance: number; instanceCount: number }[]> = [];
       let visibleChunks = 0;
-      for (const copy of worldCopies(this.manifest.world.wrapX)) {
+      for (const copy of copies) {
         const copyOffset = (copy - 1) * this.manifest.world.width;
         const visibleRanges: Array<{ firstInstance: number; instanceCount: number }> = [];
         for (let chunkIndex = 0; chunkIndex < ranges.length; chunkIndex += 1) {
@@ -1904,15 +1912,15 @@ export class WorldRenderer {
         }
         perCopy[copy] = merged;
       }
-      this.borderVisibleCache.revision = this.camera.revision;
-      this.borderVisibleCache.visibleChunks = visibleChunks;
-      this.borderVisibleCache.perCopy = perCopy;
+      cached = { revision: this.camera.revision, visibleChunks, perCopy };
+      this.chunkedInstanceCache.set(layer, cached);
     }
-    this.frameWorkload.visibleChunks.borders += this.borderVisibleCache.visibleChunks;
-    for (const copy of worldCopies(this.manifest.world.wrapX)) {
-      for (const merged of this.borderVisibleCache.perCopy[copy] ?? []) {
-        pass.draw(6, merged.instanceCount, 0, copy * layer.count + merged.firstInstance);
-        this.recordTriangleDraw(category, merged.instanceCount * 2, merged.instanceCount);
+    if (category === 'borders') this.frameWorkload.visibleChunks.borders += cached.visibleChunks;
+    pass.setBindGroup(1, layer.bindGroup);
+    for (const copy of copies) {
+      for (const merged of cached.perCopy[copy] ?? []) {
+        pass.draw(vertexCount, merged.instanceCount, 0, copy * layer.count + merged.firstInstance);
+        this.recordTriangleDraw(category, (vertexCount / 3) * merged.instanceCount, merged.instanceCount);
       }
     }
   }
