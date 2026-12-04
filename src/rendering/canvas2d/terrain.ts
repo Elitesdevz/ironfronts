@@ -17,6 +17,7 @@ interface Tile {
   height: number;
   terrain?: HTMLCanvasElement;
   ocean?: HTMLCanvasElement;
+  waterways?: HTMLCanvasElement;
   political?: HTMLCanvasElement;
   diplomacy?: HTMLCanvasElement;
   diagnostic?: HTMLCanvasElement;
@@ -46,7 +47,7 @@ export class TerrainMap {
   private readonly albedo: Uint8Array;
   private readonly navigation: Uint8Array;
   private readonly coast: Uint8Array;
-  private diplomacyColors = new Uint8Array();
+  private diplomacyColors: Uint8Array = new Uint8Array();
   private diagnosticMode = 0;
 
   constructor(
@@ -90,7 +91,7 @@ export class TerrainMap {
     }
   }
 
-  updateDiplomacy(colors: Uint8Array<ArrayBuffer>): void {
+  updateDiplomacy(colors: Uint8Array): void {
     this.diplomacyColors = colors;
     for (const tile of this.tiles) tile.diplomacy = undefined;
   }
@@ -98,7 +99,7 @@ export class TerrainMap {
   draw(
     ctx: CanvasRenderingContext2D,
     view: MapView,
-    options: { terrain: boolean; ocean: boolean; tint: 'none' | 'political' | 'diplomacy'; tintAlpha: number; debug: number },
+    options: { terrain: boolean; ocean: boolean; waterways: boolean; tint: 'none' | 'political' | 'diplomacy'; tintAlpha: number; debug: number },
   ): number {
     if (options.debug !== this.diagnosticMode) {
       this.diagnosticMode = options.debug;
@@ -139,6 +140,10 @@ export class TerrainMap {
             ctx.globalAlpha = options.tintAlpha;
             ctx.drawImage(overlay, dx, dz, dw, dh);
             ctx.globalAlpha = 1;
+          }
+          if (options.waterways) {
+            tile.waterways ??= this.paintWaterways(tile);
+            ctx.drawImage(tile.waterways, dx, dz, dw, dh);
           }
         }
       }
@@ -199,6 +204,30 @@ export class TerrainMap {
       let tiles = this.provinceTiles.get(id);
       if (!tiles) this.provinceTiles.set(id, tiles = new Set());
       tiles.add(tile);
+    }
+    ctx.putImageData(image, 0, 0);
+    return ctx.canvas;
+  }
+
+  private paintWaterways(tile: Tile): HTMLCanvasElement {
+    const field = this.manifest.fields.navigation;
+    const rx = field.width / this.width, rz = field.height / this.height;
+    const x0 = Math.floor(tile.x * rx), z0 = Math.floor(tile.y * rz);
+    const width = Math.floor((tile.x + tile.width) * rx) - x0;
+    const height = Math.floor((tile.y + tile.height) * rz) - z0;
+    const ctx = createRaster(width, height);
+    const image = ctx.createImageData(width, height);
+    let offset = 0;
+    for (let z = z0; z < z0 + height; z++) {
+      for (let x = x0; x < x0 + width; x++, offset += 4) {
+        const index = (z * field.width + x) * 4;
+        const signal = Math.max(this.navigation[index + 2], this.navigation[index + 3]);
+        if (signal < 30) continue;
+        image.data[offset] = 26;
+        image.data[offset + 1] = 58;
+        image.data[offset + 2] = 65;
+        image.data[offset + 3] = signal;
+      }
     }
     ctx.putImageData(image, 0, 0);
     return ctx.canvas;

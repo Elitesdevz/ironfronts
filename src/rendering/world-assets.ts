@@ -28,6 +28,11 @@ export interface WorldAssetBuffers {
   provinceLabelData: ArrayBuffer;
 }
 
+// The flat map consumes generated fields and centerlines, without downloading
+// the triangle meshes used for WebGPU roads and waterways.
+export type CanvasWorldAssetBuffers = Omit<WorldAssetBuffers, 'roadVertexBuffer' | 'roadIndexBuffer'
+  | 'hiddenConnectionVertexBuffer' | 'hiddenConnectionIndexBuffer' | 'waterwayVertexBuffer' | 'waterwayIndexBuffer'>;
+
 function hex(buffer: ArrayBuffer): string { return [...new Uint8Array(buffer)].map((n) => n.toString(16).padStart(2, '0')).join(''); }
 export async function verifyWorldDescriptor(descriptor: WorldDescriptor): Promise<void> {
   const required = ['world.json', 'province-details.json', 'province-owners.u32', 'province-ids.u16', 'surface.rgba8', 'height.f32', 'connections.f32', 'road-network.json', 'road-centerlines.f32'];
@@ -94,8 +99,8 @@ export function createWorldAssetReader(url = '/world', expectedHashes: Readonly<
     return JSON.parse(new TextDecoder().decode(await fetchWorldBinary(name))) as T;
   }
 
-  async function loadWorldAssetBuffers(manifest: WorldManifest): Promise<WorldAssetBuffers> {
-    const paths = {
+  function canvasAssetPaths(manifest: WorldManifest) {
+    return {
       heightBuffer: manifest.fields.height.url,
       surfaceBuffer: manifest.fields.surface.url,
       terrainNormalBuffer: manifest.fields.terrainNormal.url,
@@ -103,13 +108,7 @@ export function createWorldAssetReader(url = '/world', expectedHashes: Readonly<
       navigationBuffer: manifest.fields.navigation.url,
       coastBuffer: manifest.fields.coast.url,
       provinceBuffer: manifest.fields.provinceIds.url,
-      roadVertexBuffer: manifest.buffers.roadVertices.url,
-      roadIndexBuffer: manifest.buffers.roadIndices.url,
       roadCenterlineBuffer: manifest.buffers.roadCenterlines.url,
-      hiddenConnectionVertexBuffer: manifest.buffers.hiddenConnectionVertices.url,
-      hiddenConnectionIndexBuffer: manifest.buffers.hiddenConnectionIndices.url,
-      waterwayVertexBuffer: manifest.buffers.waterwayVertices.url,
-      waterwayIndexBuffer: manifest.buffers.waterwayIndices.url,
       borderBuffer: manifest.buffers.borders.url,
       treeBuffer: manifest.buffers.trees.url,
       buildingBuffer: manifest.buffers.buildings.url,
@@ -119,15 +118,35 @@ export function createWorldAssetReader(url = '/world', expectedHashes: Readonly<
       provinceOwnerData: manifest.politics.owners.url,
       provinceAdjacencyData: manifest.politics.adjacency.url,
       provinceLabelData: manifest.politics.labelData.url,
-    } satisfies Record<keyof WorldAssetBuffers, string>;
+    } satisfies Record<keyof CanvasWorldAssetBuffers, string>;
 
+  }
+
+  async function loadBuffers<Paths extends Record<string, string>>(paths: Paths): Promise<Record<keyof Paths, ArrayBuffer>> {
     const entries = await Promise.all(Object.entries(paths).map(async ([key, path]) => (
       [key, await fetchWorldBinary(path)] as const
     )));
-    return Object.fromEntries(entries) as unknown as WorldAssetBuffers;
+    return Object.fromEntries(entries) as Record<keyof Paths, ArrayBuffer>;
   }
 
-  return { fetchWorldBinary, fetchWorldJson, loadWorldAssetBuffers };
+  function loadCanvasWorldAssetBuffers(manifest: WorldManifest): Promise<CanvasWorldAssetBuffers> {
+    return loadBuffers(canvasAssetPaths(manifest));
+  }
+
+  function loadWorldAssetBuffers(manifest: WorldManifest): Promise<WorldAssetBuffers> {
+    return loadBuffers({
+      ...canvasAssetPaths(manifest),
+      roadVertexBuffer: manifest.buffers.roadVertices.url,
+      roadIndexBuffer: manifest.buffers.roadIndices.url,
+      hiddenConnectionVertexBuffer: manifest.buffers.hiddenConnectionVertices.url,
+      hiddenConnectionIndexBuffer: manifest.buffers.hiddenConnectionIndices.url,
+      waterwayVertexBuffer: manifest.buffers.waterwayVertices.url,
+      waterwayIndexBuffer: manifest.buffers.waterwayIndices.url,
+    });
+
+  }
+
+  return { fetchWorldBinary, fetchWorldJson, loadWorldAssetBuffers, loadCanvasWorldAssetBuffers };
 }
 
 export type WorldAssetReader = ReturnType<typeof createWorldAssetReader>;
