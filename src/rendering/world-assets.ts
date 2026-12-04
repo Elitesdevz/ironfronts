@@ -30,7 +30,7 @@ export interface WorldAssetBuffers {
 
 // The flat map consumes generated fields and centerlines, without downloading
 // the triangle meshes used for WebGPU roads and waterways.
-export type CanvasWorldAssetBuffers = Omit<WorldAssetBuffers, 'roadVertexBuffer' | 'roadIndexBuffer'
+export type CanvasWorldAssetBuffers = Omit<WorldAssetBuffers, 'buildingBuffer' | 'roadVertexBuffer' | 'roadIndexBuffer'
   | 'hiddenConnectionVertexBuffer' | 'hiddenConnectionIndexBuffer' | 'waterwayVertexBuffer' | 'waterwayIndexBuffer'>;
 
 function hex(buffer: ArrayBuffer): string { return [...new Uint8Array(buffer)].map((n) => n.toString(16).padStart(2, '0')).join(''); }
@@ -111,7 +111,6 @@ export function createWorldAssetReader(url = '/world', expectedHashes: Readonly<
       roadCenterlineBuffer: manifest.buffers.roadCenterlines.url,
       borderBuffer: manifest.buffers.borders.url,
       treeBuffer: manifest.buffers.trees.url,
-      buildingBuffer: manifest.buffers.buildings.url,
       lampBuffer: manifest.buffers.lamps.url,
       barrierBuffer: manifest.buffers.barriers.url,
       signBuffer: manifest.buffers.signs.url,
@@ -136,6 +135,7 @@ export function createWorldAssetReader(url = '/world', expectedHashes: Readonly<
   function loadWorldAssetBuffers(manifest: WorldManifest): Promise<WorldAssetBuffers> {
     return loadBuffers({
       ...canvasAssetPaths(manifest),
+      buildingBuffer: manifest.buffers.buildings.url,
       roadVertexBuffer: manifest.buffers.roadVertices.url,
       roadIndexBuffer: manifest.buffers.roadIndices.url,
       hiddenConnectionVertexBuffer: manifest.buffers.hiddenConnectionVertices.url,

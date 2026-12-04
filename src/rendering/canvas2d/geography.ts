@@ -6,9 +6,9 @@ import type { CanonicalRoadNetworkMetadata, PropChunkRange, WorldManifest } from
 import type { WorldAssetBuffers } from '../world-assets';
 import { type MapView, unwrapMapX } from './map-view';
 
-type GeographyBuffers = Pick<WorldAssetBuffers, 'borderBuffer' | 'roadCenterlineBuffer' | 'treeBuffer' | 'buildingBuffer'
+type GeographyBuffers = Pick<WorldAssetBuffers, 'borderBuffer' | 'roadCenterlineBuffer' | 'treeBuffer'
   | 'lampBuffer' | 'barrierBuffer' | 'signBuffer'>;
-type PropKind = 'trees' | 'buildings' | 'lamps' | 'barriers' | 'signs';
+type PropKind = 'trees' | 'lamps' | 'barriers' | 'signs';
 
 interface Borders {
   province: Path2D;
@@ -48,7 +48,7 @@ export class Geography {
     this.borderPaths = new Array(manifest.borderChunks.ranges.length);
     this.buildRoadPaths(network, new Float32Array(buffers.roadCenterlineBuffer));
     this.props = {
-      trees: new Float32Array(buffers.treeBuffer), buildings: new Float32Array(buffers.buildingBuffer),
+      trees: new Float32Array(buffers.treeBuffer),
       lamps: new Float32Array(buffers.lampBuffer), barriers: new Float32Array(buffers.barrierBuffer),
       signs: new Float32Array(buffers.signBuffer),
     };
@@ -160,21 +160,18 @@ export class Geography {
   }
 
   drawProps(ctx: CanvasRenderingContext2D, view: MapView, layers: PerformanceLayerVisibility, quality: QualityPreset): {
-    trees: number; buildings: number; roadFurniture: number;
+    trees: number; roadFurniture: number;
   } {
-    const counts = { trees: 0, buildings: 0, roadFurniture: 0 };
+    const counts = { trees: 0, roadFurniture: 0 };
     if (view.scale < 0.20 / quality.propDistanceScale) return counts;
     const { chunksX, chunksY } = this.manifest.propChunks;
-    const budgets = { trees: Math.min(quality.treeInstanceBudget, 8_000), buildings: Math.min(quality.buildingInstanceBudget, 4_000) };
+    const treeBudget = Math.min(quality.treeInstanceBudget, 8_000);
     for (const offset of view.copies) {
       const chunks = this.visibleChunks(view, offset, chunksX, chunksY);
       ctx.save();
       view.apply(ctx, offset);
       if (layers.trees) {
-        counts.trees += this.drawPropKind(ctx, view, offset, 'trees', chunks, budgets.trees - counts.trees);
-      }
-      if (layers.buildings) {
-        counts.buildings += this.drawPropKind(ctx, view, offset, 'buildings', chunks, budgets.buildings - counts.buildings);
+        counts.trees += this.drawPropKind(ctx, view, offset, 'trees', chunks, treeBudget - counts.trees);
       }
       if (layers.roadFurniture && quality.furniture && view.scale >= 0.9) {
         for (const kind of ['lamps', 'barriers', 'signs'] as const) {
@@ -225,28 +222,6 @@ export class Geography {
     ctx.restore();
   }
 
-  drawNightLights(ctx: CanvasRenderingContext2D, view: MapView, intensity: number): void {
-    if (intensity < 0.05 || view.scale < 0.28) return;
-    const { chunksX, chunksY, buildings } = this.manifest.propChunks;
-    const records = this.props.buildings;
-    ctx.save();
-    ctx.fillStyle = '#d1a96c';
-    ctx.globalAlpha = 0.75 * intensity;
-    ctx.beginPath();
-    for (const offset of view.copies) {
-      for (const chunk of this.visibleChunks(view, offset, chunksX, chunksY)) {
-        const { firstInstance, instanceCount } = buildings[chunk];
-        for (let index = firstInstance; index < firstInstance + instanceCount; index += 3) {
-          const i = index * 8;
-          const [x, y] = view.point(records[i] + offset, records[i + 1]);
-          ctx.rect(x, y, 1.4, 1.4);
-        }
-      }
-    }
-    ctx.fill();
-    ctx.restore();
-  }
-
   private drawPropKind(
     ctx: CanvasRenderingContext2D, view: MapView, offset: number, kind: PropKind, chunks: number[], budget: number,
   ): number {
@@ -254,7 +229,6 @@ export class Geography {
     const records = this.props[kind];
     const points = new Path2D();
     const isTree = kind === 'trees';
-    const isBuilding = kind === 'buildings';
     const step = Math.max(1, Math.ceil(0.7 / view.scale));
     let count = 0;
     for (const chunk of chunks) {
@@ -263,7 +237,7 @@ export class Geography {
         const i = index * 8;
         const x = records[i], z = records[i + 1];
         if (!view.visible(x + offset, z, 10)) continue;
-        const size = Math.max(0.68 / view.scale, records[i + 2] * (isTree ? 1.65 : isBuilding ? 1.5 : 0.62));
+        const size = Math.max(0.68 / view.scale, records[i + 2] * (isTree ? 1.65 : 0.62));
         if (isTree) {
           points.moveTo(x + size, z);
           points.arc(x, z, size, 0, Math.PI * 2);
@@ -273,9 +247,8 @@ export class Geography {
         count++;
       }
     }
-    ctx.fillStyle = isTree ? '#263c30' : isBuilding ? '#9a8b72' : '#6a6c58';
+    ctx.fillStyle = isTree ? '#263c30' : '#6a6c58';
     ctx.fill(points);
-    if (isBuilding) stroke(ctx, points, '#302d25', 0.55 / view.scale);
     return count;
   }
 

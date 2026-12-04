@@ -1,5 +1,6 @@
 import type { BinaryField, WorldManifest } from '../types';
 import type { WorldAssetBuffers } from '../world-assets';
+import { TERRAIN_CLASS } from '../../game/world-data';
 import { createRaster, type MapView } from './map-view';
 
 const TILE_SIZE = 256;
@@ -193,9 +194,10 @@ export class TerrainMap {
           const contour = this.heights[this.heightAt(x, y)] % 8 < 0.75 ? -4 : 0;
           const grey = this.albedo[index] * 0.28 + this.albedo[index + 1] * 0.59 + this.albedo[index + 2] * 0.13;
           const relief = grey * 0.50 + shade + coastEdge + fog + contour;
-          pixels[offset] = 17 + relief + (this.albedo[index] - grey) * 0.30;
-          pixels[offset + 1] = 22 + relief + (this.albedo[index + 1] - grey) * 0.41;
-          pixels[offset + 2] = 17 + relief + (this.albedo[index + 2] - grey) * 0.27;
+          const urban = this.surface[this.surfaceAt(x, y) * 4] === TERRAIN_CLASS.urban;
+          pixels[offset] = (urban ? 27 : 17) + relief + (this.albedo[index] - grey) * 0.30;
+          pixels[offset + 1] = (urban ? 28 : 22) + relief + (this.albedo[index + 1] - grey) * 0.41;
+          pixels[offset + 2] = (urban ? 29 : 17) + relief + (this.albedo[index + 2] - grey) * 0.27;
           pixels[offset + 3] = Math.min(255, (coast - 119) * 20);
         }
       }

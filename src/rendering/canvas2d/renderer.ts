@@ -139,10 +139,7 @@ export class CanvasMapRenderer {
     // doesn't force a full terrain copy into a Canvas 2D context every frame.
     ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
     ctx.clearRect(0, 0, view.width, view.height);
-    if (!frame.debugView) {
-      this.drawWeather(ctx, view, environment, frame);
-      if (frame.props && frame.layers.buildings) this.geography.drawNightLights(ctx, view, environment.lighting.night);
-    }
+    if (!frame.debugView) this.drawWeather(ctx, view, environment, frame);
     if (frame.borders || frame.countryOverlay && frame.layers.countryBorders) {
       this.geography.drawHighlights(ctx, view, frame.hovered, frame.selected);
     }
@@ -180,7 +177,7 @@ export class CanvasMapRenderer {
     }
     if (!frame.debugView && frame.props) {
       const props = this.geography.drawProps(ctx, view, frame.layers, frame.quality);
-      work.instances += props.trees + props.buildings + props.roadFurniture;
+      work.instances += props.trees + props.roadFurniture;
     }
     work.visibleChunks.borders = this.geography.drawBorders(
       ctx, view, frame.borders, frame.countryOverlay && frame.layers.countryBorders,
