@@ -69,16 +69,11 @@ export function createCampaignLauncher(uiStore: UiStore, audio: AudioManager, mu
       }
 
       if (active !== attempt) return;
-      if (!navigator.gpu) {
-        canvas.hidden = true;
-        loading.showUnsupported();
-      } else {
-        canvas.hidden = false;
-        await startCampaign(attempt, lobby, canvas, uiStore, audio, music, loading.setLoadingStage, returnToMenu);
-        if (active !== attempt) return;
-        loading.setLoadingStage('Entering operation', 1);
-        loading.hideLoader();
-      }
+      canvas.hidden = false;
+      await startCampaign(attempt, lobby, canvas, uiStore, audio, music, loading.setLoadingStage, returnToMenu);
+      if (active !== attempt) return;
+      loading.setLoadingStage('Entering operation', 1);
+      loading.hideLoader();
       stopQuotes();
       pending = undefined;
       launch.resolve();

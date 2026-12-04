@@ -1,5 +1,7 @@
 import { ArmyOverlays, COMBAT_EFFECT_MAX_DISTANCE } from './army-overlays';
 import { loadArmyMarkerPlateTexture, loadArmyRosterPlateTexture, loadArmyUnitSilhouettesTexture } from './army-textures';
+import type { CanvasMapRenderer } from './canvas2d/renderer';
+import { requestWebGpuDevice } from './gpu-device';
 import { createInstanceLayer } from './instance-layer';
 import { createSceneGeometry } from './scene-geometry';
 import { generateRoadJunctions } from '../graphics/road-junctions';
@@ -39,7 +41,7 @@ import {
   extractFrustumPlanes, sphereIntersectsFrustum, sphereIntersectsHorizontalWorldWindow, WORLD_COPY_INDICES, worldCopies,
 } from './visibility';
 import { sampleWrappedField } from './world-sampling';
-import { defaultWorldAssetReader, type WorldAssetReader } from './world-assets';
+import { defaultWorldAssetReader, type CanvasWorldAssetBuffers, type WorldAssetBuffers, type WorldAssetReader } from './world-assets';
 import { getVisibleInstanceView, updateVisibleInstanceView } from './visible-instance-cache';
 
 const LABELS_ABOVE_PROPS_DISTANCE = 2_500;
@@ -76,7 +78,10 @@ export class WorldRenderer {
 
   private readonly canvas: HTMLCanvasElement;
   private readonly countryLabelCanvas?: HTMLCanvasElement;
-  private adapter!: GPUAdapter;
+  private canvas2d?: CanvasMapRenderer;
+  private switchingRenderer = false;
+  private deviceLost = false;
+  private debugWaterwayData?: Float32Array;
   private device!: GPUDevice;
   private deviceReady = false;
   private context!: GPUCanvasContext;
@@ -234,6 +239,10 @@ export class WorldRenderer {
     this.quality = QUALITY_PRESETS[quality] ? quality : DEFAULT_QUALITY;
   }
 
+  get backend(): 'canvas2d' | 'webgpu' | 'initializing' {
+    return this.canvas2d ? 'canvas2d' : this.deviceReady ? 'webgpu' : 'initializing';
+  }
+
   private get qualityPreset(): QualityPreset {
     return QUALITY_PRESETS[this.quality];
   }
@@ -255,6 +264,7 @@ export class WorldRenderer {
    * shows models when the camera is genuinely low.
    */
   private get armyModelDrawDistance(): number {
+    if (this.canvas2d) return 700;
     return Math.max(900, WorldRenderer.ARMY_MODEL_RANGE_BASE * this.qualityPreset.propDistanceScale);
   }
 
@@ -276,7 +286,7 @@ export class WorldRenderer {
       buildingBudget: p.buildingInstanceBudget,
       furniture: p.furniture,
       armyModelRange: Math.round(this.armyModelDrawDistance),
-      armyModelCount: this.armyOverlays?.modelCount ?? 0,
+      armyModelCount: this.canvas2d?.units.modelCount ?? this.armyOverlays?.modelCount ?? 0,
     };
   }
 
@@ -371,7 +381,7 @@ export class WorldRenderer {
   setQuality(level: QualityLevel): void {
     if (!QUALITY_PRESETS[level] || level === this.quality) return;
     this.quality = level;
-    if (this.deviceReady) {
+    if (this.deviceReady || this.canvas2d) {
       this.resize();
       this.camera.revision += 1;
       this.lastTerrainVisibilityRevision = -1;
@@ -386,7 +396,6 @@ export class WorldRenderer {
   async initialize(report: ProgressReporter): Promise<void> {
     if (this.disposed) throw new Error('Cannot initialize a disposed renderer');
     if (this.initialized) return;
-    if (!navigator.gpu) throw new Error('WebGPU is unavailable');
     report('Loading world manifest', 0.04);
     this.manifest = await this.assets.fetchWorldJson<WorldManifest>('world.json');
     this.ensureLive();
@@ -401,54 +410,104 @@ export class WorldRenderer {
     this.playerCountryId = defaultPlayer.id;
     this.camera.configureWorld(this.manifest.world.width, this.manifest.world.height, this.manifest.world.wrapX);
 
-    report('Requesting WebGPU device', 0.1);
-    this.adapter = (await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' })
-      ?? await navigator.gpu.requestAdapter()
-      ?? await navigator.gpu.requestAdapter({ forceFallbackAdapter: true })) as GPUAdapter;
-    if (!this.adapter) throw new Error('No compatible WebGPU adapter was found');
-    const gpuTimingSupported = this.adapter.features.has('timestamp-query');
-    this.device = await this.adapter.requestDevice({
-      requiredFeatures: gpuTimingSupported ? ['timestamp-query'] : [],
-    });
-    if (this.disposed) { this.device.destroy(); this.ensureLive(); }
-    this.deviceReady = true;
-    this.performanceMonitor = new PerformanceMonitor(gpuTimingSupported);
-    this.frameSubmission = new FrameSubmission(this.device, gpuTimingSupported, this.performanceMonitor);
-    this.device.lost.then((info) => {
-      if (this.disposed) return;
-      console.error('WebGPU device lost', info);
-      if (this.running) window.location.reload();
-    });
-    this.device.addEventListener('uncapturederror', this.onUncapturedError);
-
-    this.context = this.canvas.getContext('webgpu') as GPUCanvasContext;
-    this.format = navigator.gpu.getPreferredCanvasFormat();
-    this.createLayouts();
+    const forceCanvas2d = new URLSearchParams(location.search).get('renderer') === 'canvas2d';
+    if (!forceCanvas2d && navigator.gpu) {
+      report('Requesting WebGPU device', 0.1);
+      try {
+        await this.initializeDevice(navigator.gpu);
+      } catch (error) {
+        this.ensureLive();
+        console.info('WebGPU is unavailable, starting Canvas 2D', error);
+        this.releaseGpu();
+      }
+    }
 
     report('Loading terrain fields', 0.2);
-    const worldBuffers = await this.assets.loadWorldAssetBuffers(this.manifest);
-    const {
-      heightBuffer, surfaceBuffer, terrainNormalBuffer, terrainAlbedoBuffer, navigationBuffer, coastBuffer,
-      provinceBuffer, roadCenterlineBuffer, borderBuffer, treeBuffer, buildingBuffer, lampBuffer,
-      barrierBuffer, signBuffer, provinceOwnerData, provinceAdjacencyData, provinceLabelData,
-    } = worldBuffers;
+    const gpuAssets = this.deviceReady
+      ? this.assets.loadWorldAssetBuffers(this.manifest).then((buffers) => ({ buffers }), (error: unknown) => ({ error }))
+      : undefined;
+    const buffers = await this.assets.loadCanvasWorldAssetBuffers(this.manifest);
     this.ensureLive();
+    await this.initializeWorldData(buffers);
+    if (this.deviceReady) {
+      try {
+        const gpuWorld = await gpuAssets!;
+        this.ensureLive();
+        if ('error' in gpuWorld) throw gpuWorld.error;
+        this.device.pushErrorScope('validation');
+        try {
+          await this.initializeWebGpu(gpuWorld.buffers, report);
+          this.createCountryLabelResources();
+          this.resize();
+        } finally {
+          if (this.deviceReady) {
+            const error = await this.device.popErrorScope();
+            if (error) throw new Error(error.message);
+          }
+        }
+        this.ensureLive();
+        if (this.deviceLost) throw new Error('The WebGPU device was lost during initialization');
+        this.canvas.dataset.renderer = 'webgpu';
+      } catch (error) {
+        this.ensureLive();
+        console.info('WebGPU initialization failed, starting Canvas 2D', error);
+        this.releaseGpu();
+      }
+    }
+    if (!this.deviceReady) await this.initializeCanvas2d(buffers, report);
+
+    this.initialized = true;
+    this.attachRuntimeBindings();
+    this.resize();
+    this.camera.update(0);
+    report('World ready', 1);
+    this.notifyDiplomacyChange();
+  }
+
+  private async initializeDevice(gpu: GPU): Promise<void> {
+    const device = await requestWebGpuDevice(gpu);
+    if (this.disposed) {
+      device.destroy();
+      this.ensureLive();
+    }
+    this.device = device;
+    this.deviceReady = true;
+    const gpuTimingSupported = device.features.has('timestamp-query');
+    this.performanceMonitor = new PerformanceMonitor(gpuTimingSupported);
+    this.frameSubmission = new FrameSubmission(device, gpuTimingSupported, this.performanceMonitor);
+    void device.lost.then((info) => {
+      if (this.disposed || !this.deviceReady || this.device !== device) return;
+      this.deviceLost = true;
+      if (this.initialized) void this.switchToCanvas2d(info.message);
+    });
+    device.addEventListener('uncapturederror', this.onUncapturedError);
+    const context = this.canvas.getContext('webgpu');
+    if (!context) throw new Error('WebGPU canvas context is unavailable');
+    this.context = context;
+    this.format = gpu.getPreferredCanvasFormat();
+    this.createLayouts();
+  }
+
+  private async initializeWorldData(buffers: CanvasWorldAssetBuffers): Promise<void> {
+    const { heightBuffer, roadCenterlineBuffer, provinceBuffer, navigationBuffer, provinceOwnerData,
+      provinceAdjacencyData, provinceLabelData } = buffers;
     this.heightData = new Float32Array(heightBuffer);
     // Keep close inspection above the highest terrain, with a smaller clearance
     // than the former 42-unit margin.
     this.camera.minimumAltitude = Math.max(80,this.heightData.reduce((peak,height)=>Math.max(peak,height),0)+24);
     this.roadCenterlines = new Float32Array(roadCenterlineBuffer);
-    this.roadNetwork = await this.assets.fetchWorldJson<CanonicalRoadNetworkMetadata>(this.manifest.sidecars.roadNetwork.url);
-    this.ensureLive();
     this.provinceData = new Uint16Array(provinceBuffer);
-    try {
-      const graph = await this.assets.fetchWorldBinary(this.manifest.buffers.connections.url);
-      this.connectionGraph = new Float32Array(graph);
-      const details = await this.assets.fetchWorldJson<{
+    const [network, graph, details] = await Promise.all([
+      this.assets.fetchWorldJson<CanonicalRoadNetworkMetadata>(this.manifest.sidecars.roadNetwork.url),
+      this.assets.fetchWorldBinary(this.manifest.buffers.connections.url).catch(() => undefined),
+      this.assets.fetchWorldJson<{
         provinces: Array<{ id: number; center: [number, number]; population: number }>;
-      }>(
-        this.manifest.sidecars.provinceDetails.url,
-      );
+      }>(this.manifest.sidecars.provinceDetails.url).catch(() => undefined),
+    ]);
+    this.ensureLive();
+    this.roadNetwork = network;
+    if (graph) this.connectionGraph = new Float32Array(graph);
+    if (details) {
       // The 250 most populous provinces stand in for "real cities" — junction
       // markers keep clear of these so they never crowd a labelled settlement.
       this.settlementCenters = details.provinces
@@ -459,22 +518,85 @@ export class WorldRenderer {
       for (const province of details.provinces) {
         this.provinceCenterById.set(province.id, province.center);
       }
-    } catch {
-      this.connectionGraph = undefined; // road-junction markers simply stay off
-      this.settlementCenters = [];
-      this.provinceCenterById.clear();
     }
-    this.waterwayMask = buildWaterwayMask(new Uint8Array(navigationBuffer), this.provinceData.length);
+    this.waterwayMask = buildWaterwayMask(
+      new Uint8Array(navigationBuffer),
+      this.manifest.fields.navigation.width * this.manifest.fields.navigation.height,
+    );
     this.provinceOwners = new Uint32Array(provinceOwnerData);
     this.countryColors = buildCountryColorBuffer(this.manifest.politics.countries);
-    this.politicalCache = new PoliticalCache(
-      this.manifest,
-      this.provinceData,
-      this.provinceOwners,
-      this.countryColors,
-      borderBuffer,
-    );
+    if (this.countryLabelCanvas) {
+      await loadCountryLabelFont();
+      this.ensureLive();
+      this.countryLabels = new CountryLabelLayer(
+        this.countryLabelCanvas,
+        this.manifest.politics.countries,
+        this.provinceOwners,
+        new Uint32Array(provinceAdjacencyData),
+        new Float32Array(provinceLabelData),
+        this.manifest.world.width,
+        (countryId, x, z) => isValidCountryLabelPoint(
+          countryId,
+          this.sampleProvince(x, z),
+          this.sampleWaterway(x, z),
+          this.provinceOwners,
+        ),
+        Math.max(
+          this.manifest.world.width / this.manifest.fields.provinceIds.width,
+          this.manifest.world.height / this.manifest.fields.provinceIds.height,
+        ),
+        (x, z) => this.sampleHeight(x, z),
+        Math.min(
+          this.manifest.world.width / this.manifest.fields.height.width,
+          this.manifest.world.height / this.manifest.fields.height.height,
+        ) * 0.5,
+      );
+    }
+  }
 
+  private async initializeCanvas2d(buffers: CanvasWorldAssetBuffers, report: ProgressReporter): Promise<void> {
+    report('Preparing Canvas 2D operational map', 0.78);
+    const { CanvasMapRenderer } = await import('./canvas2d/renderer');
+    this.ensureLive();
+    this.canvas2d = new CanvasMapRenderer(
+      this.canvas, this.camera, this.manifest, buffers, this.provinceData, this.provinceOwners,
+      this.countryColors, this.roadNetwork!,
+    );
+    this.camera.pitch = this.initialized ? Math.max(0.85, this.camera.pitch) : PLAYER_START_PITCH;
+    this.camera.useOrthographicMap();
+    this.canvas.dataset.renderer = 'canvas2d';
+    this.refreshDiplomacyTexture();
+    if (this.showConnections && this.connectionGraph) this.canvas2d.setDebugLines(this.connectionGraph, false);
+    if (this.showWaterwayNetwork && this.debugWaterwayData) this.canvas2d.setDebugLines(this.debugWaterwayData, true);
+    this.canvas2d.resize();
+  }
+
+  private async switchToCanvas2d(reason: string): Promise<void> {
+    if (this.switchingRenderer || this.canvas2d || this.disposed) return;
+    this.switchingRenderer = true;
+    console.info('WebGPU device lost, switching to Canvas 2D', reason);
+    this.releaseGpu();
+    try {
+      const buffers = await this.assets.loadCanvasWorldAssetBuffers(this.manifest);
+      this.ensureLive();
+      await this.initializeCanvas2d(buffers, () => undefined);
+      this.resize();
+    } catch (error) {
+      if (!this.disposed) {
+        console.error('Canvas 2D recovery failed', error);
+        window.location.reload();
+      }
+    } finally {
+      this.switchingRenderer = false;
+    }
+  }
+
+  private async initializeWebGpu(worldBuffers: WorldAssetBuffers, report: ProgressReporter): Promise<void> {
+    const { heightBuffer, surfaceBuffer, terrainNormalBuffer, terrainAlbedoBuffer, navigationBuffer, coastBuffer,
+      provinceBuffer, borderBuffer, treeBuffer, buildingBuffer, lampBuffer, barrierBuffer, signBuffer } = worldBuffers;
+    this.politicalCache = new PoliticalCache(
+      this.manifest, this.provinceData, this.provinceOwners, this.countryColors, borderBuffer,
+    );
     report('Uploading terrain fields', 0.37);
     this.heightTexture = uploadTexture(this.device,
       'terrain height', this.manifest.fields.height.width, this.manifest.fields.height.height,
@@ -591,41 +713,6 @@ export class WorldRenderer {
     this.createStrategicMarkerLayer();
     this.armyOverlays.initialize();
     this.updateBorderVisibility();
-    if (this.countryLabelCanvas) {
-      await loadCountryLabelFont();
-      this.ensureLive();
-      this.countryLabels = new CountryLabelLayer(
-        this.countryLabelCanvas,
-        this.manifest.politics.countries,
-        this.provinceOwners,
-        new Uint32Array(provinceAdjacencyData),
-        new Float32Array(provinceLabelData),
-        this.manifest.world.width,
-        (countryId, x, z) => isValidCountryLabelPoint(
-          countryId,
-          this.sampleProvince(x, z),
-          this.sampleWaterway(x, z),
-          this.provinceOwners,
-        ),
-        Math.max(
-          this.manifest.world.width / this.manifest.fields.provinceIds.width,
-          this.manifest.world.height / this.manifest.fields.provinceIds.height,
-        ),
-        (x, z) => this.sampleHeight(x, z),
-        Math.min(
-          this.manifest.world.width / this.manifest.fields.height.width,
-          this.manifest.world.height / this.manifest.fields.height.height,
-        ) * 0.5,
-      );
-      this.createCountryLabelResources();
-    }
-
-    this.initialized = true;
-    this.attachRuntimeBindings();
-    this.resize();
-    this.camera.update(0);
-    report('World ready', 1);
-    this.notifyDiplomacyChange();
   }
 
   start(): void {
@@ -657,14 +744,27 @@ export class WorldRenderer {
     this.onTimeOfDayChange = undefined;
     this.onMapClick = undefined;
     this.onMapCommand = undefined;
+    this.canvas2d?.dispose();
+    this.canvas2d = undefined;
+    delete this.canvas.dataset.renderer;
+    this.releaseGpu();
+  }
+
+  private releaseGpu(): void {
     this.armyOverlays = undefined;
     if (!this.deviceReady) return;
+    this.deviceReady = false;
     this.device.removeEventListener('uncapturederror', this.onUncapturedError);
     if (this.contextConfigured) this.context.unconfigure();
     this.depthTexture?.destroy();
     this.frameSubmission?.dispose();
     this.device.destroy();
-    this.deviceReady = false;
+    this.contextConfigured = false;
+    this.depthTexture = undefined;
+    this.frameSubmission = undefined;
+    this.connections = undefined;
+    this.waterwayNetwork = undefined;
+    this.performanceMonitor = new PerformanceMonitor(false);
   }
 
   setDebugView(mode: number): void {
@@ -778,12 +878,12 @@ export class WorldRenderer {
       this.provinceOwners[encodedId] = change.countryId;
       ownershipChanges.push({ provinceId: encodedId, previousCountryId, countryId: change.countryId });
     }
-    this.politicalCache.update(
-      ownershipChanges.map((change) => change.provinceId),
-      this.device,
-      this.provincePoliticalColorTexture,
-      this.borders.buffer,
-    );
+    if (!ownershipChanges.length) return;
+    const encodedIds = ownershipChanges.map((change) => change.provinceId);
+    if (this.canvas2d) this.canvas2d.updateOwnership(encodedIds, this.playerCountryId);
+    else if (this.deviceReady) {
+      this.politicalCache.update(encodedIds, this.device, this.provincePoliticalColorTexture, this.borders.buffer);
+    }
     this.countryLabels?.refreshOwnership(ownershipChanges);
     if (this.hoveredId) this.updateHover(this.hoveredId, true);
   }
@@ -801,7 +901,7 @@ export class WorldRenderer {
     this.camera.target[2] = clamp(z, 0, this.manifest.world.height);
     this.camera.distance = clamp(distance, this.camera.minDistance, this.camera.maxDistance);
     this.camera.yaw = yaw;
-    this.camera.pitch = pitch;
+    this.camera.pitch = this.canvas2d ? clamp(pitch, 0.85, 1.45) : pitch;
     this.camera.update(0);
   }
 
@@ -835,19 +935,28 @@ export class WorldRenderer {
   async setConnectionsVisible(enabled: boolean): Promise<void> {
     this.showConnections = enabled;
     if (!enabled || this.connections) return;
-    const data = await this.assets.fetchWorldBinary(this.manifest.buffers.connections.url);
+    const data = this.connectionGraph ?? new Float32Array(await this.assets.fetchWorldBinary(this.manifest.buffers.connections.url));
     if (this.disposed) return;
-    this.connections = createInstanceLayer(this.device, 'movement connections', data, this.manifest.buffers.connections.count, 1, this.lineLayout);
+    this.connectionGraph = data;
+    if (this.canvas2d) this.canvas2d.setDebugLines(data, false);
+    else if (this.deviceReady) {
+      this.connections = createInstanceLayer(this.device, 'movement connections', data.buffer as ArrayBuffer,
+        this.manifest.buffers.connections.count, 1, this.lineLayout);
+    }
   }
 
   async setWaterwayNetworkVisible(enabled: boolean): Promise<void> {
     this.showWaterwayNetwork = enabled;
     if (!enabled || this.waterwayNetwork) return;
-    const data = await this.assets.fetchWorldBinary(this.manifest.buffers.waterwayNetworkLines.url);
+    const data = this.debugWaterwayData ?? new Float32Array(await this.assets.fetchWorldBinary(this.manifest.buffers.waterwayNetworkLines.url));
     if (this.disposed) return;
-    this.waterwayNetwork = createInstanceLayer(this.device,
-      'authoritative waterway network', data, this.manifest.buffers.waterwayNetworkLines.count, 2, this.lineLayout,
-    );
+    this.debugWaterwayData = data;
+    if (this.canvas2d) this.canvas2d.setDebugLines(data, true);
+    else if (this.deviceReady) {
+      this.waterwayNetwork = createInstanceLayer(this.device,
+        'authoritative waterway network', data.buffer as ArrayBuffer, this.manifest.buffers.waterwayNetworkLines.count, 2, this.lineLayout,
+      );
+    }
   }
 
   private createLayouts(): void {
@@ -927,7 +1036,7 @@ export class WorldRenderer {
   }
 
   private updateBorderVisibility(): void {
-    if (!this.borders) return;
+    if (!this.deviceReady || !this.borders) return;
     const flags = (this.showBorders ? 1 : 0)
       | (this.showCountryOverlay && this.performanceLayers.countryBorders ? 2 : 0);
     this.device.queue.writeBuffer(this.borders.params, 8, new Uint32Array([flags]));
@@ -956,6 +1065,7 @@ export class WorldRenderer {
     );
   }
   setCombatEffects(records: Float32Array, count: number): void {
+    this.canvas2d?.units.setEffects(records, count);
     this.armyOverlays?.setCombatEffects(records, count);
   }
 
@@ -968,7 +1078,8 @@ export class WorldRenderer {
    * Hidden tabs return false so callers avoid even spawning cosmetic work.
    */
   isWorldPointVisible(worldX: number, worldZ: number, radius = 120): boolean {
-    if (this.renderingSuspended || !this.initialized) return false;
+    if (this.renderingSuspended || !this.initialized || this.switchingRenderer) return false;
+    if (this.canvas2d) return this.canvas2d.isVisible(worldX, worldZ, radius);
     const width = this.manifest.world.width;
     for (const copy of worldCopies(this.manifest.world.wrapX)) {
       const copyX = worldX + (copy - 1) * width;
@@ -978,6 +1089,7 @@ export class WorldRenderer {
   }
 
   setOrderRoutes(records: Float32Array, count: number): void {
+    this.canvas2d?.units.setRoutes(records, count);
     this.armyOverlays?.setOrderRoutes(records, count);
   }
 
@@ -985,21 +1097,30 @@ export class WorldRenderer {
     records: Float32Array, count: number, pickList?: ReadonlyArray<ArmyPickEntry>,
     modelRecords?: Float32Array, modelCount?: number,
   ): void {
+    this.canvas2d?.units.setMarkers(records, count, pickList, this.elapsed, modelRecords, modelCount);
     this.armyOverlays?.setArmyMarkers(records, count, pickList, this.elapsed, modelRecords, modelCount);
   }
 
   showArmyDestruction(records: Float32Array): void {
+    this.canvas2d?.units.showLosses(records, this.elapsed);
     this.armyOverlays?.showArmyDestruction(records, this.elapsed);
   }
 
   get unitAnimationTime(): number { return this.elapsed; }
 
   landWeaponSocket(kind: number): { point: readonly number[]; scale: number; pivot: readonly number[] } | undefined {
+    if (this.canvas2d) return { point: [0, 0, 0], scale: 1, pivot: [0, 0, 0] };
     return this.armyOverlays?.landWeaponSocket(kind);
   }
 
   /** World-space ground point under a screen coordinate, or null over sky. */
   groundPointAt(clientX: number, clientY: number): [number, number] | null {
+    if (this.canvas2d) {
+      const point = this.camera.groundPoint(clientX, clientY);
+      if (!point || point[2] < 0 || point[2] >= this.worldHeight
+        || (!this.manifest.world.wrapX && (point[0] < 0 || point[0] >= this.worldWidth))) return null;
+      return [point[0], point[2]];
+    }
     const point = pickTerrainPoint(
       this.camera, clientX, clientY,
       this.manifest.terrain.maxHeight, this.manifest.world.height,
@@ -1039,8 +1160,7 @@ export class WorldRenderer {
     if (!center) return null;
     let dx = center[0] - ground[0];
     if (this.manifest.world.wrapX) {
-      if (dx > this.manifest.world.width / 2) dx -= this.manifest.world.width;
-      else if (dx < -this.manifest.world.width / 2) dx += this.manifest.world.width;
+      dx -= Math.round(dx / this.worldWidth) * this.worldWidth;
     }
     const radius = Math.max(28, this.camera.distance * 0.045);
     return Math.hypot(dx, center[1] - ground[1]) <= radius ? provinceId : null;
@@ -1049,6 +1169,7 @@ export class WorldRenderer {
   /** Army stack marker under a screen coordinate (nearest within a
    *  zoom-scaled world radius), or null. */
   pickArmyAt(clientX: number, clientY: number): string | null {
+    if (this.canvas2d) return this.canvas2d.pickArmies(clientX, clientY, this.elapsed)[0] ?? null;
     if (this.camera.distance >= 5_000) return null;
     const ground = this.groundPointAt(clientX, clientY);
     if (!ground) return null;
@@ -1061,6 +1182,7 @@ export class WorldRenderer {
   /** Every stack under a screen coordinate, nearest first — e.g. both sides
    *  of a battle occupying the same node. */
   pickArmiesAt(clientX: number, clientY: number): string[] {
+    if (this.canvas2d) return this.canvas2d.pickArmies(clientX, clientY, this.elapsed);
     if (this.camera.distance >= 5_000) return [];
     const ground = this.groundPointAt(clientX, clientY);
     if (!ground) return [];
@@ -1169,7 +1291,16 @@ export class WorldRenderer {
     const sameSize = this.canvas.width === width && this.canvas.height === height;
     // A replacement renderer can inherit the backing size, but its context
     // and depth attachment still belong to its own device.
-    if (sameSize && this.contextConfigured && this.depthTexture) return;
+    if (this.canvas2d) {
+      if (!sameSize) {
+        this.canvas.width = width;
+        this.canvas.height = height;
+        this.canvas2d.resize();
+      }
+      this.camera.resize(this.canvas.clientWidth, this.canvas.clientHeight);
+      return;
+    }
+    if (this.switchingRenderer || sameSize && this.contextConfigured && this.depthTexture) return;
     if (!sameSize) {
       this.canvas.width = width;
       this.canvas.height = height;
@@ -1218,12 +1349,14 @@ export class WorldRenderer {
     let phaseStarted = performance.now();
     this.camera.update(deltaMs / 1000);
     this.resize();
-    this.updateVisibleTerrainChunks();
-    this.armyOverlays?.updateVisibleUnitModels(this.armyVisibility);
+    if (this.deviceReady) {
+      this.updateVisibleTerrainChunks();
+      this.armyOverlays?.updateVisibleUnitModels(this.armyVisibility);
+    }
     const cameraMs = performance.now() - phaseStarted;
 
     phaseStarted = performance.now();
-    this.updateUniforms();
+    if (this.deviceReady) this.updateUniforms();
     const uniformsMs = performance.now() - phaseStarted;
 
     phaseStarted = performance.now();
@@ -1231,7 +1364,7 @@ export class WorldRenderer {
     const labelsAboveFadeEnd = this.camera.position[1] > COUNTRY_LABEL_FADE_END_ALTITUDE;
     const visibleLabels = labelsAboveFadeEnd ? this.countryLabels?.visibleLabelCount ?? 0 : 0;
     const visibleLabelGlyphs = labelsAboveFadeEnd ? this.countryLabels?.visibleGlyphCount ?? 0 : 0;
-    if (this.countryLabels
+    if (this.deviceReady && this.countryLabels
       && this.countryLabelBuffer
       && this.countryLabelParamsBuffer
       && this.countryLabels.renderRevision !== this.lastCountryLabelRevision) {
@@ -1313,7 +1446,18 @@ export class WorldRenderer {
   }
 
   private render(visibleLabels: number, visibleLabelGlyphs: number): void {
-    if (!this.depthTexture || !this.frameSubmission) return;
+    if (this.canvas2d) {
+      this.frameWorkload = this.canvas2d.render({
+        quality: this.qualityPreset, layers: this.performanceLayers, mapMode: this.mapMode,
+        countryOverlay: this.showCountryOverlay, borders: this.showBorders, roads: this.showRoads,
+        hiddenConnections: this.showHiddenConnections, waterways: this.showWaterways, props: this.showProps,
+        connections: this.showConnections, waterwayNetwork: this.showWaterwayNetwork,
+        wireframe: this.showWireframe, debugView: this.debugView, hovered: this.hoveredId,
+        selected: this.selectedId, elapsed: this.elapsed,
+      }, this.environment, this.countryLabels);
+      return;
+    }
+    if (!this.depthTexture || !this.frameSubmission || this.deviceLost) return;
     this.frameWorkload = createEmptyRenderWorkload(visibleLabels);
     const frame = this.frameSubmission.begin(this.context, this.depthTexture, this.environment.skyColor);
     this.drawScene(frame.pass, visibleLabelGlyphs);
@@ -1774,16 +1918,8 @@ export class WorldRenderer {
   }
 
   private provinceAtScreenPoint(clientX: number, clientY: number): number {
-    const point = pickTerrainPoint(
-      this.camera,
-      clientX,
-      clientY,
-      this.manifest.terrain.maxHeight,
-      this.manifest.world.height,
-      (x, z) => this.sampleHeight(x, z),
-      this.pickPoint,
-    );
-    return point ? this.sampleProvince(point[0], point[2]) : 0;
+    const point = this.groundPointAt(clientX, clientY);
+    return point ? this.sampleProvince(point[0], point[1]) : 0;
   }
 
   private selectProvinceAt(clientX: number, clientY: number): void {
@@ -1865,6 +2001,11 @@ export class WorldRenderer {
       this.diplomaticRelations,
       this.playerCountryId,
     );
+    if (this.canvas2d) {
+      this.canvas2d.updateDiplomacy(data, this.playerCountryId);
+      return;
+    }
+    if (!this.deviceReady) return;
     this.device.queue.writeTexture(
       { texture: this.diplomacyColorTexture },
       data.buffer as ArrayBuffer,
@@ -1891,9 +2032,9 @@ export class WorldRenderer {
       camera: [this.camera.target[0], this.camera.target[2], this.camera.position[1]],
       distance: this.camera.distance,
       hoveredProvince: this.hoveredId ? this.hoveredId - 1 : null,
-      trees: this.trees.count,
-      buildings: this.buildings.count,
-      borderEdges: this.borders.count,
+      trees: this.manifest.buffers.trees.count,
+      buildings: this.manifest.buffers.buildings.count,
+      borderEdges: this.manifest.buffers.borders.count,
       emittedRoads: this.manifest.counts.emittedRoads,
       hiddenRoads: this.manifest.counts.hiddenRoads,
       riverSystems: this.manifest.counts.riverSystems,

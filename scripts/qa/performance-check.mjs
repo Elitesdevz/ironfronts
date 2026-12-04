@@ -24,10 +24,10 @@ await page.addInitScript(() => {
 
 await page.goto(targetUrl.href, { waitUntil: 'networkidle' });
 await page.waitForFunction(() => document.querySelector('#loading')?.hasAttribute('hidden')
-  || !document.querySelector('#unsupported')?.hasAttribute('hidden'), null, { timeout: 30_000 });
-const unsupported = await page.locator('#unsupported').evaluate((element) => !element.hasAttribute('hidden'));
-if (unsupported) {
-  errors.push(`WebGPU unavailable: ${await page.locator('#unsupported p:last-child').textContent()}`);
+  || document.querySelector('#loading-error:not([hidden])') !== null, null, { timeout: 30_000 });
+const launchFailed = await page.locator('#loading-error').isVisible();
+if (launchFailed) {
+  errors.push(`Renderer launch failed: ${await page.locator('#loading-error-message').textContent()}`);
 } else {
   await page.waitForFunction(() => Boolean(window.__ironfrontsRenderer?.getPerformanceSnapshot));
 }
@@ -46,7 +46,7 @@ const system = await page.evaluate(() => {
   };
 });
 
-const manifest = unsupported ? null : await page.evaluate(() => fetch('/world/world.json').then((response) => response.json()));
+const manifest = launchFailed ? null : await page.evaluate(() => fetch('/world/world.json').then((response) => response.json()));
 const scenarios = [];
 
 async function setAllLayers(overrides = {}) {
@@ -116,7 +116,7 @@ async function readHeap() {
 
 const idle = async (duration) => page.waitForTimeout(duration);
 
-if (!unsupported && manifest) {
+if (!launchFailed && manifest) {
   await measure('world overview idle', async () => {
     await setAllLayers();
     await focus([manifest.world.width * 0.5, manifest.world.height * 0.5], manifest.world.width * 0.66, 0, 0.78);
@@ -267,7 +267,7 @@ await writeJsonReport(outputDirectory, 'performance-report.json', report);
 await writeTextReport(outputDirectory, 'performance-report.md', renderMarkdown(report));
 console.log(renderConsoleSummary(report));
 await browser.close();
-if (unsupported || errors.length) process.exitCode = 1;
+if (launchFailed || errors.length) process.exitCode = 1;
 
 function renderConsoleSummary(report) {
   const lines = ['Ironfronts performance check', ''];
