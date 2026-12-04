@@ -79,6 +79,11 @@ fn markerWorldPosition(marker: ArmyMarker) -> vec2f {
   return mix(marker.a.xy, marker.motion.xy, travel);
 }
 
+fn selectedBadgeLift(selected: bool, zoom: f32) -> f32 {
+  let scale = mix(1.0, 1.28, smoothstep(4600.0, 900.0, zoom));
+  return select(0.0, (24.75 * scale + 12.0) * uniforms.viewport.z, selected);
+}
+
 @vertex
 fn armyMarkerVertex(
   @builtin(vertex_index) vertexIndex: u32,
@@ -154,7 +159,8 @@ fn armyMarkerVertex(
     output.alpha = 0.0;
     return output;
   }
-  let pixelOffset = corner * half * 2.0 / uniforms.viewport.xy;
+  let lift = selectedBadgeLift(output.selected > 0.5 && !rally && !rangeMarker, zoom);
+  let pixelOffset = (corner * half + vec2f(0.0, lift)) * 2.0 / uniforms.viewport.xy;
   output.position = select(clip + vec4f(pixelOffset * clip.w, 0.0, 0.0), clip, rangeMarker);
   return output;
 }
@@ -303,7 +309,8 @@ fn armyCompositionVertex(
     output.alpha = 0.0;
     return output;
   }
-  let pixelOffset = (pixelCenter + corner * half) * 2.0 / uniforms.viewport.xy;
+  let lift = selectedBadgeLift(selected, uniforms.interaction.y);
+  let pixelOffset = (pixelCenter + corner * half + vec2f(0.0, lift)) * 2.0 / uniforms.viewport.xy;
   output.position = clip + vec4f(pixelOffset * clip.w, -0.0003 * clip.w, 0.0);
   return output;
 }

@@ -1,5 +1,6 @@
 import { landShadowShader } from '../shaders/land-shadows';
 import { artilleryTargetShader } from '../shaders/artillery-targets';
+import { mapReferenceMarkerShader } from '../shaders/map-reference-markers';
 import {
   armyMarkerShader, armyModelShader, cityLightShader, combatEffectShader, countryLabelShader, landModelShader, infrastructureShader,
   lineShader, mapMarkerShader, polarCapShader, propShader, rainShader, terrainShader, waterShader, waterwayShader,
@@ -26,6 +27,7 @@ export interface RendererPipelines {
   lines: GPURenderPipeline;
   artilleryTargets: GPURenderPipeline;
   mapMarkers: GPURenderPipeline;
+  mapReferences: GPURenderPipeline;
   armyMarkers: GPURenderPipeline;
   armyComposition: GPURenderPipeline;
   armyModels: GPURenderPipeline;
@@ -215,6 +217,14 @@ export function createRendererPipelines(
     primitive: { topology: 'triangle-list', cullMode: 'none' },
     depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'always' },
   });
+  const mapReferenceModule = device.createShaderModule({ label: 'map reference markers', code: mapReferenceMarkerShader });
+  const mapReferences = device.createRenderPipeline({
+    label: '3D map reference markers', layout: device.createPipelineLayout({ bindGroupLayouts: [layouts.common, layouts.lines] }),
+    vertex: { module: mapReferenceModule, entryPoint: 'mapReferenceVertex' },
+    fragment: { module: mapReferenceModule, entryPoint: 'mapReferenceFragment', targets: [{ format, blend: alphaBlend }] },
+    primitive: { topology: 'triangle-list', cullMode: 'none' },
+    depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' },
+  });
   const armyMarkerModule = device.createShaderModule({ label: 'army marker shader', code: armyMarkerShader });
   const armyMarkers = device.createRenderPipeline({
     label: 'army stack markers pipeline',
@@ -294,7 +304,7 @@ export function createRendererPipelines(
     depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less-equal' },
   });
   return {
-    terrain, polarCaps, water, waterways, infrastructure, props, cityLights, rain, lines, artilleryTargets, mapMarkers, armyMarkers,
+    terrain, polarCaps, water, waterways, infrastructure, props, cityLights, rain, lines, artilleryTargets, mapMarkers, mapReferences, armyMarkers,
     armyComposition, armyModels, landModels, landShadows, armyKindCounts, combatEffects,
     countryLabels,
   };
