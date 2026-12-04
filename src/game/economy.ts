@@ -3,6 +3,7 @@ import type { GameState, Stockpile } from './game-state';
 import { emptyStockpile } from './game-state';
 import type { WorldData } from './world-data';
 import { provinceHourlyOutput } from './economy/province-output';
+import { clampStockpile } from './economy/stockpile-cap';
 import { applyUpkeepAndShortages, ensureCountryEconomy } from './economy/shortages';
 
 export function recomputeIncome(state: GameState, world: WorldData): void {
@@ -27,4 +28,5 @@ export function applyIncome(state: GameState, dtHours: number): void {
     }
   }
   applyUpkeepAndShortages(state, dtHours);
+  for (const country of Object.values(state.countries)) clampStockpile(country);
 }

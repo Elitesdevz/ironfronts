@@ -27,4 +27,6 @@ The Technology panel continues to govern military facilities, unit tiers, refits
 
 Opening reserves give countries room to build and trade, and local income supports their starting garrisons. The balance check covers every nation with territory on both compiled maps.
 
-Older saves retain their stockpiles, ownership, military facilities, and military research. Existing engineers become infantry at the same level. Retired extraction construction and research orders are cleared, and base production is regenerated from the original map.
+Each stockpile holds up to 78 hours of gross production at the live campaign speed. For a resource with zero domestic output, storage uses the average of all countries with territory, sampled at the start of each campaign day. Storage updates immediately when the campaign speed changes. Surplus stock above the new limit is discarded. Hover over a resource in the HUD to see its storage limit.
+
+Older saves retain stockpiles within the storage limits, ownership, military facilities, and military research. Existing engineers become infantry at the same level. Retired extraction construction and research orders are cleared, and base production is regenerated from the original map.

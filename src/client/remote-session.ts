@@ -20,6 +20,7 @@ interface Stockpile { funds: number; manpower: number; food: number; stone: numb
 interface OwnCountry {
   id: number; name: string; color: string; controller: string;
   stockpile: Stockpile; income: Stockpile; industryCapacity: number;
+  stockpileCap?: Stockpile;
   upkeep?: Stockpile; netIncome?: Stockpile;
   coverage?: Record<PhysicalResource | 'funds', number>;
   reserveHours?: Record<PhysicalResource | 'funds', number | null>;

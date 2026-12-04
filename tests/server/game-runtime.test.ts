@@ -160,6 +160,20 @@ describe('single authoritative game runtime', () => {
     expect(occupied.manpower).toBeCloseTo(developed.manpower * 0.25);
   });
 
+  it('updates projected storage caps with campaign speed and keeps resource grants within them', () => {
+    const runtime = new GameRuntime(tinyWorld());
+    const country = runtime.session.state.countries[1];
+    runtime.session.setCampaignSpeed(1);
+    const cap = country.income.funds * 78;
+    expect(runtime.projection(1).ownCountry?.stockpileCap).toMatchObject({ funds: cap });
+    expect(runtime.cheatGiveResource(1, 'funds', cap).ok).toBe(false);
+    runtime.session.setCampaignSpeed(2);
+    expect(runtime.projection(1).ownCountry?.stockpileCap).toMatchObject({ funds: cap * 2 });
+    expect(runtime.cheatGiveResource(1, 'funds', cap).ok).toBe(true);
+    runtime.session.setCampaignSpeed(1);
+    expect(country.stockpile.funds).toBe(cap);
+  });
+
   it('applies validated authoritative debug cheats', () => {
     const runtime = new GameRuntime(tinyWorld());
     expect(runtime.cheatBuild(0, 'barracks', 5)).toMatchObject({ ok: true });

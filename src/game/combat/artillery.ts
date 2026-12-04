@@ -27,32 +27,37 @@ export function stepArtillery(session: SimContext, dtHours: number, events: Comb
   const visibilityByCountry = new Map<number, ReturnType<typeof computeArmyVisibility>>();
   for (const army of armies) {
     ensureArmyRuntimeState(army);
-    if (army.upgrade || closeFired.has(army.id)) continue;
-    if (army.status !== 'idle' && !(army.status === 'atSea' && !army.order)) continue;
+    if (army.upgrade || army.order || closeFired.has(army.id)) continue;
+    if (army.status !== 'idle' && army.status !== 'atSea') continue;
     const artillery = army.units.filter((group) => unitType(group.typeId).engagementRange > 0);
     if (artillery.length === 0) continue;
     const range = Math.max(...artillery.map((group) => unitType(group.typeId).engagementRange));
     const visibility = visibilityByCountry.get(army.ownerCountryId)
       ?? computeArmyVisibility(session.state, session.world, army.ownerCountryId);
     visibilityByCountry.set(army.ownerCountryId, visibility);
-    const validTargets = armies.filter((target) => target.id !== army.id
-      && relationOf(session.state, army.ownerCountryId, target.ownerCountryId) === 'war'
-      && !target.retreat?.protected
-      && visibility.get(target.id) !== 'hidden'
-      && wrappedDistance(army.x, army.z, target.x, target.z, session.world.width) <= range);
-    let target = army.artillery!.manualTarget
-      ? validTargets.find((candidate) => candidate.id === army.artillery!.targetArmyId)
-      : undefined;
-    if (!target) {
-      army.artillery!.manualTarget = false;
-      validTargets.sort((a, b) => wrappedDistance(
-        army.x, army.z, a.x, a.z, session.world.width,
-      ) - wrappedDistance(army.x, army.z, b.x, b.z, session.world.width) || a.id.localeCompare(b.id));
-      target = validTargets[0];
-      army.artillery!.targetArmyId = target?.id ?? null;
+    const manualId = army.artillery!.manualTarget ? army.artillery!.targetArmyId : null;
+    let target: ArmyStack | undefined;
+    let nearest = Infinity;
+    for (const candidate of armies) {
+      if (candidate.ownerCountryId === army.ownerCountryId || candidate.retreat?.protected
+        || relationOf(session.state, army.ownerCountryId, candidate.ownerCountryId) !== 'war'
+        || visibility.get(candidate.id) === 'hidden') continue;
+      const distance = wrappedDistance(army.x, army.z, candidate.x, candidate.z, session.world.width);
+      if (distance > range) continue;
+      if (candidate.id === manualId) {
+        target = candidate;
+        nearest = distance;
+        break;
+      }
+      if (!target || distance < nearest || (distance === nearest && candidate.id < target.id)) {
+        target = candidate;
+        nearest = distance;
+      }
     }
+    army.artillery!.manualTarget = Boolean(target && target.id === manualId);
+    army.artillery!.targetArmyId = target?.id ?? null;
     if (!target) continue;
-    addDamage(pending, artilleryDamage(army, target, dtHours, wrappedDistance(army.x, army.z, target.x, target.z, session.world.width)));
+    addDamage(pending, artilleryDamage(army, target, dtHours, nearest));
     revealFiringArmy(session, army);
     countries.set(target.id, army.ownerCountryId);
     // Damage is continuous. The event is a presentation pulse only, sampled at

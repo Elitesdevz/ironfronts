@@ -34,6 +34,7 @@ export interface ResourceLine {
   /** Per-tick change, when known. */
   readonly delta?: number | null;
   readonly production?: number;
+  readonly stockpileCap?: number;
   readonly upkeep?: number;
   readonly coverage?: number;
   readonly reserveHours?: number | null;

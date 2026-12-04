@@ -1,4 +1,5 @@
 import { commonWgsl } from './common';
+import { TROOP_MODEL_SCALE } from './land-animation-constants';
 
 /** Procedural close-range army models plus their screen-facing per-kind counters. */
 export const armyModelShader = commonWgsl + /* wgsl */ `
@@ -143,7 +144,8 @@ fn armyModelVertex(@builtin(vertex_index) vertexIndex: u32, @builtin(instance_in
   // flat marker, not the model, so this does not hurt selectability. Trimmed
   // again this pass (1.95 -> 1.7) to sit closer to the road ribbon width.
   // Infantry gets a 1.5x multiplier to match its authored model size.
-  let scale = select(select(1.7, 2.55, kind == 0u), 2.15, (kind == 5u || kind >= 9u));
+  let scale = select(select(1.7, 2.55, kind == 0u), 2.15, (kind == 5u || kind >= 9u))
+    * select(${TROOP_MODEL_SCALE}, 1.0, kind == 5u || kind >= 9u);
   var local = (part.center + cube.position * part.halfSize) * scale;
 
   // Marching gait. moveAmt is how far the unit shifted between the last two

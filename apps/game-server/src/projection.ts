@@ -205,6 +205,7 @@ export function projectFor(
     ownCountry: own ? {
       id: own.id, name: own.name, color: own.color, controller: own.controller,
       stockpile: { ...own.stockpile }, income: { ...own.income }, industryCapacity: own.industryCapacity,
+      stockpileCap: own.stockpileCap ? { ...own.stockpileCap } : undefined,
       upkeep: { ...(own.upkeep ?? {}) }, netIncome: { ...(own.netIncome ?? {}) },
       coverage: { ...(own.coverage ?? {}) }, reserveHours: { ...(own.reserveHours ?? {}) },
       shortages: structuredClone(own.shortages ?? {}),

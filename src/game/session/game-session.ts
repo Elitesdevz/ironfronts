@@ -15,7 +15,7 @@ import { stepArmyUpgrades } from '../units/upgrades';
 import { parseGameState } from '../state-schema';
 import { validateWorldState } from '../state-invariants';
 import { MAX_SIMULATION_STEP_HOURS } from './time';
-import { GAME_PACE } from './pacing';
+import { GAME_PACE, NORMAL_GAME_SPEED } from './pacing';
 import type { GameState } from '../game-state';
 import { cloneGameState, relationOf, serializeGameState, setRelation } from '../game-state';
 import type { LandGraph } from '../movement/graph';
@@ -24,6 +24,7 @@ import { scenarioById } from '../scenario-catalog';
 import { initGameState, type InitResult } from '../scenario-init';
 import type { WorldData } from '../world-data';
 import { applyIncome, recomputeIncome } from '../economy';
+import { refreshStockpileCaps, stockpileCapDay } from '../economy/stockpile-cap';
 import { stepMovement } from '../units/movement';
 import { stepProduction, type UnitCompletion } from '../production';
 import { stepConstruction, type BuildingCompletion } from '../construction';
@@ -48,6 +49,7 @@ const AI_INTERVAL = GAME_PACE.clock.aiPlanningHours;
 const SUPPLY_INTERVAL = GAME_PACE.clock.supplyRefreshHours;
 
 export class GameSession {
+  private campaignSpeed: number;
   readonly state: GameState;
   readonly graph: LandGraph;
   readonly world: WorldData;
@@ -59,21 +61,22 @@ export class GameSession {
   readonly pendingCaptures: CaptureEvent[] = [];
   readonly pendingCombat: CombatEvent[] = [];
 
-  private constructor(init: InitResult, world: WorldData) {
+  private constructor(init: InitResult, world: WorldData, campaignSpeed: number) {
     this.state = init.state;
     this.graph = init.graph;
     this.world = world;
     this.diagnostics = init.diagnostics;
-    recomputeIncome(this.state, this.world);
+    this.campaignSpeed = campaignSpeed;
+    this.refreshEconomy();
   }
 
-  static create(selection: ScenarioSelection, world: WorldData): GameSession {
+  static create(selection: ScenarioSelection, world: WorldData, campaignSpeed: number = NORMAL_GAME_SPEED): GameSession {
     const scenario = scenarioById(selection.scenarioId);
-    return new GameSession(initGameState(selection, scenario, world), world);
+    return new GameSession(initGameState(selection, scenario, world), world, campaignSpeed);
   }
 
   /** Restore a validated plain-data snapshot while rebuilding world-derived graph caches. */
-  static restore(state: GameState, world: WorldData): GameSession {
+  static restore(state: GameState, world: WorldData, campaignSpeed: number = NORMAL_GAME_SPEED): GameSession {
     const restored = parseGameState(state);
     const scenario = scenarioById(restored.scenarioId);
     const scaffold = initGameState({
@@ -87,7 +90,7 @@ export class GameSession {
     for (const [id, economy] of Object.entries(scaffold.state.provinceEconomies ?? {})) {
       if (!restored.provinceEconomies[Number(id)]?.resource) restored.provinceEconomies[Number(id)] = economy;
     }
-    const session = new GameSession({ ...scaffold, state: restored }, world);
+    const session = new GameSession({ ...scaffold, state: restored }, world, campaignSpeed);
     validateWorldState(session);
     return session;
   }
@@ -96,9 +99,19 @@ export class GameSession {
     return this.state.clock.gameTimeHours;
   }
 
+  setCampaignSpeed(speed: number): void {
+    this.campaignSpeed = speed;
+    refreshStockpileCaps(this.state, speed);
+  }
+
+  refreshEconomy(): void {
+    recomputeIncome(this.state, this.world);
+    refreshStockpileCaps(this.state, this.campaignSpeed);
+  }
+
   /** Recompute economy immediately after an authorized developer mutation. */
   refreshDerivedState(): void {
-    recomputeIncome(this.state, this.world);
+    this.refreshEconomy();
     stepSupply(this);
   }
 
@@ -126,9 +139,11 @@ export class GameSession {
 
     // --- economy -------------------------------------------------
     if (this.state.economyEnabled) {
-      if (cadence.incomeHours + 1e-12 >= INCOME_RECOMPUTE_INTERVAL) {
+      const newDay = this.state.stockpileCapBaseline?.day !== stockpileCapDay(this.state);
+      if (newDay || cadence.incomeHours + 1e-12 >= INCOME_RECOMPUTE_INTERVAL) {
         cadence.incomeHours %= INCOME_RECOMPUTE_INTERVAL;
-        recomputeIncome(this.state, this.world);
+        if (newDay) this.refreshEconomy();
+        else recomputeIncome(this.state, this.world);
         stepPhaseProgression(this);
       }
       applyIncome(this.state, dtHours);
@@ -154,7 +169,7 @@ export class GameSession {
     for (const cap of stepCapture(this)) this.pendingCaptures.push(cap);
     if (this.state.economyEnabled && (this.pendingCaptures.length > captureCount
       || completed.some(building => building.buildingId === 'industry'))) {
-      recomputeIncome(this.state, this.world);
+      this.refreshEconomy();
     }
     // --- simple defensive AI (slow cadence) -----------------------
     if (cadence.aiHours + 1e-12 >= AI_INTERVAL) {

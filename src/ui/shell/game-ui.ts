@@ -317,7 +317,7 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
         stack.append(el('b', 'ifg-res__value', ''), el('i', 'ifg-res__rate', ''));
         chip.append(stack);
         bindTooltip(chip, () => {
-          const current = state.resources.find((resource) => resource.id === line.id);
+          const current = store.get().resources.find((resource) => resource.id === line.id);
           if (!current || current.value === null) return null;
           const percent = Math.round((current.coverage ?? 1) * 100);
           const pressure = Number((current.shortageSeverity ?? 0).toFixed(1));
@@ -325,6 +325,9 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
             title: current.label,
             description: RESOURCE_DESCRIPTION[current.id],
             children: [
+              ...(current.stockpileCap === undefined ? [] : [{
+                label: 'Storage', value: `${numberFormat.format(current.value)} / ${numberFormat.format(current.stockpileCap)}`,
+              }]),
               { label: 'Production', value: `${current.production ?? 0} /h` },
               { label: 'Upkeep demand', value: `${current.upkeep ?? 0} /h`, content: {
                 title: `${current.label} demand`,

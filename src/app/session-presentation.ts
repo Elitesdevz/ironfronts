@@ -174,6 +174,7 @@ function playerResourceLines(session: RemoteGameSession): ResourceLine[] {
     id: ResourceLine['id'], label: string, value: number, key?: keyof typeof s,
   ): ResourceLine => ({
     id, label, value: Math.round(value),
+    stockpileCap: key ? country.stockpileCap?.[key] : undefined,
     delta: key ? Number((country.netIncome?.[key] ?? inc[key]).toFixed(1)) : undefined,
     production: key ? Number(inc[key].toFixed(1)) : undefined,
     upkeep: key ? Number((country.upkeep?.[key] ?? 0).toFixed(1)) : undefined,

@@ -39,6 +39,7 @@ export {
   gaussianHubContribution, resourceHubSpread, wrappedWorldDistance,
 } from '../../../src/game/economy/resource-generation';
 export { provinceHourlyOutput } from '../../../src/game/economy/province-output';
+export { fitsStockpile } from '../../../src/game/economy/stockpile-cap';
 export { RESOURCE_HUBS } from '../../../src/game/economy/resource-hubs';
 export { runEconomySimulation } from '../../../src/game/economy/simulator';
 export type { GameCommand, CommandResult } from '../../../src/game/commands';

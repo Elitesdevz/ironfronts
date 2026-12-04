@@ -57,7 +57,7 @@ const army = point.extend({ queuedOrders: z.array(z.discriminatedUnion('kind', [
 });
 const timeline = z.object({ elapsedSeconds: nonnegative, speed: finite.min(1).max(10_000), sampledAtEpochMs: finite, generation: integer });
 const ownCountry = z.object({ id: integer, name: z.string(), color: z.string(), controller: z.enum(['player', 'ai', 'neutral']),
-  stockpile, income: stockpile, industryCapacity: nonnegative, warheads: nonnegative.optional(), phase: integer.optional(),
+  stockpile, stockpileCap: stockpile.optional(), income: stockpile, industryCapacity: nonnegative, warheads: nonnegative.optional(), phase: integer.optional(),
   technologies: z.object({ infantry: integer.min(1).max(8), training: integer.min(1).max(8), hybrid: integer.min(1).max(8), armored: integer.min(1).max(8), navy: integer.min(1).max(8) }).optional(),
   researchSlots: z.array(z.object({ branch: z.enum(['infantry', 'training', 'hybrid', 'armored', 'navy']), targetLevel: integer.min(2).max(8), progressHours: nonnegative, totalHours: finite.positive() }).nullable()).max(2).optional(),
   upkeep: stockpile.optional(), netIncome: stockpile.optional(), coverage: z.record(z.string(), nonnegative).optional(),

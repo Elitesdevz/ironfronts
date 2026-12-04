@@ -101,6 +101,7 @@ export class WorldRenderer {
   private cityLightPipeline!: GPURenderPipeline;
   private rainPipeline!: GPURenderPipeline;
   private linePipeline!: GPURenderPipeline;
+  private artilleryTargetPipeline!: GPURenderPipeline;
   private mapMarkerPipeline!: GPURenderPipeline;
   private armyMarkerPipeline!: GPURenderPipeline;
   private armyCompositionPipeline!: GPURenderPipeline;
@@ -878,6 +879,7 @@ export class WorldRenderer {
     this.cityLightPipeline = pipelines.cityLights;
     this.rainPipeline = pipelines.rain;
     this.linePipeline = pipelines.lines;
+    this.artilleryTargetPipeline = pipelines.artilleryTargets;
     this.mapMarkerPipeline = pipelines.mapMarkers;
     this.armyMarkerPipeline = pipelines.armyMarkers;
     this.armyCompositionPipeline = pipelines.armyComposition;
@@ -979,6 +981,10 @@ export class WorldRenderer {
 
   setOrderRoutes(records: Float32Array, count: number): void {
     this.armyOverlays?.setOrderRoutes(records, count);
+  }
+
+  setArtilleryTargets(records: Float32Array, count: number): void {
+    this.armyOverlays?.setArtilleryTargets(records, count);
   }
 
   setArmyMarkers(
@@ -1578,6 +1584,7 @@ export class WorldRenderer {
 
   private configureArmyPipelines(): void {
     this.armyPipelines = {
+      artilleryTargetPipeline: this.artilleryTargetPipeline,
       landShadowPipeline: this.landShadowPipeline, armyModelPipeline: this.armyModelPipeline,
       landModelPipeline: this.landModelPipeline, combatEffectPipeline: this.combatEffectPipeline,
       armyCompositionPipeline: this.armyCompositionPipeline, armyMarkerPipeline: this.armyMarkerPipeline,

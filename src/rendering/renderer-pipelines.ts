@@ -1,4 +1,5 @@
 import { landShadowShader } from '../shaders/land-shadows';
+import { artilleryTargetShader } from '../shaders/artillery-targets';
 import {
   armyMarkerShader, armyModelShader, cityLightShader, combatEffectShader, countryLabelShader, landModelShader, infrastructureShader,
   lineShader, mapMarkerShader, polarCapShader, propShader, rainShader, terrainShader, waterShader, waterwayShader,
@@ -23,6 +24,7 @@ export interface RendererPipelines {
   cityLights: GPURenderPipeline;
   rain: GPURenderPipeline;
   lines: GPURenderPipeline;
+  artilleryTargets: GPURenderPipeline;
   mapMarkers: GPURenderPipeline;
   armyMarkers: GPURenderPipeline;
   armyComposition: GPURenderPipeline;
@@ -197,6 +199,14 @@ export function createRendererPipelines(
     primitive: { topology: 'triangle-list', cullMode: 'none' },
     depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'always' },
   });
+  const artilleryTargetModule = device.createShaderModule({ label: 'artillery target arrows', code: artilleryTargetShader });
+  const artilleryTargets = device.createRenderPipeline({
+    label: 'artillery target arrows', layout: device.createPipelineLayout({ bindGroupLayouts: [layouts.common, layouts.lines] }),
+    vertex: { module: artilleryTargetModule, entryPoint: 'artilleryTargetVertex' },
+    fragment: { module: artilleryTargetModule, entryPoint: 'artilleryTargetFragment', targets: [{ format, blend: alphaBlend }] },
+    primitive: { topology: 'triangle-list', cullMode: 'none' },
+    depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less-equal' },
+  });
   const mapMarkers = device.createRenderPipeline({
     label: 'strategic map markers pipeline',
     layout: device.createPipelineLayout({ bindGroupLayouts: [layouts.common, layouts.lines] }),
@@ -284,7 +294,7 @@ export function createRendererPipelines(
     depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less-equal' },
   });
   return {
-    terrain, polarCaps, water, waterways, infrastructure, props, cityLights, rain, lines, mapMarkers, armyMarkers,
+    terrain, polarCaps, water, waterways, infrastructure, props, cityLights, rain, lines, artilleryTargets, mapMarkers, armyMarkers,
     armyComposition, armyModels, landModels, landShadows, armyKindCounts, combatEffects,
     countryLabels,
   };

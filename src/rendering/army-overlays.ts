@@ -9,6 +9,7 @@ import type { RenderCategory } from './performance-monitor';
 import type { InstanceLayer } from './renderer-types';
 import type { WorldManifest } from './types';
 import { sphereIntersectsFrustum, worldCopies } from './visibility';
+import { ARTILLERY_TARGET_VERTEX_COUNT } from '../shaders/artillery-targets';
 
 export const COMBAT_EFFECT_MAX_DISTANCE = 5_000;
 const emptyModels = new Float32Array();
@@ -27,6 +28,7 @@ interface ArmyPipelines {
   combatEffectPipeline: GPURenderPipeline;
   armyCompositionPipeline: GPURenderPipeline;
   armyMarkerPipeline: GPURenderPipeline;
+  artilleryTargetPipeline: GPURenderPipeline;
 }
 
 /** Owns dynamic overlay buffers and land model presentation for one renderer. */
@@ -63,7 +65,8 @@ export class ArmyOverlays {
   /** Own-army movement/attack routes (line mode 3), one LineRecord per segment. */
   private routeLines?: InstanceLayer;
   private static readonly ROUTE_SEGMENT_CAPACITY = 4_096;
-  private static readonly ROUTE_MAX_DISTANCE = 6_400;
+  private artilleryTargets?: InstanceLayer;
+  static readonly ARTILLERY_TARGET_CAPACITY = 256;
 
   constructor(
     private readonly device: GPUDevice,
@@ -100,6 +103,10 @@ export class ArmyOverlays {
     const zeroRoutes = new Float32Array(ArmyOverlays.ROUTE_SEGMENT_CAPACITY * 8);
     this.routeLines = createInstanceLayer(this.device,
       'order routes', zeroRoutes.buffer as ArrayBuffer, 0, 3, this.lineLayout,
+    );
+    const targetRecords = new Float32Array(ArmyOverlays.ARTILLERY_TARGET_CAPACITY * 8);
+    this.artilleryTargets = createInstanceLayer(this.device,
+      'artillery targets', targetRecords.buffer as ArrayBuffer, 0, 0, this.lineLayout,
     );
     const zeroEffects = new Float32Array(ArmyOverlays.COMBAT_EFFECT_CAPACITY * EFFECT_STRIDE);
     this.combatEffects = createInstanceLayer(this.device,
@@ -144,6 +151,16 @@ export class ArmyOverlays {
       this.routeLines.params, 0, new Uint32Array([Math.max(1, capped), 3, 1, 0]),
     );
     this.routeLines.count = capped;
+  }
+
+  setArtilleryTargets(records: Float32Array, count: number): void {
+    const layer = this.artilleryTargets;
+    if (!layer) return;
+    layer.count = Math.min(count, ArmyOverlays.ARTILLERY_TARGET_CAPACITY);
+    if (layer.count === 0) return;
+    this.device.queue.writeBuffer(layer.buffer, 0,
+      records.buffer as ArrayBuffer, records.byteOffset, layer.count * 8 * 4);
+    this.device.queue.writeBuffer(layer.params, 0, new Uint32Array([layer.count, 0, 0, 0]));
   }
 
   /**
@@ -303,7 +320,7 @@ export class ArmyOverlays {
   }
 
   drawRoutes(pass: GPURenderPassEncoder, drawCopies: DrawCopies): void {
-    if (this.routeLines && this.routeLines.count > 0 && this.camera.distance < ArmyOverlays.ROUTE_MAX_DISTANCE) {
+    if (this.routeLines && this.routeLines.count > 0) {
       pass.setBindGroup(1, this.routeLines.bindGroup);
       drawCopies(pass, 6, this.routeLines.count, 'debugLines');
     }
@@ -353,7 +370,12 @@ export class ArmyOverlays {
       pass.setBindGroup(2, this.combatMaterial);
       drawCopies(pass, 6, this.combatEffects.count, 'debugLines');
     }
-    if (this.armyMarkers && this.armyMarkers.count > 0 && this.camera.distance < 5_000) {
+    if (this.artilleryTargets?.count && this.camera.distance < 7_200 && debugView === 0) {
+      pass.setPipeline(pipelines.artilleryTargetPipeline);
+      pass.setBindGroup(1, this.artilleryTargets.bindGroup);
+      drawCopies(pass, ARTILLERY_TARGET_VERTEX_COUNT, this.artilleryTargets.count, 'debugLines');
+    }
+    if (this.armyMarkers?.count) {
       pass.setBindGroup(1, this.armyMarkers.bindGroup);
       if (this.camera.distance < 1_900) {
         pass.setPipeline(pipelines.armyCompositionPipeline);

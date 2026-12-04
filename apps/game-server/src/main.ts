@@ -122,6 +122,7 @@ let simSpeedMultiplier = config.simulationSpeed;
 function setDevSimSpeed(multiplier: number): void {
   if (!devControlsEnabled) return;
   simSpeedMultiplier = clampSimSpeed(multiplier);
+  runtime.session.setCampaignSpeed(simSpeedMultiplier);
   log('info', 'dev_sim_speed_changed', { multiplier: simSpeedMultiplier });
 }
 

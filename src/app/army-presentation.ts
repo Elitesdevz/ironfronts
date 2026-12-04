@@ -1,4 +1,6 @@
 import { queuedRouteSegments } from '../client/queued-orders';
+import { drawOrderRoute, orderRoutePoints } from '../rendering/order-route';
+import { ArmyOverlays } from '../rendering/army-overlays';
 import { landMuzzlePosition, nextLandShot } from '../rendering/land-animation';
 import { AudioManager } from '../audio/audio-manager';
 import type { WorldRenderer } from '../renderer';
@@ -8,7 +10,7 @@ import { buildArmyCompositionRows, buildArmyFormation, canPresentArtilleryFire }
 import { ArmyMotionInterpolator, type ArmyPickEntry } from '../rendering/army-motion';
 import { buildBattleAnchors, combatHuddleOffset, groupEngagedByFront } from '../rendering/combat-huddle';
 import { MISSILE_RANGE } from '../game/strike';
-import { wrappedDistance } from '../game/geometry';
+import { wrapX, wrappedDeltaX, wrappedDistance } from '../game/geometry';
 import type { Notify } from './notifications';
 import type { Selection } from './selection';
 import { createCombatFeedback } from './combat-feedback';
@@ -47,6 +49,7 @@ export function createArmyPresentation(
   }
   /** LineRecord (8 f32) per own-army route segment — see renderer.setOrderRoutes. */
   const routeScratch = new Float32Array(8 * 4_096);
+  const artilleryTargetScratch = new Float32Array(8 * ArmyOverlays.ARTILLERY_TARGET_CAPACITY);
 
   function packRgb(hex: string): number {
     const value = Number.parseInt(hex.replace('#', ''), 16);
@@ -154,9 +157,31 @@ export function createArmyPresentation(
     let routeCount = 0;
     const motionNow = session.serverNow();
     const worldWidth = renderer.manifest?.world.width ?? 0;
+    const routeWidth = renderer.manifest?.world.wrapX ? worldWidth : 0;
     const activeArmyIds = new Set<string>();
     const activeModelKeys = new Set<string>();
     armyPickScratch.length = 0;
+
+    function writeRangeRing(
+      x: number, z: number, radius: number,
+      motion: { targetX: number; targetZ: number; remainingMs: number } | undefined,
+      dotted: boolean,
+    ): void {
+      if (count >= 1_024) return;
+      armyMarkerScratch.fill(0, cursor, cursor + 28);
+      armyMarkerScratch[cursor] = x;
+      armyMarkerScratch[cursor + 1] = z;
+      armyMarkerScratch[cursor + 3] = 3;
+      armyMarkerScratch[cursor + 4] = radius;
+      armyMarkerScratch[cursor + 5] = dotted ? 1 : 0;
+      if (motion) {
+        armyMarkerScratch[cursor + 24] = motion.targetX;
+        armyMarkerScratch[cursor + 25] = motion.targetZ;
+        armyMarkerScratch[cursor + 26] = motion.remainingMs / 1_000;
+      }
+      cursor += 28;
+      count += 1;
+    }
 
     // F2: past a far-zoom threshold, friendly stacks whose markers visually
     // overlap pile into an unreadable blob. Greedily merge any stack within one
@@ -240,13 +265,21 @@ export function createArmyPresentation(
     ));
 
     landCombatVisuals.clear();
-    for (const army of Object.values(session.state.armies)) {
-      if (count >= 1_024) break;
+    const armies = Object.values(session.state.armies);
+    const selectedArmy = selectedArmyId ? session.state.armies[selectedArmyId] : undefined;
+    if (selectedArmy) {
+      // The selected route and marker get first use of the shared buffers.
+      armies.splice(armies.indexOf(selectedArmy), 1);
+      armies.unshift(selectedArmy);
+    }
+    const displayedPositions = new Map<string, { x: number; z: number }>();
+    for (const army of armies) {
       const identified = army.contact === 'visible';
       const markerColor = army.own ? army.ownerColor
         : relationTintedColor(army.ownerColor, diplomacyRelation(session, army.ownerCountryId));
       activeArmyIds.add(army.id);
-      if (clusterSuppressed.has(army.id)) continue; // folded into a cluster marker
+      if ((count >= 1_024 || clusterSuppressed.has(army.id))
+        && !(army.own && (army.moveOrder || army.suspendedOrder))) continue;
       const moveRoute = army.moveRoute?.length
         ? army.moveRoute
         : renderer.expandRoadRoute(army.moveRoadRoute, army.x, army.z);
@@ -273,97 +306,30 @@ export function createArmyPresentation(
             targetZ: armyMotionRaw.targetZ + huddle.z,
           }
         : armyMotionRaw;
+      displayedPositions.set(army.id, armyMotion);
 
-      // Authoritative route polyline for the SELECTED own army only (move = cream,
-      // attack = red, retreating = amber). Other armies' routes stay hidden so the
-      // map isn't a web of lines; a deselect clears this on the next sync.
-      if (army.own && army.id === selectedArmyId && moveRoute && moveRoute.length >= 2) {
-        const colorFlag = army.moveIntent === 'attack' ? 1 : 0;
-        const retreatFlag = army.status === 'retreating' ? 1 : 0;
-        // `fraction` is 0 at the army and 1 at the destination; the route shader
-        // uses it for a head-to-tail brightening and a slow flow pulse.
-        const emitSegment = (
-          ax: number, az: number, bx: number, bz: number, arrow: number, fraction = 1,
-        ): void => {
+      const destination = army.moveOrder ?? army.suspendedOrder;
+      const selected = army.id === selectedArmyId;
+      if (army.own && destination && routeCount < 4_096) {
+        const color = (army.moveIntent ?? army.suspendedOrder?.intent) === 'attack' ? 1 : 0;
+        const retreat = army.status === 'retreating' ? 1 : 0;
+        const dimmed = !selected || !army.moveOrder;
+        const points = orderRoutePoints(armyMotion, destination, moveRoute, routeWidth);
+        drawOrderRoute(points, routeWidth, !dimmed, (ax, az, bx, bz, arrow, fraction) => {
           if (routeCount >= 4_096) return;
-          routeScratch[routeCursor] = ax;
-          routeScratch[routeCursor + 1] = az;
-          routeScratch[routeCursor + 2] = bx;
-          routeScratch[routeCursor + 3] = bz;
-          routeScratch[routeCursor + 4] = colorFlag;
-          routeScratch[routeCursor + 5] = fraction;
-          routeScratch[routeCursor + 6] = retreatFlag;
-          routeScratch[routeCursor + 7] = arrow;
+          routeScratch.set([ax, az, bx, bz, color, fraction, retreat, arrow + (dimmed ? 2 : 0)], routeCursor);
           routeCursor += 8;
           routeCount += 1;
-        };
-        // Keep the route attached to the same interpolated position as the
-        // clickable counter, including immediately after an order update.
-        const route = [
-          { x: armyMotion.x, z: armyMotion.z },
-          ...moveRoute.slice(1),
-        ];
-        const legs = Math.max(1, route.length - 1);
-        const worldW = renderer.manifest?.world.width ?? 0;
-        const wrapDelta = (d: number): number => {
-          if (!worldW) return d;
-          if (d > worldW / 2) return d - worldW;
-          if (d < -worldW / 2) return d + worldW;
-          return d;
-        };
-        // Direction-of-travel chevrons marched along the route at a fixed world
-        // spacing, so a long path reads as "this way" without selecting the army
-        // (F4: the line alone had only a single arrowhead at the destination).
-        const CHEVRON_SPACING = 46;
-        const CHEV_WING = 6;
-        const CHEV_COS = Math.cos(2.5);
-        const CHEV_SIN = Math.sin(2.5);
-        let untilChevron = CHEVRON_SPACING * 0.5;
-        for (let i = 0; i + 1 < route.length; i += 1) {
-          emitSegment(route[i].x, route[i].z, route[i + 1].x, route[i + 1].z, 0, (i + 0.5) / legs);
-          const lx = wrapDelta(route[i + 1].x - route[i].x);
-          const lz = route[i + 1].z - route[i].z;
-          const legLen = Math.hypot(lx, lz) || 1;
-          const ex = lx / legLen;
-          const ez = lz / legLen;
-          for (let d = untilChevron; d < legLen; d += CHEVRON_SPACING) {
-            const cx = route[i].x + ex * d;
-            const cz = route[i].z + ez * d;
-            const frac = (i + d / legLen) / legs;
-            emitSegment(
-              cx + CHEV_WING * (ex * CHEV_COS - ez * CHEV_SIN),
-              cz + CHEV_WING * (ex * CHEV_SIN + ez * CHEV_COS), cx, cz, 1, frac,
-            );
-            emitSegment(
-              cx + CHEV_WING * (ex * CHEV_COS + ez * CHEV_SIN),
-              cz + CHEV_WING * (-ex * CHEV_SIN + ez * CHEV_COS), cx, cz, 1, frac,
-            );
-          }
-          untilChevron = ((untilChevron - legLen) % CHEVRON_SPACING + CHEVRON_SPACING) % CHEVRON_SPACING;
-        }
-        // Chevron at the destination, oriented by the final leg tangent, in the
-        // route's own colour. Kept small so it never buries the end point.
-        const tip = route[route.length - 1];
-        const prev = route[route.length - 2];
-        const tx = wrapDelta(tip.x - prev.x);
-        const tz = tip.z - prev.z;
-        const tlen = Math.hypot(tx, tz) || 1;
-        const ux = tx / tlen;
-        const uz = tz / tlen;
-        const WING = 9;
-        const COS = Math.cos(2.5); // ~143deg: wings sweep back from the tip
-        const SIN = Math.sin(2.5);
-        emitSegment(tip.x + WING * (ux * COS - uz * SIN), tip.z + WING * (ux * SIN + uz * COS), tip.x, tip.z, 1);
-        emitSegment(tip.x + WING * (ux * COS + uz * SIN), tip.z + WING * (-ux * SIN + uz * COS), tip.x, tip.z, 1);
+        });
       }
-
-      if (army.id === selectedArmyId) {
+      if (selected) {
         for (const line of queuedRouteSegments(army, session.state.armies, worldWidth)) {
           if (routeCount >= 4096) break;
-          routeScratch.set([line.from.x,line.from.z,line.to.x,line.to.z,line.attack ? 1 : 0,0.45,0,1],routeCursor);
+          routeScratch.set([line.from.x,line.from.z,line.to.x,line.to.z,line.attack ? 1 : 0,0.45,0,3],routeCursor);
           routeCursor += 8; routeCount++;
         }
       }
+      if (count >= 1_024 || clusterSuppressed.has(army.id)) continue;
       let formation: ReturnType<typeof buildArmyFormation> = [];
       let compositionRows: ReturnType<typeof buildArmyCompositionRows> = [];
       if (identified) {
@@ -424,21 +390,11 @@ export function createArmyPresentation(
         remainingMs: armyMotion.remainingMs,
       });
 
-      if (identified && army.id === selectedArmyId && army.artillery && count < 1_024) {
-        armyMarkerScratch.fill(0, cursor, cursor + 28);
-        armyMarkerScratch[cursor] = armyMotion.x;
-        armyMarkerScratch[cursor + 1] = armyMotion.z;
-        armyMarkerScratch[cursor + 2] = packRgb(markerColor);
-        armyMarkerScratch[cursor + 3] = 3;
-        armyMarkerScratch[cursor + 4] = army.artillery.range;
-        armyMarkerScratch[cursor + 5] = 0;
-        armyMarkerScratch[cursor + 6] = 0;
-        armyMarkerScratch[cursor + 7] = 0;
-        armyMarkerScratch[cursor + 24] = armyMotion.targetX;
-        armyMarkerScratch[cursor + 25] = armyMotion.targetZ;
-        armyMarkerScratch[cursor + 26] = armyMotion.remainingMs / 1_000;
-        cursor += 28;
-        count += 1;
+      if (identified && selected && army.artillery) {
+        writeRangeRing(armyMotion.x, armyMotion.z, army.artillery.range, armyMotion, false);
+        if (army.moveOrder) {
+          writeRangeRing(army.moveOrder.x, army.moveOrder.z, army.artillery.range, undefined, true);
+        }
       }
       if (identified && formation.length) {
         const firstModelCursor=modelCursor;
@@ -461,7 +417,7 @@ export function createArmyPresentation(
         const opponent = army.status === 'engaged' ? Object.values(session.state.armies).find((other) =>
           other.ownerCountryId !== army.ownerCountryId && other.contact === 'visible'
           && other.battleFronts?.some((front) => army.battleFronts?.some((own) => own.id === front.id)))
-          : rangedTarget?.contact==='visible' ? rangedTarget : undefined;
+          : rangedTarget;
         const opponentAnchor = opponent ? battleAnchors.get(opponent.id) : undefined;
         const opponentHuddle = opponent && opponentAnchor ? combatHuddleOffset(opponent, opponentAnchor, undefined, undefined, worldWidth) : { x: 0, z: 0 };
         let opponentDx = opponent ? opponent.x + opponentHuddle.x - armyMotion.x : 0;
@@ -653,7 +609,6 @@ export function createArmyPresentation(
       || (selectedProvinceId !== null && session.ownsProvince(selectedProvinceId)
         && (session.state.provinceBuildings[selectedProvinceId]?.missileSite ?? 0) > 0);
     if (showMissileRange) {
-      const ownColor = packRgb(session.ownCountry.color);
       for (const [pidRaw, buildings] of Object.entries(session.state.provinceBuildings)) {
         if (count >= 1_024) break;
         if (!buildings.missileSite) continue;
@@ -661,18 +616,33 @@ export function createArmyPresentation(
         if (session.state.provinceOwners[pid] !== session.playerCountryId) continue;
         const center = renderer.provinceCenter(pid);
         if (!center) continue;
-        armyMarkerScratch.fill(0, cursor, cursor + 28);
-        armyMarkerScratch[cursor] = center[0];
-        armyMarkerScratch[cursor + 1] = center[1];
-        armyMarkerScratch[cursor + 2] = ownColor;
-        armyMarkerScratch[cursor + 3] = 3;
-        armyMarkerScratch[cursor + 4] = MISSILE_RANGE;
-        cursor += 28;
-        count += 1;
+        writeRangeRing(center[0], center[1], MISSILE_RANGE, undefined, true);
       }
     }
     renderer.setArmyMarkers(armyMarkerScratch, count, armyPickScratch, armyModelScratch, modelCount);
     renderer.setOrderRoutes(routeScratch, routeCount);
+    let targetCount = 0;
+    const now = Date.now();
+    for (const army of armies) {
+      if (targetCount >= ArmyOverlays.ARTILLERY_TARGET_CAPACITY) break;
+      if (army.moveOrder || army.upgrade || army.composition?.domain !== 'land' || !army.artillery) continue;
+      const observed = landBombardmentTargets.get(army.id);
+      const targetId = army.own ? army.artillery.targetArmyId
+        : observed && now - observed.at < 2_500 ? observed.target : undefined;
+      const target = targetId ? session.state.armies[targetId] : undefined;
+      if (!target || (army.own && diplomacyRelation(session, target.ownerCountryId) !== 'war')
+        || !canPresentArtilleryFire(army, target, worldWidth)) continue;
+      const from = displayedPositions.get(army.id) ?? army;
+      const to = displayedPositions.get(target.id) ?? target;
+      const fromX = routeWidth ? wrapX(from.x, routeWidth) : from.x;
+      const dx = routeWidth ? wrappedDeltaX(fromX, wrapX(to.x, routeWidth), routeWidth) : to.x - fromX;
+      if (Math.hypot(dx, to.z - from.z) < 0.1) continue;
+      artilleryTargetScratch.set([
+        fromX, from.z, fromX + dx, to.z, army.id === selectedArmyId ? 1 : 0, 0, 0, 0,
+      ], targetCount * 8);
+      targetCount += 1;
+    }
+    renderer.setArtilleryTargets(artilleryTargetScratch, targetCount);
   }
   const stationaryHullHeadings=new Map<string,number>();
   const landBombardmentTargets=new Map<string,{target:string;at:number}>();

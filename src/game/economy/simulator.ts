@@ -5,7 +5,7 @@ import type { GameSession } from '../game-session';
 import type { Stockpile, UpkeepResource } from '../game-state';
 import { stepAiEconomy } from '../ai/simple-ai';
 import { stepConstruction } from '../construction';
-import { applyIncome, recomputeIncome } from '../economy';
+import { applyIncome } from '../economy';
 import { stepProduction } from '../production';
 
 export interface EconomySimulationCountry {
@@ -52,14 +52,14 @@ export function runEconomySimulation(
       const dt = Math.min(stepHours, targetHours - elapsed);
       session.state.clock.gameTimeHours += dt;
       session.state.simulationTick += 1;
-      recomputeIncome(session.state, session.world);
+      session.refreshEconomy();
       applyIncome(session.state, dt);
       stepConstruction(session, dt);
       stepProduction(session, dt);
       stepAiEconomy(session);
       elapsed += dt;
     }
-    recomputeIncome(session.state, session.world);
+    session.refreshEconomy();
     result.push(snapshot(session, day));
   }
   return result;
