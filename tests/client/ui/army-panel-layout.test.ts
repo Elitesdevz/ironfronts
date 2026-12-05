@@ -44,7 +44,7 @@ describe('selected army panel containment', () => {
     expect(css).toContain("--ifg-skin-building: url('../assets/skins/hud-building-plaque.png')");
     expect(css).toContain("--ifg-skin-queue: url('../assets/skins/hud-queue-slot.png')");
     expect(css).toContain('-webkit-mask-image: var(--ifg-skin-unit-mask);');
-    expect(css).toMatch(/\.ifg-army-panel__summary\s*\{[^}]*grid-template-rows: 92px minmax\(0, 1fr\)/s);
+    expect(css).toMatch(/\.ifg-army-panel__summary\s*\{[^}]*grid-template-rows: auto minmax\(0, 1fr\)/s);
     expect(armyUi).toContain('report.append(activity)');
   });
 });
