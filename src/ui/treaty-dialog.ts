@@ -6,10 +6,11 @@ import {
   type TreatyResource, type TreatySide, type TreatyStatus,
 } from '../game/treaty-rules';
 import { createFlag } from './flags';
-import { createIcon, RESOURCE_ICON } from './icons';
+import { createIcon, RESOURCE_ICON, type IconName } from './icons';
 import type { DiplomacyCountryView, DiplomacyView, ResourceLine } from './ui-state';
 import { bindWindowDrag } from './window-drag';
 import './styles/treaties.css';
+import './styles/treaty-composer.css';
 
 export type TreatySubmit = (command: TreatyCommandPayload) => Promise<{ ok: boolean; reason?: string }>;
 export type TreatyAction = Extract<TreatyCommandPayload, { type: 'respondTreaty' }>['action'];
@@ -22,6 +23,16 @@ export const TREATY_STATUS_LABELS: Record<TreatyStatus, string> = {
 const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 export const formatTreatyTime = (time: number): string => timeFormat.format(time);
 export const formatTreatyDays = (days: number): string => `${days} real ${days === 1 ? 'day' : 'days'}`;
+
+const TREATY_ICONS: Record<LegacyTreatyKind, IconName> = {
+  alliance: 'treaty-alliance',
+  defensivePact: 'treaty-defence',
+  rightOfWay: 'treaty-passage',
+  ceasefire: 'treaty-ceasefire',
+  intelligence: 'treaty-intelligence',
+  peace: 'treaty-peace',
+  tradeAccord: 'nav-trade',
+};
 
 function node<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text?: string): HTMLElementTagNameMap[K] {
   const element = document.createElement(tag);
@@ -38,6 +49,7 @@ export function treatyButton(label: string, primary = false): HTMLButtonElement 
 
 export function treatyLabel(kind: LegacyTreatyKind): HTMLElement {
   const label = node('span', 'ifg-treaty-type', TREATY_DETAILS[kind].label);
+  label.prepend(createIcon(TREATY_ICONS[kind]));
   label.style.setProperty('--treaty-color', TREATY_DETAILS[kind].color);
   return label;
 }
@@ -54,7 +66,18 @@ export function updateCancelButton(button: HTMLButtonElement, treaty: Treaty, no
 }
 
 function resourceIcon(resource: TreatyResource): HTMLElement {
-  return createIcon(resource === 'warheads' ? 'structure-ordnance' : RESOURCE_ICON[resource]);
+  return createIcon(resource === 'warheads' ? 'treaty-warheads' : RESOURCE_ICON[resource]);
+}
+
+function articleName(article: TreatyArticle): string {
+  return article.kind === 'transfer' ? TREATY_RESOURCE_LABELS[article.resource] : TREATY_DETAILS[article.kind].label;
+}
+
+function articleBadge(article: TreatyArticle): HTMLElement {
+  const badge = node('span', 'ifg-treaty__badge');
+  if (article.kind !== 'transfer') badge.style.setProperty('--article-accent', TREATY_DETAILS[article.kind].color);
+  badge.append(article.kind === 'transfer' ? resourceIcon(article.resource) : createIcon(TREATY_ICONS[article.kind]));
+  return badge;
 }
 
 function articleKey(article: TreatyArticle): string {
@@ -69,57 +92,90 @@ export function openTreatyDialog(
   let amending = false;
   let busy = false;
   const articles: TreatyArticles = { from: [], to: [] };
-  const viewerName = readView().viewerName ?? 'Your command';
+  const viewAtOpen = readView();
+  const viewerName = viewAtOpen.viewerName ?? 'Your command';
   const countries = { from: viewerName, to: country.name };
+  const countryColors = {
+    from: viewAtOpen.countries.find(entry => entry.id === viewAtOpen.viewerCountryId)?.color ?? '#9e8957',
+    to: country.color,
+  };
+  const flagFor = (side: TreatySide) => createFlag(countries[side], countryColors[side], 'command');
   const dialog = node('dialog', 'ifg-treaty');
   const header = node('header', 'ifg-treaty__header');
-  const title = node('h2', '', drafting ? 'Propose Treaty' : 'View Treaty');
+  const title = node('h2', 'ifg-treaty__mode', drafting ? 'Propose Treaty' : 'View Treaty');
+  const heading = node('div', 'ifg-treaty__heading');
+  const parties = node('div', 'ifg-treaty__parties');
+  for (const side of TREATY_SIDES) {
+    if (side === 'to') parties.append(node('span', 'ifg-treaty__heading-rule'));
+    const party = node('span', 'ifg-treaty__party');
+    party.append(flagFor(side), node('strong', '', countries[side]));
+    parties.append(party);
+  }
+  const crest = node('span', 'ifg-treaty__crest');
+  crest.append(createIcon('treaty-seal'));
+  heading.append(title, parties);
   const closeButton = treatyButton('');
+  closeButton.classList.add('ifg-treaty__close');
   closeButton.setAttribute('aria-label', 'Close treaty');
   closeButton.append(createIcon('close'));
-  header.append(title, closeButton);
+  header.append(crest, heading, closeButton);
   bindWindowDrag(dialog, header);
 
   const form = node('form', 'ifg-treaty__form');
   const layout = node('div', 'ifg-treaty__layout');
+  layout.dataset.catalog = 'from';
   const sheet = node('section', 'ifg-treaty__sheet');
-  const parties = node('div', 'ifg-treaty__parties');
-  parties.append(createFlag(viewerName, '#9e8957', 'command'), node('strong', '', viewerName),
-    createIcon('nav-diplomacy'), node('strong', '', country.name), createFlag(country.name, country.color, 'command'));
+  const paper = node('div', 'ifg-treaty__paper');
 
   const metadata = node('div', 'ifg-treaty__metadata');
-  const nameLabel = node('label', '', 'Treaty name');
+  const nameLabel = node('label', 'ifg-treaty__name', 'Treaty name');
   const name = node('input');
   name.type = 'text'; name.maxLength = MAX_TREATY_NAME; name.value = initial?.name ?? '';
   name.placeholder = 'Name this agreement';
   nameLabel.append(name);
-  const durationLabel = node('label', '', 'Minimum term in real days');
+  const termline = node('div', 'ifg-treaty__termline');
+  const durationField = node('details', 'ifg-treaty__duration');
+  const picker = node('summary', 'ifg-treaty__term-button');
+  const termText = node('span');
+  const termValue = node('strong');
+  termText.append(node('small', '', 'Minimum term'), termValue);
+  picker.append(createIcon('cmd-delay'), termText, node('i', 'ifg-treaty__term-caret'));
+  const durationMenu = node('div', 'ifg-treaty__term-menu');
+  const durationLabel = node('label', '', 'Custom term (real days)');
   const duration = node('input');
   duration.type = 'number'; duration.min = '1'; duration.max = String(MAX_TREATY_DAYS); duration.step = '1';
   duration.required = true; duration.value = String(initial?.durationDays ?? 3);
   durationLabel.append(duration);
-  const durationField = node('div', 'ifg-treaty__duration');
   const presets = node('div', 'ifg-treaty__presets');
+  const presetButtons = new Map<number, HTMLButtonElement>();
+  const closeDuration = () => { durationField.open = false; picker.focus(); };
   for (const days of [1, 3, 7, 14]) {
     const button = treatyButton(`${days}d`);
     button.setAttribute('aria-label', formatTreatyDays(days));
-    button.addEventListener('click', () => { duration.value = String(days); refresh(); });
+    button.addEventListener('click', () => { duration.value = String(days); refresh(); closeDuration(); });
+    presetButtons.set(days, button);
     presets.append(button);
   }
-  durationField.append(durationLabel, presets);
-  metadata.append(nameLabel, durationField);
+  const done = treatyButton('Done', true);
+  done.addEventListener('click', closeDuration);
+  durationMenu.append(presets, durationLabel, done);
+  durationField.append(picker, durationMenu);
+  termline.append(durationField);
+  metadata.append(nameLabel, termline);
 
   const details = node('div', 'ifg-treaty__details');
   const detailsName = node('h3');
   const activity = node('span', 'ifg-treaty__status');
   const activeUntil = node('p', 'ifg-treaty__time');
-  details.append(detailsName, activity, activeUntil);
+  const detailsHeading = node('div', 'ifg-treaty__details-heading');
+  detailsHeading.append(detailsName, activity);
+  details.append(detailsHeading, activeUntil);
 
   const terms = node('div', 'ifg-treaty__terms');
   const lists = new Map<TreatySide, HTMLElement>();
   for (const side of TREATY_SIDES) {
     const commitment = node('section', 'ifg-treaty__commitment');
-    const caption = node('h3', '', side === 'from' ? 'You commit' : `${country.name} commits`);
+    const caption = node('h3', '', side === 'from' ? 'Your commitments' : `${country.name}’s commitments`);
     const list = node('div', 'ifg-treaty__articles');
     lists.set(side, list);
     commitment.append(caption, list);
@@ -127,31 +183,53 @@ export function openTreatyDialog(
   }
 
   const rail = node('div', 'ifg-treaty__conditions');
-  const note = node('p', '', 'Resource transfers settle once, on signing. The minimum term starts when the treaty is signed.');
+  const note = node('p', '', 'The minimum term starts on signing. Resource transfers settle once.');
   const score = node('section', 'ifg-treaty__score');
   const scoreValue = node('strong');
   const scoreBar = node('progress'); scoreBar.max = 100; scoreBar.setAttribute('aria-label', 'AI acceptance');
   const scoreNote = node('small');
-  score.append(node('h3', '', 'AI acceptance'), scoreValue, scoreBar, scoreNote);
+  const scoreHeading = node('div', 'ifg-treaty__score-heading');
+  scoreHeading.append(node('h3', '', 'AI acceptance'), scoreValue);
+  score.append(scoreHeading, scoreBar, scoreNote);
   rail.append(note, score);
-  sheet.append(parties, metadata, details, terms, rail);
+
+  const signatures = node('section', 'ifg-treaty__signatures');
+  signatures.setAttribute('aria-label', 'Signatories');
+  const signatureStatus = node('span', 'ifg-treaty__signature-status');
+  const signatureText = node('small');
+  signatureStatus.append(createIcon('treaty-signatory'), signatureText);
+  for (const side of TREATY_SIDES) {
+    if (side === 'to') signatures.append(signatureStatus);
+    const signature = node('span', `ifg-treaty__signatory is-${side}`);
+    signature.append(flagFor(side), node('strong', '', countries[side]));
+    signatures.append(signature);
+  }
+  paper.append(metadata, details, terms, rail, signatures);
+  sheet.append(paper);
 
   function ownStock(resource: TreatyResource): number {
     const id = resource === 'funds' ? 'money' : resource;
     return Math.max(0, Math.floor(resources().find(line => line.id === id)?.value ?? 0));
   }
 
-  const choices: Array<{ side: TreatySide; article: TreatyArticle; button: HTMLButtonElement }> = [];
+  const choices: Array<{ side: TreatySide; article: TreatyArticle; button: HTMLButtonElement; marker: HTMLElement }> = [];
   function catalog(side: TreatySide): HTMLElement {
     const section = node('aside', `ifg-treaty__catalog is-${side}`);
-    section.append(node('h3', '', side === 'from' ? 'Your Articles' : `${country.name}’s Articles`));
+    const catalogTitle = node('h3', '', side === 'from' ? 'Your articles' : `${country.name}’s articles`);
+    const catalogHeading = node('div', 'ifg-treaty__catalog-heading');
+    catalogHeading.append(flagFor(side), catalogTitle);
+    const ledger = node('div', 'ifg-treaty__catalog-body');
+    ledger.setAttribute('role', 'group');
+    ledger.setAttribute('aria-label', catalogTitle.textContent!);
+    section.append(catalogHeading, ledger);
     function option(article: TreatyArticle): void {
-      const label = article.kind === 'transfer' ? TREATY_RESOURCE_LABELS[article.resource] : TREATY_DETAILS[article.kind].label;
+      const label = articleName(article);
       const button = treatyButton('');
+      button.classList.add('ifg-treaty__catalog-item');
       button.setAttribute('aria-label', `Add ${label} to ${countries[side]}’s commitments`);
-      if (article.kind === 'transfer') button.append(resourceIcon(article.resource), node('span', '', label));
-      else button.append(treatyLabel(article.kind));
-      button.append(node('b', 'ifg-treaty__plus', '+'));
+      const marker = node('span', 'ifg-treaty__plus', '+');
+      marker.setAttribute('aria-hidden', 'true');
+      button.append(articleBadge(article), node('span', 'ifg-treaty__catalog-label', label), marker);
       button.addEventListener('click', () => {
         const added = { ...article };
         if (added.kind === 'transfer' && side === 'from') added.amount = Math.max(1, Math.min(added.amount, ownStock(added.resource)));
@@ -160,25 +238,42 @@ export function openTreatyDialog(
         renderArticles(); refresh();
         if (added.kind === 'transfer') lists.get(side)?.querySelector<HTMLInputElement>(`[data-resource="${added.resource}"]`)?.focus();
       });
-      choices.push({ side, article, button });
-      section.append(button);
+      choices.push({ side, article, button, marker });
+      ledger.append(button);
     }
+    ledger.append(node('h4', '', 'Agreements'));
     for (const kind of TREATY_KINDS) option({ kind });
-    section.append(node('h4', '', 'One-time transfers'));
+    ledger.append(node('h4', '', 'One-time transfers'));
     for (const resource of TREATY_RESOURCES) option({ kind: 'transfer', resource, amount: resource === 'funds' ? 1000 : resource === 'warheads' ? 1 : 100 });
     return section;
   }
   const yours = catalog('from'), theirs = catalog('to');
-  layout.append(yours, sheet, theirs);
+  const switcher = node('div', 'ifg-treaty__catalog-switch');
+  const switchButtons = new Map<TreatySide, HTMLButtonElement>();
+  for (const side of TREATY_SIDES) {
+    const button = treatyButton('');
+    button.append(flagFor(side), node('span', '', side === 'from' ? 'Your articles' : `${country.name}’s articles`));
+    button.setAttribute('aria-pressed', String(side === 'from'));
+    button.addEventListener('click', () => {
+      layout.dataset.catalog = side;
+      for (const [entry, control] of switchButtons) control.setAttribute('aria-pressed', String(entry === side));
+    });
+    switchButtons.set(side, button);
+    switcher.append(button);
+  }
+  layout.append(yours, sheet, switcher, theirs);
 
   const footer = node('footer', 'ifg-treaty__footer');
   const feedback = node('p', 'ifg-treaty__feedback'); feedback.setAttribute('role', 'status');
   const constraint = node('p', 'ifg-treaty__feedback');
   const notes = node('div'); notes.append(feedback, constraint);
   const controls = node('div', 'ifg-treaty__controls');
-  const submitButton = treatyButton('Send Proposal', true); submitButton.type = 'submit';
+  const submitButton = treatyButton('', true); submitButton.type = 'submit';
+  const submitText = node('span', '', 'Send Proposal');
+  submitButton.append(createIcon('treaty-seal'), submitText);
   footer.append(notes, controls);
-  form.append(layout, footer);
+  sheet.append(footer);
+  form.append(layout);
   dialog.append(header, form);
   let actionKey = '';
 
@@ -196,24 +291,30 @@ export function openTreatyDialog(
       list.replaceChildren();
       for (const article of displayed[side]) {
         const card = node('article', 'ifg-treaty__article');
+        card.dataset.kind = article.kind;
+        if (article.kind !== 'transfer') card.style.setProperty('--article-accent', TREATY_DETAILS[article.kind].color);
         const heading = node('div', 'ifg-treaty__article-head');
+        const label = articleName(article);
+        heading.append(articleBadge(article), node('strong', '', label));
+        card.append(heading);
         if (article.kind === 'transfer') {
-          heading.append(resourceIcon(article.resource), node('b', '', TREATY_RESOURCE_LABELS[article.resource]));
+          const amount = node('div', 'ifg-treaty__transfer');
+          amount.append(node('span', '', 'On signing'));
           if (drafting) {
             const field = node('input'); field.type = 'number'; field.min = '1'; field.step = '1';
             field.value = String(article.amount); field.max = String(MAX_TREATY_TRANSFER); field.required = true;
             field.dataset.resource = article.resource;
             field.setAttribute('aria-label', `${TREATY_RESOURCE_LABELS[article.resource]} amount from ${countries[side]}`);
             field.addEventListener('input', () => { article.amount = field.valueAsNumber; refresh(); });
-            card.append(heading, field);
-          } else card.append(heading, node('strong', 'ifg-treaty__amount', article.amount.toLocaleString()));
+            amount.append(field);
+          } else amount.append(node('strong', 'ifg-treaty__amount', article.amount.toLocaleString()));
+          card.append(amount);
         } else {
-          heading.append(treatyLabel(article.kind));
-          card.append(heading, node('small', '', TREATY_DETAILS[article.kind].description));
+          card.append(node('small', 'ifg-treaty__article-description', TREATY_DETAILS[article.kind].description));
         }
         if (drafting) {
           const remove = treatyButton('');
-          remove.setAttribute('aria-label', `Remove ${article.kind === 'transfer' ? TREATY_RESOURCE_LABELS[article.resource] : TREATY_DETAILS[article.kind].label} from ${countries[side]}`);
+          remove.setAttribute('aria-label', `Remove ${label} from ${countries[side]}`);
           remove.append(createIcon('close'));
           remove.addEventListener('click', () => {
             const key = articleKey(article);
@@ -228,7 +329,7 @@ export function openTreatyDialog(
         }
         list.append(card);
       }
-      if (!list.childElementCount) list.append(node('p', 'ifg-treaty__empty', drafting ? 'Add articles from the side ledger.' : 'No commitments.'));
+      if (!list.childElementCount) list.append(node('p', 'ifg-treaty__empty', drafting ? 'Choose an article from the ledger.' : 'No commitments.'));
     }
   }
 
@@ -267,6 +368,8 @@ export function openTreatyDialog(
     controls.replaceChildren();
     const add = (action: TreatyAction): void => {
       const button = treatyActionButton(action);
+      if (action === 'accept') button.prepend(createIcon('treaty-seal'));
+      if (action === 'reject') button.classList.add('is-reject');
       if (action === 'cancel') updateCancelButton(button, treaty, now());
       button.disabled ||= busy;
       button.addEventListener('click', () => void send({ type: 'respondTreaty', treatyId: treaty.id, action }));
@@ -295,12 +398,22 @@ export function openTreatyDialog(
     const current = currentTreaty();
     title.textContent = drafting ? (amending ? 'Amend Treaty' : 'Propose Treaty') : 'View Treaty';
     dialog.setAttribute('aria-label', title.textContent);
+    dialog.classList.toggle('is-reading', !drafting);
     layout.classList.toggle('is-detail', !drafting);
-    yours.hidden = !drafting; theirs.hidden = !drafting;
+    yours.hidden = !drafting; theirs.hidden = !drafting; switcher.hidden = !drafting;
     metadata.hidden = !drafting; rail.hidden = !drafting; details.hidden = drafting;
     name.disabled = busy; duration.disabled = busy;
+    done.disabled = !duration.validity.valid || busy;
+    termValue.textContent = duration.valueAsNumber > 0 ? formatTreatyDays(duration.valueAsNumber) : 'Choose length';
+    for (const [days, button] of presetButtons) {
+      button.disabled = busy;
+      button.setAttribute('aria-pressed', String(days === duration.valueAsNumber));
+    }
     terms.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, button').forEach(control => { control.disabled = busy; });
     score.hidden = country.controller === 'player';
+    const signed = !drafting && current?.acceptedAtEpochMs !== undefined;
+    signatures.dataset.signed = String(signed);
+    signatureText.textContent = signed ? 'Signed' : 'Unsigned';
     if (!drafting && current) {
       detailsName.textContent = treatyTitle(current);
       activity.dataset.status = current.status;
@@ -313,13 +426,16 @@ export function openTreatyDialog(
       detailActions(current);
       return;
     }
-    for (const { side, article, button } of choices) {
-      const reason = articles[side].some(other => articleKey(other) === articleKey(article)) ? 'Already in the treaty.'
+    for (const { side, article, button, marker } of choices) {
+      const added = articles[side].some(other => articleKey(other) === articleKey(article));
+      const reason = added ? 'Already in the treaty.'
         : article.kind === 'transfer' ? undefined : unavailable(side, article.kind);
       button.disabled = busy || Boolean(reason);
+      button.dataset.availability = added ? 'added' : reason ? 'blocked' : 'available';
+      marker.textContent = added ? '✓' : reason ? '–' : '+';
       button.title = reason ?? (article.kind === 'transfer' ? 'Paid once when the treaty is signed.' : TREATY_DETAILS[article.kind].description);
     }
-    let issue = '';
+    let issue = duration.validity.valid ? '' : `Choose a term between 1 and ${MAX_TREATY_DAYS} real days.`;
     for (const side of TREATY_SIDES) for (const article of articles[side]) {
       if (article.kind === 'transfer') {
         if (!Number.isInteger(article.amount) || article.amount < 1 || article.amount > MAX_TREATY_TRANSFER) issue ||= 'Enter whole quantities for the transfers.';
@@ -337,14 +453,28 @@ export function openTreatyDialog(
     scoreValue.textContent = rating === undefined ? '—' : `${rating}%`;
     scoreNote.textContent = rating === undefined ? '' : rating >= AI_TREATY_ACCEPTANCE ? 'Likely to accept' : rating >= 35 ? 'May counter or reject' : 'Likely to reject';
     if (!controls.contains(submitButton)) controls.replaceChildren(submitButton);
-    submitButton.textContent = amending ? 'Send Counterproposal' : 'Send Proposal';
+    submitText.textContent = amending ? 'Send Counterproposal' : 'Send Proposal';
     submitButton.disabled = busy || !count || !duration.validity.valid || Boolean(issue);
   }
 
   closeButton.addEventListener('click', () => dialog.close());
   duration.addEventListener('input', refresh);
+  duration.addEventListener('keydown', event => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    if (duration.validity.valid) closeDuration();
+  });
   name.addEventListener('input', refresh);
-  dialog.addEventListener('keydown', event => event.stopPropagation());
+  dialog.addEventListener('click', event => {
+    if (durationField.open && event.target instanceof Node && !durationField.contains(event.target)) durationField.open = false;
+  });
+  dialog.addEventListener('keydown', event => {
+    event.stopPropagation();
+    if (event.key === 'Escape' && durationField.open) {
+      event.preventDefault();
+      closeDuration();
+    }
+  });
   form.addEventListener('submit', event => {
     event.preventDefault();
     if (!drafting || submitButton.disabled) return;

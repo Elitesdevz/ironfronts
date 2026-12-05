@@ -39,6 +39,8 @@ export type IconName =
   | 'node-stone' | 'node-metal' | 'node-oil' | 'resource-water'
   | 'cmd-move' | 'cmd-attack' | 'cmd-retreat' | 'cmd-split' | 'cmd-stop'
   | 'cmd-upgrade' | 'cmd-delay'
+  | 'treaty-alliance' | 'treaty-defence' | 'treaty-passage' | 'treaty-ceasefire'
+  | 'treaty-intelligence' | 'treaty-peace' | 'treaty-seal' | 'treaty-signatory' | 'treaty-warheads'
   | 'unit-militia' | 'unit-infantry' | 'unit-armored-car' | 'unit-light-tank' | 'unit-medium-tank' | 'unit-artillery'
   | 'unit-commandos' | 'unit-battleship' | 'unit-destroyer' | 'unit-submarine' | 'unit-transport'
   | 'unit-fighter' | 'unit-bomber'
@@ -55,6 +57,15 @@ export type IconName =
 interface IconDef { readonly kind: 'img' | 'svg'; readonly value: string; }
 
 const ICONS: Record<IconName, IconDef> = {
+  'treaty-alliance': { kind: 'svg', value: svg('treaty-alliance') },
+  'treaty-defence': { kind: 'svg', value: svg('treaty-defence') },
+  'treaty-passage': { kind: 'svg', value: svg('treaty-passage') },
+  'treaty-ceasefire': { kind: 'svg', value: svg('treaty-ceasefire') },
+  'treaty-intelligence': { kind: 'svg', value: svg('treaty-intelligence') },
+  'treaty-peace': { kind: 'svg', value: svg('treaty-peace') },
+  'treaty-seal': { kind: 'svg', value: svg('treaty-seal') },
+  'treaty-signatory': { kind: 'svg', value: svg('treaty-signatory') },
+  'treaty-warheads': { kind: 'svg', value: svg('treaty-warheads') },
   'unit-militia': { kind: 'img', value: militiaUrl },
   'unit-commandos': { kind: 'img', value: commandosUrl },
   'unit-battleship': { kind: 'img', value: battleshipUrl },

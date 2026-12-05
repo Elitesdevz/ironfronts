@@ -1,0 +1,463 @@
+.ifg-treaty {
+  --ceremony-serif: var(--ifm-serif, Georgia, "Times New Roman", serif);
+  --ceremony-sans: var(--ifm-sans, Inter, system-ui, sans-serif);
+  --treaty-brass: #bb9c65;
+  --treaty-ink: #2f2c21;
+  --treaty-paper-rule: #86704e70;
+  --treaty-grain: url('../assets/skins/treaty-paper-grain.svg');
+  width: min(1120px, calc(100vw - 28px));
+  max-width: none;
+  max-height: calc(100dvh - 28px);
+  padding: 0;
+  overflow: hidden;
+  color: #eee3ca;
+  color-scheme: dark;
+  background: #22261c;
+  border: 1px solid #977b4e;
+  box-shadow: 0 0 0 3px #241f18, 0 0 0 4px #a28a5d69, 0 28px 80px #080907db;
+  font: 13px/1.35 var(--ceremony-sans);
+}
+.ifg-treaty.is-reading { width: min(680px, calc(100vw - 28px)); }
+.ifg-treaty[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.ifg-treaty [hidden][hidden] { display: none; }
+.ifg-treaty::backdrop { background: #10130cb9; backdrop-filter: blur(2px); }
+.ifg-treaty :is(input, summary):focus-visible {
+  outline: 2px solid #876133;
+  outline-offset: 2px;
+}
+
+.ifg-treaty__header {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 56px;
+  align-items: center;
+  gap: 10px;
+  min-height: 78px;
+  padding: 9px 16px;
+  background:
+    linear-gradient(90deg, #1d2118e8, #2e3525af 50%, #1d2118e8),
+    var(--ifg-skin-panel, none) center / 100% auto no-repeat, #30342a;
+  border-bottom: 1px solid var(--treaty-brass);
+  box-shadow: inset 0 -4px 0 #11160e70, inset 0 1px 0 #edca8542;
+}
+.ifg-treaty__crest {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin-inline: auto;
+  border: 1px solid #ac925e;
+  border-radius: 50%;
+  background: radial-gradient(circle at 42% 28%, #58604a, #242a1d 81%);
+  box-shadow: inset 0 0 0 3px #22281d, inset 0 0 0 4px #a58c537d, 0 2px 6px #10120e;
+}
+.ifg-treaty__crest .ifg-icon { width: 32px; height: 32px; }
+.ifg-treaty__heading { display: grid; justify-items: center; gap: 5px; min-width: 0; }
+.ifg-treaty__mode {
+  margin: 0;
+  color: #d3b684;
+  text-transform: uppercase;
+  letter-spacing: .16em;
+  font: 700 10px/1.2 var(--ceremony-sans);
+}
+.ifg-treaty__parties { display: flex; align-items: center; justify-content: center; gap: 13px; min-width: 0; max-width: 100%; }
+.ifg-treaty__party { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.ifg-treaty__party strong {
+  color: #f0dfba;
+  font: 700 clamp(17px, 2.4vw, 29px)/1.08 var(--ceremony-serif);
+  overflow-wrap: anywhere;
+}
+.ifg-treaty__party .ifg-flag { width: 30px; height: 20px; flex: none; border: 1px solid #c5aa76; }
+.ifg-treaty__heading-rule { display: block; flex: 0 0 27px; height: 1px; background: #b7975a; }
+.ifg-treaty .ifg-treaty__close { width: 35px; min-height: 35px; padding: 0; justify-self: center; }
+.ifg-treaty__close .ifg-icon { width: 14px; height: 14px; }
+
+.ifg-treaty__form { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.ifg-treaty__layout {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(0, 2.45fr) minmax(180px, 1fr);
+  gap: 10px;
+  padding: 10px;
+  background:
+    linear-gradient(#1b2017ce, #141810e6),
+    var(--ifg-skin-panel, none) center / cover no-repeat, #2e3225;
+}
+.ifg-treaty__layout:not(.is-detail) { height: min(686px, calc(100dvh - 108px)); min-height: 530px; }
+.ifg-treaty__layout.is-detail { grid-template-columns: minmax(0, 1fr); }
+.ifg-treaty__catalog {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  margin-block: 4px;
+  background: var(--treaty-grain), linear-gradient(135deg, #2b3527, #1a2118 78%);
+  background-blend-mode: soft-light, normal;
+  border: 1px solid #85704b;
+  box-shadow: inset 0 0 0 3px #171d169c, 0 4px 9px #0f130f99;
+}
+.ifg-treaty__catalog.is-to { background-color: #352c26; background-image: var(--treaty-grain), linear-gradient(135deg, #39352a, #211e18 78%); }
+.ifg-treaty__catalog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 47px;
+  padding: 6px;
+  background: #13191052;
+  border-bottom: 3px double #88734e;
+}
+.ifg-treaty__catalog-heading h3 {
+  margin: 0;
+  color: #eed8ae;
+  font: 700 16px/1.18 var(--ceremony-serif);
+  overflow-wrap: anywhere;
+}
+.ifg-treaty__catalog-heading .ifg-flag, .ifg-treaty__catalog-switch .ifg-flag { width: 20px; height: 13px; flex: none; }
+.ifg-treaty__catalog-body {
+  display: grid;
+  grid-auto-rows: max-content;
+  gap: 4px;
+  padding: 5px 8px 8px;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #857756 #171c15;
+  overscroll-behavior: contain;
+}
+.ifg-treaty__catalog-body h4 {
+  margin: 4px 0 1px;
+  padding: 5px 0 3px;
+  color: #c9b692;
+  border-bottom: 1px solid #826e496e;
+  font: 700 9px/1.35 var(--ceremony-sans);
+  text-transform: uppercase;
+  letter-spacing: .12em;
+}
+.ifg-treaty .ifg-treaty__catalog-item {
+  display: grid;
+  grid-template-columns: 31px minmax(0, 1fr) 19px;
+  min-height: 35px;
+  gap: 6px;
+  align-items: center;
+  padding: 2px 4px 2px 3px;
+  border-color: #817456b5;
+  border-radius: 2px;
+  background: linear-gradient(95deg, #48503b, #333c2e 59%, #283323);
+  box-shadow: inset 0 1px 0 #c5b28a38;
+  text-align: left;
+  font: 700 12px/1.15 var(--ceremony-serif);
+}
+.ifg-treaty__catalog.is-to .ifg-treaty__catalog-item { background: linear-gradient(95deg, #504738, #3b3429 63%, #312b22); }
+.ifg-treaty__catalog-label { min-width: 0; overflow-wrap: anywhere; }
+.ifg-treaty .ifg-treaty__catalog-item[data-availability="added"]:disabled {
+  opacity: .8;
+  border-color: #a38e62;
+  background: #1d231a;
+}
+.ifg-treaty__plus {
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 18px;
+  color: #ebcd91;
+  background: #151a1361;
+  border: 1px solid #bba17850;
+  font: 700 13px/1 var(--ceremony-sans);
+}
+.ifg-treaty__catalog-item[data-availability="added"] .ifg-treaty__plus { color: #c1cca1; }
+.ifg-treaty__catalog-switch { display: none; }
+.ifg-treaty__badge {
+  --article-accent: #86734f;
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  flex: none;
+  color: #ead7a6;
+  border: 1px solid color-mix(in srgb, var(--article-accent) 48%, #c3a878);
+  border-radius: 50%;
+  background: radial-gradient(circle at 42% 30%, color-mix(in srgb, var(--article-accent) 32%, #434737), #20261e 88%);
+  box-shadow: inset 0 0 0 2px #1a1e17, 0 1px 3px #130e0980;
+}
+.ifg-treaty__badge .ifg-icon { width: 22px; height: 22px; }
+
+.ifg-treaty__sheet { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ifg-treaty__paper {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 15px 20px 11px;
+  color: var(--treaty-ink);
+  color-scheme: light;
+  border: 1px solid #9a7d51;
+  background: var(--treaty-grain), radial-gradient(ellipse at 48% 27%, #ece0bd, #d6c6a2 76%, #c1ad85);
+  background-blend-mode: soft-light, normal;
+  box-shadow: inset 0 0 0 4px #a28b581f, inset 0 0 0 5px #8e754e7a, 0 4px 10px #0e120d;
+}
+.ifg-treaty__metadata { display: grid; gap: 9px; margin-bottom: 12px; }
+.ifg-treaty__name, .ifg-treaty__term-menu label {
+  display: grid;
+  gap: 4px;
+  color: #50432e;
+  font: 700 10px/1.3 var(--ceremony-sans);
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+.ifg-treaty__name input {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 6px 11px;
+  color: #302719;
+  background: #f6ecd07d;
+  border: 1px solid #a68b60;
+  border-radius: 1px;
+  box-shadow: inset 0 2px 5px #46351e20, 0 1px 0 #f6efd0;
+  font: 700 18px/1.2 var(--ceremony-serif);
+}
+.ifg-treaty__name input::placeholder { color: #655842; font-weight: 400; font-style: italic; opacity: 1; }
+.ifg-treaty__termline { display: flex; align-items: center; justify-content: center; gap: 11px; }
+.ifg-treaty__termline::before, .ifg-treaty__termline::after {
+  content: '';
+  flex: 1;
+  border-top: 3px double var(--treaty-paper-rule);
+}
+.ifg-treaty__duration { position: relative; z-index: 1; }
+.ifg-treaty__term-button {
+  display: grid;
+  grid-template-columns: 25px minmax(0, 1fr) 12px;
+  align-items: center;
+  gap: 8px;
+  min-width: 156px;
+  padding: 4px 9px;
+  color: #f2e5c4;
+  border: 1px solid #7d6a43;
+  border-radius: 2px;
+  background: linear-gradient(#4c543d, #303a29);
+  box-shadow: inset 0 1px 0 #fff0c336, 0 1px 2px #513c2863;
+  cursor: pointer;
+  list-style: none;
+}
+.ifg-treaty__term-button::-webkit-details-marker { display: none; }
+.ifg-treaty__term-button:hover, .ifg-treaty__duration[open] .ifg-treaty__term-button { background: linear-gradient(#626849, #3a462e); }
+.ifg-treaty__term-button .ifg-icon { width: 24px; height: 24px; }
+.ifg-treaty__term-button small { display: block; color: #d6c6a0; text-transform: uppercase; letter-spacing: .075em; font-size: 8px; }
+.ifg-treaty__term-button strong { font: 700 14px/1.1 var(--ceremony-serif); }
+.ifg-treaty__term-caret { width: 6px; height: 6px; margin: -3px 1px 0; transform: rotate(45deg); border: solid #d6ba80; border-width: 0 1px 1px 0; }
+.ifg-treaty__duration[open] .ifg-treaty__term-caret { transform: rotate(225deg); margin-top: 2px; }
+.ifg-treaty__term-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+  width: min(233px, 75vw);
+  padding: 10px;
+  transform: translateX(-50%);
+  color: #f0e2c0;
+  color-scheme: dark;
+  border: 1px solid #ad8e58;
+  background: #303629;
+  box-shadow: 0 6px 15px #271d12a0, inset 0 0 0 2px #21271d;
+}
+.ifg-treaty__term-menu label { color: #e3cda4; font-size: 9px; }
+.ifg-treaty__presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; grid-column: 1 / -1; }
+.ifg-treaty .ifg-treaty__presets button[aria-pressed="true"] { border-color: #debb75; background: #626951; }
+.ifg-treaty__term-menu input, .ifg-treaty__transfer input {
+  min-width: 0;
+  min-height: 30px;
+  width: 100%;
+  padding: 4px 6px;
+  color: #f4e3ba;
+  color-scheme: dark;
+  border: 1px solid #8e7950;
+  border-radius: 2px;
+  background: #272d22;
+  font: 700 13px/1.1 var(--ceremony-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.ifg-treaty__details { padding: 1px 0 11px; }
+.ifg-treaty__details-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; justify-content: space-between; }
+.ifg-treaty__details h3 { margin: 0; color: var(--treaty-ink); font: 700 22px/1.15 var(--ceremony-serif); overflow-wrap: anywhere; }
+.ifg-treaty__time { margin: 5px 0 0; color: #5b4b34; font-size: 11px; }
+.ifg-treaty__terms {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-height: 135px;
+  border-top: 3px double var(--treaty-paper-rule);
+  border-bottom: 1px solid var(--treaty-paper-rule);
+}
+.ifg-treaty__layout.is-detail .ifg-treaty__terms { flex: 0 1 auto; min-height: 0; max-height: 52dvh; }
+.ifg-treaty__commitment { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; padding: 0 9px 6px 0; }
+.ifg-treaty__commitment + .ifg-treaty__commitment { padding: 0 0 6px 9px; border-left: 1px solid var(--treaty-paper-rule); }
+.ifg-treaty__commitment h3 {
+  margin: 0 0 6px;
+  padding: 7px 4px 6px;
+  color: #53442c;
+  border-bottom: 1px solid var(--treaty-paper-rule);
+  text-align: center;
+  font: 700 12px/1.25 var(--ceremony-serif);
+  overflow-wrap: anywhere;
+}
+.ifg-treaty__articles {
+  display: grid;
+  grid-auto-rows: max-content;
+  gap: 6px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #877352 #d8c6a1;
+}
+.ifg-treaty__article {
+  --article-accent: #81724d;
+  display: grid;
+  min-width: 0;
+  border: 1px solid #9a825d;
+  border-left: 3px solid color-mix(in srgb, var(--article-accent) 76%, #4f4a32);
+  border-radius: 1px;
+  background: #f0e5c4a8;
+  box-shadow: 0 1px 1px #59412c21;
+}
+.ifg-treaty__article-head {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 3px 5px;
+  background: color-mix(in srgb, var(--article-accent) 12%, #ddcdaa);
+  border-bottom: 1px solid #9a825d5c;
+}
+.ifg-treaty__article-head strong { font: 700 13px/1.15 var(--ceremony-serif); overflow-wrap: anywhere; }
+.ifg-treaty__article-head .ifg-treaty__badge { width: 24px; height: 24px; border-radius: 2px; border-color: #817456; }
+.ifg-treaty__article-head .ifg-treaty__badge .ifg-icon { width: 18px; height: 18px; }
+.ifg-treaty .ifg-treaty__article-head button {
+  width: 20px;
+  min-height: 20px;
+  padding: 0;
+  color: #eedcaa;
+  border-color: #796649;
+  background: #414433;
+}
+.ifg-treaty__article-head button .ifg-icon { width: 8px; height: 8px; }
+.ifg-treaty__article-description { padding: 6px 7px; color: #514936; font-size: 12px; line-height: 1.35; }
+.ifg-treaty__transfer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(62px, .75fr);
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px 6px;
+  color: #635235;
+  font-size: 10px;
+}
+.ifg-treaty__transfer input { min-height: 28px; }
+.ifg-treaty__amount { text-align: right; color: var(--treaty-ink); font-size: 13px; }
+.ifg-treaty__empty {
+  display: grid;
+  place-content: center;
+  min-height: 69px;
+  margin: 0;
+  padding: 7px;
+  text-align: center;
+  color: #625338;
+  border: 1px dashed #997d538e;
+  font: italic 12px/1.3 var(--ceremony-serif);
+}
+
+.ifg-treaty__conditions {
+  display: grid;
+  grid-template-columns: 1fr minmax(135px, .85fr);
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+}
+.ifg-treaty__conditions:has(.ifg-treaty__score[hidden]) { grid-template-columns: 1fr; }
+.ifg-treaty__conditions p, .ifg-treaty__score small { margin: 0; color: #5c4d34; font-size: 10px; }
+.ifg-treaty__score { display: grid; gap: 2px; }
+.ifg-treaty__score-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; }
+.ifg-treaty__score h3 { margin: 0; font: 700 12px/1.2 var(--ceremony-serif); }
+.ifg-treaty__score strong { color: #364731; font-variant-numeric: tabular-nums; }
+.ifg-treaty__score progress { width: 100%; height: 5px; accent-color: #556e47; }
+.ifg-treaty__signatures {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 9px;
+  padding-top: 7px;
+  border-top: 3px double var(--treaty-paper-rule);
+}
+.ifg-treaty__signatory { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 4px; border-bottom: 1px solid #8c7654; }
+.ifg-treaty__signatory strong { color: #483c29; font: 700 12px/1.25 var(--ceremony-serif); overflow-wrap: anywhere; }
+.ifg-treaty__signatory .ifg-flag { width: 19px; height: 13px; flex: none; }
+.ifg-treaty__signature-status { display: grid; justify-items: center; gap: 2px; color: #6a533b; }
+.ifg-treaty__signature-status small { font: 700 8px/1.2 var(--ceremony-sans); letter-spacing: .1em; text-transform: uppercase; }
+.ifg-treaty__signature-status .ifg-icon { width: 27px; height: 27px; filter: sepia(.35) saturate(.5); opacity: .8; }
+.ifg-treaty__signatures[data-signed="true"] .ifg-treaty__signature-status { color: #344c35; }
+.ifg-treaty__signatures[data-signed="true"] .ifg-icon { filter: none; opacity: 1; }
+
+.ifg-treaty__footer {
+  flex: none;
+  display: grid;
+  gap: 5px;
+  padding: 7px;
+  background: #23291e;
+  border: solid #9a7d51;
+  border-width: 0 1px 1px;
+  box-shadow: inset 0 0 0 2px #11151090;
+}
+.ifg-treaty__footer > div:not(:has(p:not(:empty))):first-child { display: none; }
+.ifg-treaty__feedback { margin: 1px 3px; color: #f2c790; font-size: 11px; }
+.ifg-treaty__feedback:empty, .ifg-treaty__controls:empty { display: none; }
+.ifg-treaty__controls { display: flex; flex-wrap: wrap; justify-content: end; gap: 6px; }
+.ifg-treaty__controls button { min-height: 36px; }
+.ifg-treaty .ifg-treaty__controls button.is-reject { color: #efd1b1; background: linear-gradient(#584137, #3e2d27); }
+.ifg-treaty__controls button[type="submit"] { flex: 1 0 100%; }
+.ifg-treaty .ifg-treaty__controls button.is-primary {
+  background: linear-gradient(#657752, #374d36);
+  border: 1px solid #b39962;
+  box-shadow: inset 0 0 0 2px #283825, inset 0 0 0 3px #b3a06f78;
+  color: #fff0ca;
+  font: 700 14px/1.15 var(--ceremony-serif);
+}
+.ifg-treaty__controls button .ifg-icon { width: 23px; height: 23px; }
+
+@media (max-width: 780px) {
+  .ifg-treaty { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
+  .ifg-treaty__header { grid-template-columns: 32px minmax(0, 1fr) 32px; min-height: 61px; padding: 6px 8px; gap: 6px; }
+  .ifg-treaty__crest { width: 32px; height: 32px; }
+  .ifg-treaty__crest .ifg-icon { width: 22px; height: 22px; }
+  .ifg-treaty .ifg-treaty__close { width: 28px; min-height: 28px; }
+  .ifg-treaty__parties { gap: 6px; }
+  .ifg-treaty__party { gap: 4px; }
+  .ifg-treaty__party .ifg-flag { width: 17px; height: 12px; }
+  .ifg-treaty__heading-rule { flex-basis: 12px; }
+  .ifg-treaty__layout:not(.is-detail) { height: auto; min-height: 0; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 6px; }
+  .ifg-treaty__layout.is-detail { padding: 6px; }
+  .ifg-treaty__sheet { display: contents; }
+  .ifg-treaty__paper { order: 0; padding: 10px; }
+  .ifg-treaty__terms { min-height: 108px; }
+  .ifg-treaty__layout.is-detail .ifg-treaty__terms { max-height: none; }
+  .ifg-treaty__articles { overflow: visible; }
+  .ifg-treaty__commitment { padding-inline-end: 4px; }
+  .ifg-treaty__commitment + .ifg-treaty__commitment { padding-inline-start: 4px; }
+  .ifg-treaty__article-head { gap: 4px; padding-inline: 3px; }
+  .ifg-treaty__article-head strong { font-size: 12px; }
+  .ifg-treaty__article-description { font-size: 11px; }
+  .ifg-treaty__catalog-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; order: 1; }
+  .ifg-treaty__catalog-switch button[aria-pressed="true"] { color: #ffe4ac; border-color: #c3a269; background: #52604a; }
+  .ifg-treaty__catalog { order: 2; margin: 0; }
+  .ifg-treaty__catalog-heading { display: none; }
+  .ifg-treaty__catalog-body { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ifg-treaty__catalog-body h4 { grid-column: 1 / -1; }
+  .ifg-treaty .ifg-treaty__catalog-item { font-size: 11px; }
+  .ifg-treaty__layout[data-catalog="from"] .ifg-treaty__catalog.is-to,
+  .ifg-treaty__layout[data-catalog="to"] .ifg-treaty__catalog.is-from { display: none; }
+  .ifg-treaty__footer { position: sticky; bottom: -6px; z-index: 2; order: 3; border-top-width: 1px; }
+}
