@@ -322,6 +322,7 @@ export function initGameState(
     provinceDevastation: {},
     diplomacyMessages: {},
     diplomacyProposals: {},
+    treaties: {},
     resourceTradeProposals: {},
     nextDiplomacyId: 1,
     nextArmyId,

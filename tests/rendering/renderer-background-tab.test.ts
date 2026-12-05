@@ -36,7 +36,9 @@ describe('background-tab render suspension', () => {
     const clock = presentation.slice(clockStart, presentation.indexOf('const civilClockTimer =', clockStart));
     expect(clock).toContain('if (document.hidden) return;');
     const resume = presentation.slice(presentation.indexOf("document.addEventListener('visibilitychange'"));
-    expect(resume).toContain('syncDiplomaticRelations()');
+    expect(resume).toContain('clearOwnerFrames()');
+    expect(resume).toContain('syncDiplomaticRelations(true)');
+    expect(resume).toContain('syncMarket()');
     expect(resume).toContain('syncDiplomacyView(session)');
     expect(resume).toContain('updateCivilClock()');
   });
