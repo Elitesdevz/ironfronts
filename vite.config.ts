@@ -15,6 +15,7 @@ export default defineConfig({
   publicDir: false,
   plugins: [viteStaticCopy({ targets: [
     { src: 'public/audio', dest: '.' },
+    { src: 'public/cursors', dest: '.' },
     { src: 'public/menu', dest: '.' },
     { src: 'public/models', dest: '.' },
     { src: 'public/textures', dest: '.' },

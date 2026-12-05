@@ -11,7 +11,7 @@
  *    sovereign or administering power. They are not presented as independent
  *    national flags, but they always have a recognisable flag chit.
  *
- * Provenance and licensing for every vendored file: CREDITS.md.
+ * See CREDITS.md and the notices in assets/flags/ for third-party attribution.
  */
 
 import { COUNTRY_FLAG } from '../../scripts/assets/flag-registry.mjs';
@@ -25,8 +25,8 @@ const flagUrls = import.meta.glob('./assets/flags/*.svg', {
  * In-game country name -> flag asset stem in ./assets/flags/<stem>.svg.
  *
  * A bare ISO code is a locally vendored flag-icons file (MIT). A dated /
- * descriptive stem is a period flag vendored from Wikimedia Commons (all
- * PD-old) specifically for this scenario; see CREDITS.md.
+ * descriptive stem is a period flag for this scenario. The source and license
+ * for each Commons file are recorded in the corresponding SVG.
  */
 export { COUNTRY_FLAG } from '../../scripts/assets/flag-registry.mjs';
 

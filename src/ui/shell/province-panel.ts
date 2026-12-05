@@ -28,7 +28,7 @@ const FACILITY_CHIPS: ReadonlyArray<{
   { key: 'industry', label: 'Industry' },
 ];
 
-/** Building id → 0 A.D. facility icon, for the graphical Build row. */
+/** Use the same facility artwork in the picker, queue, and dossier. */
 const FACILITY_ICON: Record<string, IconName> = BUILDING_ICON;
 
 /** Compact painted marks for production types that lacked button icons. */

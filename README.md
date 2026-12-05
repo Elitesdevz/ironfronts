@@ -154,7 +154,7 @@ The full handbook is indexed at [docs/README.md](docs/README.md):
 - [Development and QA](docs/development.md)
 - [Deployment](docs/deployment.md)
 
-All asset attributions, provenance, and license details are collected in [CREDITS.md](CREDITS.md).
+Third-party assets and their licenses are listed in [CREDITS.md](CREDITS.md).
 
 ## Production notes
 

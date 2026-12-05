@@ -1,13 +1,8 @@
 /**
  * HUD icon registry.
  *
- * Three tiers, on purpose:
- *  - painterly resource / action icons from 0 A.D. (CC BY-SA 3.0, see
- *    CREDITS.md) rendered as <img>;
- *  - flat monochrome line icons authored for Ironfronts, inlined as SVG so
- *    they inherit `currentColor` for hover / active states;
- *  - grounded WW2 portrait art for unit, building, and command buttons,
- *    rendered as transparent PNGs.
+ * Transparent PNGs carry the painted artwork. Inline SVGs inherit
+ * `currentColor` for monochrome UI states.
  *
  * No Unicode / emoji glyphs anywhere in the player HUD.
  */
@@ -22,21 +17,14 @@ import transportUrl from './assets/units/transport.png?url';
 import fighterUrl from './assets/units/fighter.png?url';
 import bomberUrl from './assets/units/bomber.png?url';
 
-const pngUrls = import.meta.glob('./assets/icons/0ad/*.png', {
-  eager: true, query: '?url', import: 'default',
-}) as Record<string, string>;
-
 const svgRaw = import.meta.glob('./assets/icons/ironfronts/*.svg', {
   eager: true, query: '?raw', import: 'default',
 }) as Record<string, string>;
 
-// User-provided Ironfronts raster icons (see CREDITS.md).
 const ironfrontsPngUrls = import.meta.glob('./assets/icons/ironfronts/*.png', {
   eager: true, query: '?url', import: 'default',
 }) as Record<string, string>;
 
-/** 0 A.D. icon by filename stem. */
-const png = (name: string): string => pngUrls[`./assets/icons/0ad/${name}.png`];
 const svg = (name: string): string => svgRaw[`./assets/icons/ironfronts/${name}.svg`];
 const ironfrontsPng = (name: string): string => ironfrontsPngUrls[`./assets/icons/ironfronts/${name}.png`];
 
@@ -75,20 +63,20 @@ const ICONS: Record<IconName, IconDef> = {
   'unit-transport': { kind: 'img', value: transportUrl },
   'unit-fighter': { kind: 'img', value: fighterUrl },
   'unit-bomber': { kind: 'img', value: bomberUrl },
-  'cmd-upgrade': { kind: 'img', value: png('upgrade') },
-  funds: { kind: 'img', value: png('economics') },
-  manpower: { kind: 'img', value: png('population') },
-  food: { kind: 'img', value: png('food') },
-  metal: { kind: 'img', value: png('metal') },
+  'cmd-upgrade': { kind: 'img', value: ironfrontsPng('command-upgrade') },
+  funds: { kind: 'img', value: ironfrontsPng('nav-economy') },
+  manpower: { kind: 'img', value: ironfrontsPng('resource-manpower') },
+  food: { kind: 'img', value: ironfrontsPng('resource-food') },
+  metal: { kind: 'img', value: ironfrontsPng('resource-metal') },
   oil: { kind: 'svg', value: svg('oil') },
-  industry: { kind: 'img', value: png('production') },
+  industry: { kind: 'img', value: ironfrontsPng('structure-industry-icon') },
   'mode-strategic': { kind: 'svg', value: svg('strategic') },
   'mode-political': { kind: 'svg', value: svg('political') },
-  'mode-diplomacy': { kind: 'img', value: png('diplomacy') },
+  'mode-diplomacy': { kind: 'img', value: ironfrontsPng('nav-diplomacy') },
   'mode-terrain': { kind: 'svg', value: svg('terrain') },
-  diplomacy: { kind: 'img', value: png('diplomacy') },
-  economy: { kind: 'img', value: png('economics') },
-  objectives: { kind: 'img', value: png('objectives') },
+  diplomacy: { kind: 'img', value: ironfrontsPng('nav-diplomacy') },
+  economy: { kind: 'img', value: ironfrontsPng('nav-economy') },
+  objectives: { kind: 'img', value: ironfrontsPng('nav-objectives') },
   events: { kind: 'svg', value: svg('event') },
   provinces: { kind: 'svg', value: svg('provinces') },
   trade: { kind: 'svg', value: svg('trade') },
@@ -97,7 +85,7 @@ const ICONS: Record<IconName, IconDef> = {
   'nav-trade': { kind: 'img', value: ironfrontsPng('nav-trade') },
   'nav-economy': { kind: 'img', value: ironfrontsPng('nav-economy') },
   'nav-objectives': { kind: 'img', value: ironfrontsPng('nav-objectives') },
-  rally: { kind: 'img', value: png('focus-rally') },
+  rally: { kind: 'img', value: ironfrontsPng('status-rally') },
   close: { kind: 'svg', value: svg('close') },
   focus: { kind: 'svg', value: svg('focus') },
   expand: { kind: 'svg', value: svg('expand') },
@@ -105,13 +93,13 @@ const ICONS: Record<IconName, IconDef> = {
   'weather-clear': { kind: 'svg', value: svg('clear-sky') },
   'weather-rain': { kind: 'svg', value: svg('rain') },
   'note-warning': { kind: 'svg', value: svg('warning') },
-  'note-combat': { kind: 'img', value: png('attack-request') },
-  'note-attacked': { kind: 'img', value: png('focus-attacked') },
+  'note-combat': { kind: 'img', value: ironfrontsPng('command-attack') },
+  'note-attacked': { kind: 'img', value: ironfrontsPng('status-under-attack') },
   'note-completed': { kind: 'svg', value: svg('check') },
-  'note-diplomacy': { kind: 'img', value: png('diplomacy') },
+  'note-diplomacy': { kind: 'img', value: ironfrontsPng('nav-diplomacy') },
   'note-information': { kind: 'svg', value: svg('info') },
-  'node-stone': { kind: 'img', value: png('stone') },
-  'node-metal': { kind: 'img', value: png('metal') },
+  'node-stone': { kind: 'img', value: ironfrontsPng('resource-stone') },
+  'node-metal': { kind: 'img', value: ironfrontsPng('resource-metal') },
   'node-oil': { kind: 'svg', value: svg('oil') },
   'resource-water': { kind: 'img', value: ironfrontsPng('water') },
   // The six live orders share one restrained, hand-painted WW2 family.
@@ -131,7 +119,7 @@ const ICONS: Record<IconName, IconDef> = {
   'marker-medium-tank': { kind: 'img', value: ironfrontsPng('marker-medium-tank') },
   'marker-artillery': { kind: 'img', value: ironfrontsPng('marker-artillery') },
   'tech-navy': { kind: 'svg', value: svg('tech-navy') },
-  'stat-health': { kind: 'img', value: png('heal') },
+  'stat-health': { kind: 'img', value: ironfrontsPng('stat-health') },
   'stat-attack': { kind: 'svg', value: svg('crossed-blades') },
   'stat-defence': { kind: 'svg', value: svg('shield') },
   'stat-speed': { kind: 'svg', value: svg('speed') },

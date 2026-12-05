@@ -105,10 +105,10 @@ describe('1939 flag resolver', () => {
     }
   });
 
-  it('documents provenance and complete scenario coverage in CREDITS.md', () => {
+  it('links the third-party flag sources and bundled license in CREDITS.md', () => {
     const doc = readFileSync(path.join(root, 'CREDITS.md'), 'utf8');
-    expect(doc).toMatch(/de\.svg/);
     expect(doc).toMatch(/flag-icons/i);
-    expect(doc).toMatch(/every country/i);
+    expect(doc).toContain('src/ui/assets/flags/FLAG-ICONS-LICENSE.txt');
+    expect(doc).toContain('https://commons.wikimedia.org/');
   });
 });

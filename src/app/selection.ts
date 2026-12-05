@@ -507,18 +507,14 @@ export function createSelection(
     uiStore.patch({ selectedProvince: projectSelectedProvince(selectedProvinceId, selectedProvinceName, selectedProvinceTerrain) });
   }
 
-  // Attack-order cursor feedback. With an own army selected, the world cursor
-  // becomes the 0 A.D. attack cursor over any detected enemy stack, and
-  // the "no" cursor while aiming an attack at anything that can't be struck.
-  // contact-only stacks remain composition-redacted even though their known
-  // map position can now receive an attack order.
+  // Contact-only stacks can be targeted while their composition stays hidden.
   function updateWorldCursor(clientX: number, clientY: number): void {
     // Rally-point placement is province-scoped, not army-scoped: right-click
     // on the map sets it directly (right-click on the city itself clears it)
     // whenever an own city is selected and no army is armed for an order.
     if (selectedProvinceId !== null && (!selectedArmyId || !session.ownsArmy(selectedArmyId))
       && session.ownsProvince(selectedProvinceId)) {
-      canvas.style.cursor = 'url(/cursors/cursor-rally.png) 5 31, crosshair';
+      canvas.style.cursor = 'url(/cursors/cursor-rally.png) 8 27, crosshair';
       return;
     }
     if (!selectedArmyId || !session.ownsArmy(selectedArmyId)) {
@@ -537,12 +533,10 @@ export function createSelection(
       ? attackOrderAt(clientX, clientY, split?.groups).kind !== 'invalid'
       : !split && Boolean(attackArmyAt(clientX, clientY));
     if (strikable) {
-      canvas.style.cursor = 'url(/cursors/action-attack.png) 1 1, crosshair';
+      canvas.style.cursor = 'url(/cursors/action-attack.png) 15 15, crosshair';
     } else if (aimingAttack) {
-      canvas.style.cursor = 'url(/cursors/cursor-no.png) 13 14, not-allowed';
+      canvas.style.cursor = 'url(/cursors/cursor-no.png) 15 15, not-allowed';
     } else if (targetingMode === 'move' || targetingMode === 'split' || targetingMode === 'retreat' || awaitingMoveTarget) {
-      // Aiming a ground order — a plain precision cursor (0 A.D. has no bare
-      // "move" cursor clean enough to vendor).
       canvas.style.cursor = 'crosshair';
     } else {
       canvas.style.cursor = '';

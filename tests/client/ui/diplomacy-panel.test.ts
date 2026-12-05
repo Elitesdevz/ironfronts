@@ -12,7 +12,6 @@ const panel = readFileSync(path.join(root, 'src/ui/diplomacy-panel.ts'), 'utf8')
 const gameUi = readFileSync(path.join(root, 'src/ui/shell/game-ui.ts'), 'utf8');
 const main = readFileSync(path.join(root, 'src/app/diplomacy-presentation.ts'), 'utf8');
 const css = readFileSync(path.join(root, 'src/ui/styles/game-ui.css'), 'utf8');
-const credits = readFileSync(path.join(root, 'CREDITS.md'), 'utf8');
 const viteConfig = readFileSync(path.join(root, 'vite.config.ts'), 'utf8');
 
 function country(overrides: Partial<DiplomacyCountryView> = {}): DiplomacyCountryView {
@@ -80,11 +79,10 @@ describe('diplomacy side drawer', () => {
     expect(main).toContain('if (!sameDiplomacyView(current, next)) uiStore.patch({ diplomacy: next })');
   });
 
-  it('ships and credits the generated cable watermark', () => {
+  it('ships the cable watermark used in the diplomacy panel', () => {
     const asset = path.join(root, 'public/ui/diplomatic-cable-watermark.png');
     expect(existsSync(asset)).toBe(true);
     expect(css).toContain("url('/ui/diplomatic-cable-watermark.png')");
-    expect(credits).toContain('diplomatic-cable-watermark.png');
     expect(viteConfig).toContain("{ src: 'public/ui', dest: '.' }");
   });
 });

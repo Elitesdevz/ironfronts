@@ -1,45 +1,36 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { PNG } from 'pngjs';
 
 const root = process.cwd();
 const iconsSrc = readFileSync(path.join(root, 'src/ui/icons.ts'), 'utf8');
 const credits = readFileSync(path.join(root, 'CREDITS.md'), 'utf8');
 
-/** Every `png('stem')` / `png('sub/stem')` call must resolve to a vendored file. */
-function referenced0adStems(): string[] {
-  return [...iconsSrc.matchAll(/\bpng\('([^']+)'\)/g)].map((m) => m[1]);
-}
-
-describe('0 A.D. asset provenance', () => {
-  it('every 0 A.D. icon the registry references exists on disk', () => {
-    const stems = [...new Set(referenced0adStems())];
-    expect(stems.length).toBeGreaterThan(10); // retain a useful set of actively used licensed icons
+describe('HUD art and third-party notices', () => {
+  it('loads HUD raster icons from the Ironfronts artwork directory', () => {
+    expect(iconsSrc).not.toContain('icons/0ad/');
+    expect(existsSync(path.join(root, 'src/ui/assets/icons/0ad'))).toBe(false);
+    const stems = new Set([...iconsSrc.matchAll(/\bironfrontsPng\('([^']+)'\)/g)].map(match => match[1]));
     for (const stem of stems) {
-      const file = path.join(root, 'src/ui/assets/icons/0ad', `${stem}.png`);
+      const file = path.join(root, 'src/ui/assets/icons/ironfronts', `${stem}.png`);
       expect(existsSync(file), `${stem}.png missing`).toBe(true);
     }
   });
 
-  it('every referenced 0 A.D. icon is credited in CREDITS.md', () => {
-    for (const stem of new Set(referenced0adStems())) {
-      const leaf = `${stem.split('/').pop()}.png`;
-      expect(credits.includes(leaf), `${leaf} not credited`).toBe(true);
-    }
-  });
-
-  it('credits the vendored cursors and the interface alert sound with their upstream paths', () => {
+  it('ships 32 px cursor art with transparent margins', () => {
     for (const cursor of ['action-attack.png', 'cursor-no.png', 'cursor-rally.png']) {
-      expect(existsSync(path.join(root, 'public/cursors', cursor)), `${cursor} missing`).toBe(true);
-      expect(credits).toContain(`cursors/${cursor}`);
+      const png = PNG.sync.read(readFileSync(path.join(root, 'public/cursors', cursor)));
+      expect([png.width, png.height]).toEqual([32, 32]);
+      expect(png.data[3]).toBe(0);
     }
-    expect(existsSync(path.join(root, 'public/audio/sfx/alarmattackunit_1.ogg'))).toBe(true);
-    expect(credits).toContain('audio/interface/alarm/alarmattackunit_1.ogg');
-    expect(credits).toMatch(/audio\/LICENSE\.txt/);
   });
 
-  it('names the CC BY-SA 3.0 licence and the share-alike obligation', () => {
-    expect(credits).toContain('CC BY-SA 3.0');
-    expect(credits).toMatch(/share-alike/i);
+  it('retains the upstream source and license for the attack alert sound', () => {
+    const notice = 'public/audio/sfx/0ad-AUDIO-CREDITS.txt';
+    const license = 'public/audio/sfx/0ad-AUDIO-LICENSE.txt';
+    expect(credits).toContain(notice);
+    expect(credits).toContain(license);
+    expect(readFileSync(path.join(root, notice), 'utf8')).toContain('interface/alarm/alarmattackunit_1.ogg');
   });
 });

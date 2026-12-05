@@ -2,7 +2,7 @@
  * Unit portrait cards.
  *
  * Two committed layers, raster wins:
- *  - painted PNG portraits under `assets/units/<id>.png` (see CREDITS.md);
+ *  - painted PNG portraits under `assets/units/<id>.png`;
  *  - SVG portraits and a generic fallback for unit IDs without painted art.
  */
 
