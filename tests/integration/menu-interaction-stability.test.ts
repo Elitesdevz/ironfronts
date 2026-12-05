@@ -60,6 +60,11 @@ describe('menu interaction stability', () => {
     // The desk pans down and the main screen eases up+out when a dossier opens —
     // pure CSS `transition: transform`, no rAF, no filters/blend layers.
     expect(css).toMatch(/\.ifm__map \{[^}]*transition:\s*transform/);
+    // Use the original high-detail long desk artwork, with enough overscan
+    // to reveal the lower section rather than enlarging a small background.
+    expect(css).toContain("url('/menu/login/command-desk.jpg') center top/cover no-repeat");
+    expect(css).toMatch(/\.ifm__map \{[^}]*inset:\s*-8% -8% -20%/);
+    expect(css).toMatch(/\.ifm\.is-dossier-open \.ifm__map \{[^}]*translate3d\(0, -17vh, 0\) scale\(1\.08\)/);
     expect(css).toMatch(/\.ifm\.is-dossier-open \.ifm__map \{[^}]*translate3d/);
     expect(css).toMatch(/\.ifm\.is-dossier-open \.ifm__screen \{[^}]*translate3d/);
     // no expensive full-viewport paint hazards crept back in
