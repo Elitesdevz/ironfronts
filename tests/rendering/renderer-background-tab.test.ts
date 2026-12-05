@@ -26,6 +26,21 @@ describe('background-tab render suspension', () => {
     expect(attach).toMatch(/visibilitychange[\s\S]{0,120}signal: this\.interactionAbort\.signal/);
   });
 
+  it('skips expensive HUD and clock polling while hidden, then catches up on return', () => {
+    const presentation = readFileSync(path.join(process.cwd(), 'src/app/session-presentation.ts'), 'utf8');
+    const hudStart = presentation.indexOf('const hudTimer = window.setInterval(');
+    const hud = presentation.slice(hudStart, presentation.indexOf('}, 400);', hudStart));
+    expect(hud).toMatch(/if \(document\.hidden\) return;/);
+    expect(hud).toContain('presentation.syncArmyMarkers()');
+    const clockStart = presentation.indexOf('const updateCivilClock =');
+    const clock = presentation.slice(clockStart, presentation.indexOf('const civilClockTimer =', clockStart));
+    expect(clock).toContain('if (document.hidden) return;');
+    const resume = presentation.slice(presentation.indexOf("document.addEventListener('visibilitychange'"));
+    expect(resume).toContain('syncDiplomaticRelations()');
+    expect(resume).toContain('syncDiplomacyView(session)');
+    expect(resume).toContain('updateCivilClock()');
+  });
+
   it('cancels the queued callback on hide and starts exactly one callback on resume', () => {
     const page = { hidden: false };
     const pending = new Map<number, FrameRequestCallback>();
