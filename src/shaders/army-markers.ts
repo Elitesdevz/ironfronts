@@ -1,4 +1,8 @@
 import { commonWgsl } from './common';
+import counterIcons from '../ui/assets/army-counter-icons.json';
+
+const counterIconCount = counterIcons.units.length;
+const counterIconSize = `${counterIcons.tileSize}.0`;
 
 /**
  * World-space instanced army-stack markers.
@@ -16,8 +20,7 @@ import { commonWgsl } from './common';
  * ArmyMarker.b = (unitCount, health01, flags, compositionRowCount)
  *   flags: bit 0 selected, bit 1 engaged / under fire
  * ArmyMarker.countsA/countsB = counts for up to six exact composition rows
- * ArmyMarker.kindsA/kindsB = kinds for those rows (0 infantry, 1 engineer,
- *   2 armoured car, 3 light tank, 4 medium tank, 5 artillery; 6 unused)
+ * ArmyMarker.kindsA/kindsB = atlas indices for those rows (-1 for no icon)
  * ArmyMarker.motion = (nextWaypointX, nextWaypointZ, remainingSeconds, sampleTime)
  *
  * The counter shows a painted strategic plaque with the two largest exact unit
@@ -226,12 +229,12 @@ fn squareLocal(p: vec2f, center: vec2f, panelHalf: vec2f, radiusPx: f32) -> vec2
 }
 
 fn unitKindIcon(kind: i32, q: vec2f) -> f32 {
-  if (kind < 0 || kind > 5 || abs(q.x) > 1.0 || abs(q.y) > 1.0) { return 0.0; }
-  // Stay half a source texel inside each 96 px cell so linear filtering never
-  // leaks a neighbouring unit into the current silhouette.
-  let cellUv = clamp(q * vec2f(0.5, -0.5) + vec2f(0.5), vec2f(0.5 / 96.0), vec2f(95.5 / 96.0));
+  if (kind < 0 || kind >= ${counterIconCount} || abs(q.x) > 1.0 || abs(q.y) > 1.0) { return 0.0; }
+  // Keep the filter half a texel inside the cell.
+  let inset = 0.5 / ${counterIconSize};
+  let cellUv = clamp(q * vec2f(0.5, -0.5) + vec2f(0.5), vec2f(inset), vec2f(1.0 - inset));
   let atlasUv = vec2f(
-    (f32(kind) + cellUv.x) / 6.0,
+    (f32(kind) + cellUv.x) / ${counterIconCount}.0,
     cellUv.y,
   );
   return textureSampleLevel(armyUnitSilhouettes, armyMarkerPlateSampler, atlasUv, 0.0).a;
@@ -337,7 +340,7 @@ fn armyCompositionFragment(input: CompositionOut) -> @location(0) vec4f {
   for (var index = 0u; index < 6u; index += 1u) {
     if (index >= entries) { break; }
     let amount = i32(clamp(compositionValue(input.countsA, input.countsB, index) + 0.5, 1.0, 999.0));
-    let kind = i32(compositionValue(input.kindsA, input.kindsB, index) + 0.5);
+    let kind = i32(compositionValue(input.kindsA, input.kindsB, index));
     let column = index % 2u;
     let row = index / 2u;
     var centerX = select(-0.34, 0.34, column == 1u);
@@ -430,7 +433,7 @@ fn armyMarkerFragment(input: ArmyOut) -> @location(0) vec4f {
       if (index >= shownRows) { break; }
       let centerX = select(0.0, -0.30 + f32(index) * 0.60, shownRows > 1u);
       let amount = i32(clamp(compositionValue(input.countsA, input.countsB, index) + 0.5, 1.0, 999.0));
-      let kind = i32(compositionValue(input.kindsA, input.kindsB, index) + 0.5);
+      let kind = i32(compositionValue(input.kindsA, input.kindsB, index));
       let icon = unitKindIcon(kind, squareLocal(
         uv, vec2f(centerX, 0.19), input.panelHalf, 6.4 * uniforms.viewport.z,
       ));

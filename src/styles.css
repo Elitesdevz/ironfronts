@@ -22,13 +22,12 @@ body { user-select: none; }
   display: block;
   touch-action: none;
   overscroll-behavior: none;
-  cursor: grab;
+  cursor: default;
   /* Dark until the renderer's first frame lands, so the ~seconds of WebGPU /
      module init after `canvas.hidden = false` don't show a pale blue sheet. */
   background: #060807;
 }
 
-#world:active { cursor: grabbing; }
 /* The `#world` id rule above out-specifies the UA `[hidden]` rule, so without
    this the full-viewport canvas stays laid out (and composited) behind the
    menu before launch. */

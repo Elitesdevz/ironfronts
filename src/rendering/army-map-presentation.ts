@@ -1,4 +1,5 @@
 import { wrappedDistance } from '../game/geometry';
+import counterIcons from '../ui/assets/army-counter-icons.json';
 
 /** Do not keep drawing cached bombardment shots after the target leaves range. */
 export function canPresentArtilleryFire(
@@ -9,10 +10,6 @@ export function canPresentArtilleryFire(
     && wrappedDistance(shooter.x,shooter.z,target.x,target.z,width) <= shooter.artillery.range;
 }
 
-/** Strategic counter silhouettes. Infantry and artillery share one
- * icon; armored cars and tanks share another so the compact counter always
- * stays within its two-icon space. */
-export type ArmyVisualKind = 0 | 1 | 2 | 3 | 4 | 5;
 /** Six distinct land families and three native warship families.
  * Kind 5 is the transport manifestation. */
 export type ArmyModelKind = 0 | 1 | 2 | 3 | 5 | 7 | 8 | 9 | 10 | 11;
@@ -30,16 +27,14 @@ export interface ArmyFormationGroup {
 }
 
 export interface ArmyCompositionRow {
-  readonly kind: ArmyVisualKind;
+  readonly kind: number;
   readonly count: number;
   readonly health: number;
 }
 
-export function visualKindForUnit(typeId: string): ArmyVisualKind {
-  typeId = typeId.replace(/-l[2-8]$/, '');
-  if (['battleship','destroyer','submarine','transport'].includes(typeId)) return 5;
-  if (typeId === 'armored-car' || typeId === 'light-tank' || typeId === 'medium-tank') return 2;
-  return 0;
+/** Index into the strategic counter atlas. Unknown families have no silhouette. */
+export function visualKindForUnit(typeId: string): number {
+  return counterIcons.units.indexOf(typeId.replace(/-l[2-8]$/, ''));
 }
 
 function modelKindForUnit(typeId: string): ArmyModelKind {
@@ -55,9 +50,9 @@ function modelKindForUnit(typeId: string): ArmyModelKind {
   return 0;
 }
 
-/** Combine units that share a strategic counter icon, ordered by weight. */
+/** Combine levels of the same family, with the largest groups first. */
 export function buildArmyCompositionRows(groups: readonly ProjectedTroopGroup[]): ArmyCompositionRow[] {
-  const buckets = new Map<ArmyVisualKind, { count: number; weightedHealth: number }>();
+  const buckets = new Map<number, { count: number; weightedHealth: number }>();
   for (const group of groups) {
     if (group.count <= 0) continue;
     const kind = visualKindForUnit(group.typeId);
@@ -109,9 +104,4 @@ export function buildArmyFormation(groups: readonly ProjectedTroopGroup[]): Army
   return categories.flatMap((category) => Array.from({ length: category.slots }, () => ({
     kind: category.kind, count: category.count, health: category.health,
   })));
-}
-
-export function dominantVisualKind(formation: readonly ArmyCompositionRow[]): ArmyVisualKind {
-  return formation.reduce((dominant, candidate) => candidate.count > dominant.count ? candidate : dominant,
-    formation[0] ?? { kind: 0 as const, count: 0, health: 0 }).kind;
 }

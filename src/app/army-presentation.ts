@@ -6,7 +6,7 @@ import { AudioManager } from '../audio/audio-manager';
 import type { WorldRenderer } from '../renderer';
 import { RemoteGameSession } from '../client/remote-session';
 import { CombatEffectPool, effectDensityForDistance } from '../rendering/combat-effects';
-import { buildArmyCompositionRows, buildArmyFormation, canPresentArtilleryFire } from '../rendering/army-map-presentation';
+import { buildArmyCompositionRows, buildArmyFormation, canPresentArtilleryFire, visualKindForUnit } from '../rendering/army-map-presentation';
 import { ArmyMotionInterpolator, type ArmyMotionSample, type ArmyPickEntry } from '../rendering/army-motion';
 import { buildBattleAnchors, combatHuddleOffset, groupEngagedByFront } from '../rendering/combat-huddle';
 import { MISSILE_RANGE } from '../game/strike';
@@ -19,6 +19,8 @@ import { SpatialIndex } from '../game/spatial-index';
 import { relationKey } from '../game/game-state';
 import { treatyHasArticle } from '../game/treaty-rules';
 import { battleLineSlot, stoppedColumnOffset } from '../rendering/land-contact-formation';
+
+const TRANSPORT_COUNTER_KIND = visualKindForUnit('transport');
 
 export function createArmyPresentation(
   session: RemoteGameSession,
@@ -356,7 +358,11 @@ export function createArmyPresentation(
             count: army.composition?.unitCount ?? 0,
             health: army.composition?.health ?? 0,
           }];
-          compositionRows = [{kind:5,count:army.composition?.unitCount ?? 0,health:army.composition?.health ?? 0}];
+          compositionRows = [{
+            kind: TRANSPORT_COUNTER_KIND,
+            count: army.composition?.unitCount ?? 0,
+            health: army.composition?.health ?? 0,
+          }];
         }
       }
       armyMarkerScratch.fill(0, cursor, cursor + 28);
@@ -372,13 +378,13 @@ export function createArmyPresentation(
       armyMarkerScratch[cursor + 6] = (army.id === selectedArmyId ? 1 : 0)
         | (army.status === 'engaged' ? 2 : 0)
         | (clusterSum !== undefined ? 4 : 0);
-      armyMarkerScratch[cursor + 7] = compositionRows.length;
+      armyMarkerScratch[cursor + 7] = Math.min(6, compositionRows.length);
       for (let row = 0; row < 6; row += 1) {
         const lane = row < 4 ? row : row - 4;
         const countBase = row < 4 ? cursor + 8 : cursor + 12;
         const kindBase = row < 4 ? cursor + 16 : cursor + 20;
         armyMarkerScratch[countBase + lane] = compositionRows[row]?.count ?? 0;
-        armyMarkerScratch[kindBase + lane] = compositionRows[row]?.kind ?? 6;
+        armyMarkerScratch[kindBase + lane] = compositionRows[row]?.kind ?? -1;
       }
       armyMarkerScratch[cursor + 24] = armyMotion.targetX;
       armyMarkerScratch[cursor + 25] = armyMotion.targetZ;

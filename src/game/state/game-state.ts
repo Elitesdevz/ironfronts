@@ -145,6 +145,8 @@ export interface ProductionOrder {
    * a factory mid-build does not hand you the previous owner's unit.
    */
   readonly ownerCountryId: number;
+  /** Amount charged when queued, used to refund unused work. */
+  readonly paidCost?: Partial<Stockpile>;
   /** Game-hours of work already applied. */
   progressWork?: number;
   /** Total game-hours required (from the unit type, at this building level). */

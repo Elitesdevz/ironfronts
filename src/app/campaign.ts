@@ -68,7 +68,7 @@ export async function startCampaign(
   const { syncDiplomacyView, markDiplomacyRead, diplomacyCommand } = diplomacy;
   const selection = createSelection(
     session, renderer, uiStore, audio, pushNotification, () => presentation.syncArmyMarkers(),
-    attempt.signal, canvas,
+    attempt.signal,
   );
   attempt.onDispose(selection.dispose);
   const presentation = createArmyPresentation(session, renderer, selection, audio, pushNotification);
@@ -140,8 +140,6 @@ export async function startCampaign(
   const hover = createWorldTooltip(session, () => inspector.enabled);
   renderer.onHover = hover.update;
   attempt.onDispose(hover.clear);
-
-  canvas.addEventListener('pointermove', (event) => selection.updateWorldCursor(event.clientX, event.clientY), attemptListener);
 
   // ---- Player HUD: typed state in, typed actions out -----------------
   const setMapModeUnified = (mode: MapMode): void => {

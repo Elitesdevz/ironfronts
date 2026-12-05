@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { BASE_UNIT_IDS } from '../../src/game/units/unit-catalog';
+import counterIcons from '../../src/ui/assets/army-counter-icons.json';
 import { drawOrderRoute, orderRoutePoints } from '../../src/rendering/order-route';
 import { battleLineSlot, stoppedColumnOffset } from '../../src/rendering/land-contact-formation';
 import {
-  buildArmyCompositionRows, buildArmyFormation, dominantVisualKind, visualKindForUnit, canPresentArtilleryFire,
+  buildArmyCompositionRows, buildArmyFormation, visualKindForUnit, canPresentArtilleryFire,
 } from '../../src/rendering/army-map-presentation';
 
 describe('army map presentation LOD data', () => {
@@ -48,16 +50,17 @@ describe('army map presentation LOD data', () => {
     expect(canPresentArtilleryFire(source,{...target,status:'atSea'},1000)).toBe(true);
     expect(canPresentArtilleryFire(source,{...target,composition:{domain:'naval'}},1000)).toBe(true);
   });
-  it('maps infantry and armor families onto the compact counter silhouettes', () => {
-    expect(visualKindForUnit('infantry')).toBe(0);
-    expect(visualKindForUnit('militia')).toBe(0);
-    expect(visualKindForUnit('artillery')).toBe(0);
-    expect(visualKindForUnit('armored-car')).toBe(2);
-    expect(visualKindForUnit('light-tank')).toBe(2);
-    expect(visualKindForUnit('medium-tank')).toBe(2);
+  it('assigns every playable unit and transport its own counter silhouette at every level', () => {
+    const families = [...BASE_UNIT_IDS, 'transport'];
+    const kinds = families.map(visualKindForUnit);
+    expect(new Set(kinds).size).toBe(families.length);
+    for (const id of families) {
+      expect(counterIcons.units[visualKindForUnit(id)]).toBe(id);
+      expect(visualKindForUnit(`${id}-l8`)).toBe(visualKindForUnit(id));
+    }
   });
 
-  it('combines counts and health by visual kind and finds the dominant kind', () => {
+  it('preserves model types, counts and health in mixed formations', () => {
     const formation = buildArmyFormation([
       { typeId: 'infantry', count: 3, health: 1 },
       { typeId: 'militia', count: 1, health: 0.5 },
@@ -72,11 +75,6 @@ describe('army map presentation LOD data', () => {
       { kind: 7, count: 1, health: .5 },
       { kind: 8, count: 2, health: .75 },
     ]);
-    expect(dominantVisualKind(buildArmyCompositionRows([
-      { typeId: 'infantry', count: 3, health: 1 },
-      { typeId: 'militia', count: 1, health: 0.5 },
-      { typeId: 'armored-car', count: 5, health: 0.8 },
-    ]))).toBe(2);
   });
 
   it('represents every distinct family and respects tiny armies', () => {
@@ -100,20 +98,18 @@ describe('army map presentation LOD data', () => {
     const groups = (ids:string[]) => ids.map(typeId=>({typeId,count:1,health:1}));
     expect(new Set(buildArmyFormation(groups(['infantry','militia','armored-car','light-tank','medium-tank','artillery'])).map(model=>model.kind)).size).toBe(6);
     expect(buildArmyFormation(groups(['battleship','destroyer','submarine'])).map(model=>model.kind)).toEqual(expect.arrayContaining([9,10,11]));
-    expect(visualKindForUnit('submarine-l8')).toBe(5);
   });
 
-  it('builds one compact marker row per shared icon family, largest first', () => {
+  it('combines levels in each family and sorts the counter rows by troop count', () => {
     expect(buildArmyCompositionRows([
-      { typeId: 'infantry', count: 3, health: 1 },
-      { typeId: 'militia', count: 2, health: 0.5 },
-      { typeId: 'armored-car', count: 4, health: 0.75 },
-      { typeId: 'light-tank', count: 1, health: 1 },
-      { typeId: 'medium-tank', count: 2, health: 0.25 },
-      { typeId: 'artillery', count: 6, health: 0.5 },
+      { typeId: 'battleship', count: 3, health: 1 },
+      { typeId: 'battleship-l2', count: 2, health: 0.5 },
+      { typeId: 'destroyer', count: 4, health: 0.75 },
+      { typeId: 'submarine', count: 6, health: 0.5 },
     ])).toEqual([
-      { kind: 0, count: 11, health: (3 + 2 * 0.5 + 6 * 0.5) / 11 },
-      { kind: 2, count: 7, health: (4 * 0.75 + 1 + 2 * 0.25) / 7 },
+      { kind: visualKindForUnit('submarine'), count: 6, health: 0.5 },
+      { kind: visualKindForUnit('battleship'), count: 5, health: 0.8 },
+      { kind: visualKindForUnit('destroyer'), count: 4, health: 0.75 },
     ]);
   });
 });

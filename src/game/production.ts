@@ -100,6 +100,7 @@ export function queueUnit(
     id: `ord-${session.state.nextOrderId}`,
     unitTypeId,
     ownerCountryId: countryId,
+    paidCost: type.buildCost,
     progressWork: 0,
     totalWork: type.buildWork,
     progressHours: 0,

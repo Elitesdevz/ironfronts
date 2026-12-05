@@ -25,7 +25,6 @@ export function createSelection(
   pushNotification: Notify,
   syncArmyMarkers: () => void,
   signal: AbortSignal,
-  canvas: HTMLCanvasElement,
 ) {
   const { gameUnitLabel, buildingLabel } = createCatalogPresentation(session);
   const { projectSelectedArmy, projectSelectedProvince } = createSelectionViews(session);
@@ -507,41 +506,6 @@ export function createSelection(
     uiStore.patch({ selectedProvince: projectSelectedProvince(selectedProvinceId, selectedProvinceName, selectedProvinceTerrain) });
   }
 
-  // Contact-only stacks can be targeted while their composition stays hidden.
-  function updateWorldCursor(clientX: number, clientY: number): void {
-    // Rally-point placement is province-scoped, not army-scoped: right-click
-    // on the map sets it directly (right-click on the city itself clears it)
-    // whenever an own city is selected and no army is armed for an order.
-    if (selectedProvinceId !== null && (!selectedArmyId || !session.ownsArmy(selectedArmyId))
-      && session.ownsProvince(selectedProvinceId)) {
-      canvas.style.cursor = 'url(/cursors/cursor-rally.png) 8 27, crosshair';
-      return;
-    }
-    if (!selectedArmyId || !session.ownsArmy(selectedArmyId)) {
-      canvas.style.cursor = '';
-      return;
-    }
-    // Panning/orbiting fires a pointermove per pixel of drag; the player is
-    // repositioning the view, not aiming an order, so skip the raycast +
-    // army-picker spatial query entirely rather than repeat it uselessly for
-    // every one of those moves. The cursor just holds its last state until
-    // the drag ends and a real hover position resumes driving it.
-    if (renderer.camera.isDragging) return;
-    const split = targetingMode === 'split' ? pendingSplit : null;
-    const aimingAttack = targetingMode === 'attack' || split?.action === 'attack';
-    const strikable = aimingAttack
-      ? attackOrderAt(clientX, clientY, split?.groups).kind !== 'invalid'
-      : !split && Boolean(attackArmyAt(clientX, clientY));
-    if (strikable) {
-      canvas.style.cursor = 'url(/cursors/action-attack.png) 15 15, crosshair';
-    } else if (aimingAttack) {
-      canvas.style.cursor = 'url(/cursors/cursor-no.png) 15 15, not-allowed';
-    } else if (targetingMode === 'move' || targetingMode === 'split' || targetingMode === 'retreat' || awaitingMoveTarget) {
-      canvas.style.cursor = 'crosshair';
-    } else {
-      canvas.style.cursor = '';
-    }
-  }
   function selectProvince(info: HoverInfo | null) {
     if (!info) {
       selectedProvinceId = null;
@@ -587,7 +551,7 @@ export function createSelection(
     get selectedArmyId() { return selectedArmyId; },
     get selectedProvinceId() { return selectedProvinceId; },
     get targetingMode() { return targetingMode; },
-    selectProvince, updateWorldCursor, onKey,
+    selectProvince, onKey,
     mapClick: (x: number, y: number, shift: boolean) => handleMapClick(renderer, session, x, y, shift),
     mapCommand: (x: number, y: number) => handleMapCommand(renderer, session, x, y),
     handleArmyCommand,

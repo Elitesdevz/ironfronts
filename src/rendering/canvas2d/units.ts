@@ -1,5 +1,7 @@
 import { presentedArmyPosition, type ArmyPickEntry } from '../army-motion';
 import { EFFECT_KIND, EFFECT_STRIDE } from '../combat-effects';
+import { ARMY_UNIT_SILHOUETTES_URL } from '../army-textures';
+import counterIcons from '../../ui/assets/army-counter-icons.json';
 import type { WorldManifest } from '../types';
 import { type MapView, unwrapMapX } from './map-view';
 
@@ -11,7 +13,7 @@ function color(packed: number): string {
   return `rgb(${(packed >>> 16) & 255}, ${(packed >>> 8) & 255}, ${packed & 255})`;
 }
 
-function symbol(ctx: CanvasRenderingContext2D, kind: number): void {
+function formationSymbol(ctx: CanvasRenderingContext2D, kind: number): void {
   ctx.beginPath();
   if (kind === 2 || kind === 8) {
     ctx.ellipse(0, 0, 6, 3.2, 0, 0, Math.PI * 2);
@@ -57,10 +59,19 @@ export class UnitMap {
   private artilleryTargets: Float32Array = new Float32Array(0);
   private effects: Float32Array = new Float32Array(0);
   private markerTime = 0;
+  private readonly counterAtlas = typeof Image === 'undefined' ? undefined : new Image();
   private picks: ArmyPickEntry[] = [];
   private losses: Array<{ x: number; z: number; time: number }> = [];
 
-  constructor(private readonly world: WorldManifest['world']) {}
+  constructor(private readonly world: WorldManifest['world']) {
+    if (this.counterAtlas) this.counterAtlas.src = ARMY_UNIT_SILHOUETTES_URL;
+  }
+
+  private drawCounterIcon(ctx: CanvasRenderingContext2D, kind: number, x: number, y: number): void {
+    if (kind < 0 || kind >= counterIcons.units.length || !this.counterAtlas?.naturalWidth) return;
+    const tile = counterIcons.tileSize;
+    ctx.drawImage(this.counterAtlas, kind * tile, 0, tile, tile, x - 8, y - 8, 16, 16);
+  }
 
   get modelCount(): number { return this.models.length / MODEL_STRIDE; }
 
@@ -194,10 +205,7 @@ export class UnitMap {
       ctx.strokeStyle = '#c9c7ae';
       ctx.lineWidth = 1.25;
       ctx.strokeRect(left + 8, -8, 19, 13);
-      ctx.save();
-      ctx.translate(left + 17.5, -1.5);
-      symbol(ctx, this.markers[i + 16]);
-      ctx.restore();
+      this.drawCounterIcon(ctx, this.markers[i + 16], left + 17.5, -1.5);
       ctx.fillText(String(Math.round(this.markers[i + 4])), 14, -1, 23);
       ctx.fillStyle = '#343b30';
       ctx.fillRect(left + 8, 8, width - 13, 2);
@@ -220,12 +228,7 @@ export class UnitMap {
       ctx.fillRect(left + 2, y, width - 4, 16);
       ctx.strokeStyle = '#80785a';
       ctx.strokeRect(left + 2, y, width - 4, 16);
-      ctx.save();
-      ctx.translate(left + 16, y + 8);
-      ctx.strokeStyle = '#c9c7ae';
-      ctx.fillStyle = '#c9c7ae';
-      symbol(ctx, kind);
-      ctx.restore();
+      this.drawCounterIcon(ctx, kind, left + 16, y + 8);
       ctx.fillStyle = '#eee5ce';
       ctx.fillText(String(count), 12, y + 8, 24);
     }
@@ -346,7 +349,7 @@ export class UnitMap {
         ctx.lineWidth = 1.3;
         ctx.fillRect(-8, -5, 16, 10);
         ctx.strokeRect(-8, -5, 16, 10);
-        symbol(ctx, this.models[i + 3]);
+        formationSymbol(ctx, this.models[i + 3]);
         ctx.restore();
       }
     }

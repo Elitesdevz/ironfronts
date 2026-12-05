@@ -1,19 +1,19 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { PNG } from 'pngjs';
+import counterIcons from '../../src/ui/assets/army-counter-icons.json' with { type: 'json' };
 
-const TILE_SIZE = 96;
+const TILE_SIZE = counterIcons.tileSize;
 const PADDING = 7;
 const INK = [246, 241, 218];
 
-const entries = process.argv.slice(2).map((entry) => {
+const replacements = new Map(process.argv.slice(2).map((entry) => {
   const separator = entry.indexOf('=');
   if (separator < 1) throw new Error(`Expected name=input.png, received: ${entry}`);
-  return { name: entry.slice(0, separator), inputPath: entry.slice(separator + 1) };
-});
-if (!entries.length) {
-  throw new Error('Usage: node scripts/assets/prepare-army-marker-silhouettes.mjs name=input.png [...]');
-}
+  const name = entry.slice(0, separator);
+  if (!counterIcons.units.includes(name)) throw new Error(`Unknown counter icon: ${name}`);
+  return [name, entry.slice(separator + 1)];
+}));
 
 const outputDirectory = path.resolve('src/ui/assets/icons/ironfronts');
 const atlasPath = path.resolve('src/ui/assets/army-unit-silhouettes.png');
@@ -171,16 +171,29 @@ function renderTile(mask, sourceWidth, sourceHeight, bounds) {
 
 await mkdir(outputDirectory, { recursive: true });
 const tiles = [];
-for (const entry of entries) {
-  const source = PNG.sync.read(await readFile(entry.inputPath));
+for (const name of counterIcons.units) {
+  const outputPath = path.join(outputDirectory, `marker-${name}.png`);
+  const replacement = replacements.get(name);
+  const existing = replacement ? null : await readFile(outputPath).catch((error) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+  if (existing) {
+    const tile = PNG.sync.read(existing);
+    if (tile.width !== TILE_SIZE || tile.height !== TILE_SIZE) throw new Error(`Unexpected tile size: ${outputPath}`);
+    tiles.push(tile);
+    continue;
+  }
+  const source = PNG.sync.read(await readFile(replacement ?? `src/ui/assets/units/${name}.png`));
   const rawMask = hasUsefulAlpha(source) ? alphaMask(source) : generatedCheckerMask(source);
   const mask = keepSubjectComponents(rawMask, source.width, source.height);
   const bounds = boundsForMask(mask, source.width, source.height);
   const tile = renderTile(mask, source.width, source.height, bounds);
-  const outputPath = path.join(outputDirectory, `marker-${entry.name}.png`);
-  await writeFile(outputPath, PNG.sync.write(tile, { colorType: 6 }));
+  if (replacement) {
+    await writeFile(outputPath, PNG.sync.write(tile, { colorType: 6 }));
+    console.log(`${outputPath}: ${TILE_SIZE}x${TILE_SIZE}`);
+  }
   tiles.push(tile);
-  console.log(`${outputPath}: ${TILE_SIZE}x${TILE_SIZE}`);
 }
 
 const atlas = new PNG({ width: TILE_SIZE * tiles.length, height: TILE_SIZE });

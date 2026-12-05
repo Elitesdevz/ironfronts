@@ -153,13 +153,26 @@ function vessel(id: 'battleship' | 'destroyer' | 'submarine', name: string, hp: 
     ...(id === 'destroyer' ? { revealLevel: 1 } : {}),
   };
 }
+
+const scaled = (value: number, factor: number): number => Math.round(value * factor * 100) / 100;
+const scaleRecord = <T extends object>(record: T, factor: number): T =>
+  Object.fromEntries(Object.entries(record).map(([key, value]) => [key, scaled(Number(value ?? 0), factor)])) as T;
+const unitCostFactor = (level: number): number => {
+  const step = level - 1;
+  return 1 + step * 0.45 + step * step * 0.08;
+};
+
+const infantry = LAND_UNIT_TYPES[0];
+const militiaCost = scaleRecord(infantry.buildCost, 0.5);
+const militiaWork = infantry.buildWork / 3;
+
 const BASE_UNIT_TYPES: readonly UnitType[] = [
   ...LAND_UNIT_TYPES.map((unit) => unit.id === 'armored-car' ? { ...unit, revealLevel: 1 } : unit),
-  { ...LAND_UNIT_TYPES[0], id: 'militia', baseId: 'militia', name: 'Militia', icon: 'unit-militia',
+  { ...infantry, id: 'militia', baseId: 'militia', name: 'Militia', icon: 'unit-militia',
     camouflageLevel: 1, maxHp: 75, speed: GAME_PACE.movement.unitWorldUnitsPerHour.militia,
-    attack: damagePerHour(4, 1.8, .8), defense: damagePerHour(5.5, 2.4, 1.1),
-    buildCost: { funds: 220, manpower: 35, food: 25 }, cost: { funds: 220, manpower: 35, food: 25 },
-    buildWork: .5, buildTimeHours: .5, stackPriority: 9 },
+    attack: scaleRecord(infantry.attack, 2 / 3), defense: scaleRecord(infantry.defense, 2 / 3),
+    buildCost: militiaCost, cost: militiaCost,
+    buildWork: militiaWork, buildTimeHours: militiaWork, stackPriority: 9 },
   vessel('battleship', 'Battleship', 700, GAME_PACE.movement.unitWorldUnitsPerHour.battleship, 160, damagePerHour(20, 18, 16, 18, 1.2),
     { funds: 5200, manpower: 90, metal: 650, oil: 180 }, 6),
   vessel('destroyer', 'Destroyer', 300, GAME_PACE.movement.unitWorldUnitsPerHour.destroyer, 0, damagePerHour(7, 6, 4, 7, 20),
@@ -169,9 +182,6 @@ const BASE_UNIT_TYPES: readonly UnitType[] = [
 ];
 
 const LEVEL_TIME_MULTIPLIER = [0, 1, 2, 4, 8, 16, 32, 64, 144] as const;
-const scaled = (value: number, factor: number): number => Math.round(value * factor * 100) / 100;
-const scaleRecord = <T extends object>(record: T, factor: number): T =>
-  Object.fromEntries(Object.entries(record).map(([key, value]) => [key, scaled(Number(value ?? 0), factor)])) as T;
 
 /** Eight separately stackable troop levels sharing one family portrait/model. */
 export const UNIT_TYPES: readonly UnitType[] = BASE_UNIT_TYPES.flatMap((base) =>
@@ -181,10 +191,11 @@ export const UNIT_TYPES: readonly UnitType[] = BASE_UNIT_TYPES.flatMap((base) =>
     const statStep = level - 1;
     const hpFactor = 1 + statStep * 0.16;
     const damageFactor = 1 + statStep * 0.18;
-    const costFactor = 1 + statStep * 0.45 + statStep * statStep * 0.08;
     const upkeepFactor = 1 + statStep * 0.2;
-    const work = scaled(base.buildWork * (base.domain === 'naval' ? 1 + statStep * statStep * .4 : LEVEL_TIME_MULTIPLIER[level]), 1);
-    const buildCost = scaleRecord(base.buildCost, costFactor);
+    const work = base.domain === 'naval'
+      ? scaled(base.buildWork, 1 + statStep * statStep * .4)
+      : base.buildWork * LEVEL_TIME_MULTIPLIER[level];
+    const buildCost = scaleRecord(base.buildCost, unitCostFactor(level));
     return {
       ...base,
       id: `${base.id}-l${level}`,
@@ -214,6 +225,13 @@ export function baseUnitId(id: string): string {
 
 export const UNIT_TYPE_BY_ID: ReadonlyMap<string, UnitType> =
   new Map(UNIT_TYPES.map((unit) => [unit.id, unit]));
+
+/** Orders in saves predating the militia rebalance were charged this price. */
+export function legacyMilitiaTrainingCost(id: string): UnitType['buildCost'] | undefined {
+  const type = UNIT_TYPE_BY_ID.get(id);
+  if (type?.baseId !== 'militia') return undefined;
+  return scaleRecord({ funds: 220, manpower: 35, food: 25 }, unitCostFactor(type.level));
+}
 
 export function unitType(id: string): UnitType {
   const type = UNIT_TYPE_BY_ID.get(id);
