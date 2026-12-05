@@ -9,6 +9,7 @@ on:
       - "tests/performance/**"
       - "scripts/qa/browser.mjs"
       - "scripts/qa/performance-check.mjs"
+      - "scripts/qa/visibility-browser-playtest.mjs"
       - "src/app/session-presentation.ts"
       - "tests/rendering/**"
       - "tests/integration/menu-interaction-stability.test.ts"
@@ -74,6 +75,10 @@ jobs:
           done
           cat /tmp/ironfronts-vite.log
           exit 1
+      - name: Verify five browser tab hide/resume cycles
+        env:
+          IRONFRONTS_HEADLESS: "true"
+        run: node scripts/qa/visibility-browser-playtest.mjs
       - name: Exercise full map with Canvas 2D
         env:
           IRONFRONTS_BENCHMARK_MS: "850"
@@ -100,6 +105,7 @@ jobs:
           path: |
             artifacts/performance-*.json
             artifacts/performance-*.md
+            artifacts/visibility-browser-playtest.json
           if-no-files-found: warn
       - name: Show server output if a scenario fails
         if: failure()
