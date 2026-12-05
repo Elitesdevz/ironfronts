@@ -36,7 +36,7 @@
 .ifm__backdrop { position: absolute; inset: 0; z-index: 0; overflow: hidden; }
 .ifm__map {
   position: absolute; inset: -8%;
-  background: url('/menu/desk-scene.jpg') center top/cover no-repeat;
+  background: url('/menu/login/command-desk.jpg') center top/cover no-repeat;
   /* No persistent `will-change` — the browser promotes a layer for the duration
      of the transform transition on its own, and a permanent hint on a
      full-viewport element just keeps a large layer resident. */
@@ -48,7 +48,7 @@
 }
 .ifm__wash {
   position: absolute; inset: 0;
-  background: radial-gradient(ellipse 92% 78% at 50% 42%, rgba(6,8,7,.4) 0%, rgba(6,8,7,.58) 55%, rgba(6,8,7,.86) 100%);
+  background: radial-gradient(ellipse 92% 78% at 50% 42%, rgba(6,8,7,.32) 0%, rgba(6,8,7,.50) 55%, rgba(6,8,7,.80) 100%);
 }
 /* `.ifm__grain` removed: a full-viewport blend layer forced the browser to
    re-blend the whole page on every paint, which stalled the compositor during
