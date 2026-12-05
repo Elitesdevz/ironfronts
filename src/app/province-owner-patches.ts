@@ -5,7 +5,7 @@
  * keeps its identity until a capture/removal changes at least one entry.
  */
 export function createProvinceOwnerPatchCollector() {
-  let lastReference: Readonly<Record<string, number>> | undefined;
+  let lastReference: Readonly<Record<number, number>> | undefined;
   const lastValues = new Map<number, number>();
 
   return function changedOwners(current: Readonly<Record<string, number>>): Array<{ provinceId: number; countryId: number }> {
