@@ -40,9 +40,10 @@ try {
     if (hiddenAfter.elapsed !== hiddenBefore.elapsed) {
       throw new Error('Hidden renderer animation time advanced');
     }
-    await page.evaluate(() => {
+    const resumeStartedAt = await page.evaluate(() => {
       window.__benchmarkHidden = false;
       document.dispatchEvent(new Event('visibilitychange'));
+      return performance.now();
     });
     // Software-rendered CI can take more than 300ms to paint the first
     // 3,303-province frame. Wait for a *completed* frame instead of treating
@@ -66,11 +67,17 @@ try {
     const resumed = await page.evaluate(() => ({
       frames: window.__ironfrontsRenderer.getPerformanceSnapshot().sampleCount,
       elapsed: window.__ironfrontsRenderer.unitAnimationTime,
+      observedAt: performance.now(),
     }));
     resumed.resumeLatencyMs = Date.now() - resumeStarted;
     if (resumed.elapsed <= hiddenAfter.elapsed) throw new Error('Renderer animation clock stopped on resume');
-    if (resumed.elapsed - hiddenAfter.elapsed > 0.6) {
-      throw new Error('Renderer animation jumped forward when a hidden tab resumed');
+    // Software rendering can take several seconds *after* visibility resumes.
+    // Animation is supposed to advance during those visible seconds; only the
+    // hidden interval must be excluded from the renderer's elapsed clock.
+    const visibleSeconds = (resumed.observedAt - resumeStartedAt) / 1_000;
+    if (resumed.elapsed - hiddenAfter.elapsed > visibleSeconds + 0.25) {
+      throw new Error('Renderer included hidden-tab time in its animation clock: '
+        + JSON.stringify({ visibleSeconds, advancedSeconds: resumed.elapsed - hiddenAfter.elapsed }));
     }
     cycles.push({ cycle, hiddenBefore, hiddenAfter, resumed });
   }
