@@ -11,6 +11,8 @@ import { SUPPLY_CAPACITY_PER_UNIT, type ArmyStack } from '../units/army';
 import { rebuildMarketReservations } from '../economy/market';
 import { marketFillSchema, marketOrderSchema, marketPricesSchema } from '../economy/market-schema';
 import { MARKET_HISTORY_SIZE } from '../economy/market-rules';
+import { treatySchema } from '../treaty-schema';
+import { migrateLegacyTreaties } from '../diplomacy/treaties';
 
 const number = z.number().finite();
 const positive = number.nonnegative();
@@ -99,6 +101,8 @@ const stateSchema = z.object({ version: z.literal(4), seed: number, scenarioId: 
   provinceDevastation: record(positive).default({}),
   diplomacyMessages: record(z.object({ id: z.string(), fromCountryId: id, toCountryId: id, body: z.string(), sentAtTick: id })).default({}),
   diplomacyProposals: record(z.object({ id: z.string(), fromCountryId: id, toCountryId: id, kind: z.enum(['alliance', 'peace']), status: z.enum(['pending', 'accepted', 'declined', 'withdrawn']), createdAtTick: id, resolvedAtTick: id.optional() })).default({}),
+  treaties: record(treatySchema).optional(),
+  treatyAiSchedule: record(z.object({ checkAt: positive, offerAt: positive })).optional(),
   resourceTradeProposals: record(z.object({ id: z.string(), fromCountryId: id, toCountryId: id,
     offer: z.object({ resource: resourceKey, amount: positive }), request: z.object({ resource: resourceKey, amount: positive }),
     status: z.enum(['pending', 'accepted', 'declined', 'withdrawn']), createdAtTick: id, resolvedAtTick: id.optional() })).default({}),
@@ -251,5 +255,6 @@ export function parseGameState(input: unknown, initialEpochMs = INITIAL_GAME_EPO
   }
   const state = { ...parsed, version: 4 } as GameState;
   rebuildMarketReservations(state);
+  migrateLegacyTreaties(state);
   return state;
 }

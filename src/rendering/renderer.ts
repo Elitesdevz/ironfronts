@@ -17,7 +17,8 @@ import {
 import { buildCountryColorBuffer, CountryLabelLayer } from './country-overlay';
 import { loadCountryLabelFont } from '../country-labels/atlas';
 import { isValidCountryLabelPoint } from '../country-labels/territory';
-import { buildDiplomacyColorData, findCountryByName } from './diplomacy';
+import { activeTreatyColors, buildDiplomacyColorData, findCountryByName } from './diplomacy';
+import type { Treaty, TreatyKind } from '../game/treaty-rules';
 import { EnvironmentController, type TimeOfDayState } from './environment-controller';
 import { safeEdgeFogWidth } from './edge-fog';
 import { FRAME_UNIFORM_BYTES, packFrameUniforms } from './frame-uniforms';
@@ -172,6 +173,7 @@ export class WorldRenderer {
   private countryById = new Map<number, CountryRecord>();
   private playerCountryId = 0;
   private readonly diplomaticRelations = new Map<number, DiplomaticRelation>();
+  private treatyColors = new Map<number, TreatyKind>();
   private countryLabels?: CountryLabelLayer;
   private running = false;
   private initialized = false;
@@ -637,6 +639,7 @@ export class WorldRenderer {
       this.manifest.politics.countries,
       this.diplomaticRelations,
       this.playerCountryId,
+      this.treatyColors,
     );
     this.diplomacyColorTexture = uploadTexture(this.device,
       'diplomacy country colors', diplomacyColors.length / 4, 1,
@@ -845,13 +848,14 @@ export class WorldRenderer {
     if (!country) return undefined;
     this.playerCountryId = country.id;
     this.diplomaticRelations.clear();
+    this.treatyColors.clear();
     this.refreshDiplomacyTexture();
     this.notifyDiplomacyChange();
     return country;
   }
 
   /** Replace the presentation cache with the viewer's authoritative relations. */
-  setDiplomaticRelations(relations: Readonly<Record<string, 'peace' | 'allied' | 'war'>>): void {
+  setDiplomaticRelations(relations: Readonly<Record<string, 'peace' | 'allied' | 'war'>>, treaties: readonly Treaty[] = []): void {
     const next = new Map<number, DiplomaticRelation>();
     for (const [key, relation] of Object.entries(relations)) {
       if (relation === 'peace') continue;
@@ -859,8 +863,11 @@ export class WorldRenderer {
       const other = a === this.playerCountryId ? b : b === this.playerCountryId ? a : 0;
       if (other > 0 && this.countryById.has(other)) next.set(other, relation);
     }
-    if (next.size === this.diplomaticRelations.size
+    const colors = activeTreatyColors(treaties, this.playerCountryId);
+    if (colors.size === this.treatyColors.size && [...colors].every(([id, kind]) => this.treatyColors.get(id) === kind)
+      && next.size === this.diplomaticRelations.size
       && [...next].every(([id, relation]) => this.diplomaticRelations.get(id) === relation)) return;
+    this.treatyColors = colors;
     this.diplomaticRelations.clear();
     for (const [id, relation] of next) this.diplomaticRelations.set(id, relation);
     this.refreshDiplomacyTexture();
@@ -2025,6 +2032,7 @@ export class WorldRenderer {
       this.manifest.politics.countries,
       this.diplomaticRelations,
       this.playerCountryId,
+      this.treatyColors,
     );
     if (this.canvas2d) {
       this.canvas2d.updateDiplomacy(data, this.playerCountryId);

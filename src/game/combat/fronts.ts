@@ -1,7 +1,7 @@
 import { mayInitiateCombat, revealFiringArmy } from './targeting';
 import { SpatialIndex } from '../spatial-index';
 import type { BattleFrontSideState, BattleFrontState, BattleRole } from '../game-state';
-import { relationOf } from '../game-state';
+import { areHostile } from '../diplomacy/treaty-effects';
 import type { SimContext } from '../sim-context';
 import type { ArmyStack } from '../units/army';
 import { ensureArmyRuntimeState, stackHp, stackMaxHp } from '../units/army';
@@ -240,7 +240,7 @@ export function detectEngagements(session: SimContext, events: CombatEvent[], co
     for (const b of index.query(a.x,a.z,LAND_CONTACT_RADIUS + CONTACT_EPSILON)) {
       if (order.get(b.id)! <= i) continue;
       if (!canEnterCloseCombat(b) || a.ownerCountryId === b.ownerCountryId) continue;
-      if (relationOf(session.state, a.ownerCountryId, b.ownerCountryId) !== 'war') continue;
+      if (!areHostile(session.state, a.ownerCountryId, b.ownerCountryId)) continue;
       if (!armiesInContact(a, b, session.world.width)) continue;
       if (!mayInitiateCombat(session, a, b) && !mayInitiateCombat(session, b, a)) continue;
       revealFiringArmy(session, a); revealFiringArmy(session, b);
@@ -287,7 +287,8 @@ export function cleanupFronts(session: SimContext, events: CombatEvent[]): void 
   for (const front of Object.values(session.state.battleFronts)) {
     front.sideA.armyIds = front.sideA.armyIds.filter((id) => Boolean(session.state.armies[id]));
     front.sideB.armyIds = front.sideB.armyIds.filter((id) => Boolean(session.state.armies[id]));
-    if (front.sideA.armyIds.length > 0 && front.sideB.armyIds.length > 0) continue;
+    const hostile = areHostile(session.state, front.sideA.countryId, front.sideB.countryId);
+    if (hostile && front.sideA.armyIds.length > 0 && front.sideB.armyIds.length > 0) continue;
     for (const armyId of [...front.sideA.armyIds, ...front.sideB.armyIds]) {
       const army = session.state.armies[armyId];
       if (army) {
@@ -300,7 +301,7 @@ export function cleanupFronts(session: SimContext, events: CombatEvent[]): void 
       battle.frontIds = battle.frontIds.filter((id) => id !== front.id);
       if (battle.frontIds.length === 0) delete session.state.battles[battle.id];
     }
-    const survivorCountryId = front.sideA.armyIds.length > 0 ? front.sideA.countryId
+    const survivorCountryId = !hostile ? null : front.sideA.armyIds.length > 0 ? front.sideA.countryId
       : front.sideB.armyIds.length > 0 ? front.sideB.countryId : null;
     events.push({
       kind: 'battleEnded', attacker: front.sideA.countryId, defender: front.sideB.countryId,

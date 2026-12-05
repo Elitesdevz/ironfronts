@@ -3,7 +3,9 @@ import { combatTimeHours } from './session/time';
 
 import type { SimContext } from './sim-context';
 import { destroyArmy } from './combat';
-import { relationOf, setRelation } from './game-state';
+import { relationOf } from './game-state';
+import { activeTreaty } from './diplomacy/treaty-effects';
+import { declareTreatyWar, warDeclarationBlock } from './diplomacy/war';
 import { wrappedDistance } from './geometry';
 import type { CommandResult, StrikeCommand } from './commands/types';
 import { GAME_PACE } from './pacing';
@@ -79,6 +81,9 @@ export function issueStrike(ctx: SimContext, command: StrikeCommand): CommandRes
   if (owner && relationOf(ctx.state, countryId, owner) === 'allied') {
     return { ok: false, reason: 'You cannot strike an allied province.' };
   }
+  if (owner && activeTreaty(ctx.state, countryId, owner, 'ceasefire')) return { ok: false, reason: 'This province is protected by a ceasefire.' };
+  const reason = owner ? warDeclarationBlock(ctx.state, countryId, owner) : undefined;
+  if (reason) return { ok: false, reason };
 
   // The aim point must sit within reach of one of the country's Missile Sites.
   const sites: Array<readonly [number, number]> = [];
@@ -100,11 +105,12 @@ export function issueStrike(ctx: SimContext, command: StrikeCommand): CommandRes
 
   // A strike is an act of war; the target may already be hostile.
   if (owner && relationOf(ctx.state, countryId, owner) !== 'war') {
-    setRelation(ctx.state, countryId, owner, 'war');
+    declareTreatyWar(ctx.state, countryId, owner, ctx.wallTimeMs);
   }
 
   // Every stack within the blast radius is gone, regardless of owner.
   for (const army of Object.values(ctx.state.armies)) {
+    if (activeTreaty(ctx.state, countryId, army.ownerCountryId, 'ceasefire')) continue;
     if (wrappedDistance(army.x, army.z, x, z, ctx.world.width) <= BLAST_RADIUS) {
       destroyArmy(ctx, army.id);
     }

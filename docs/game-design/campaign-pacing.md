@@ -10,6 +10,14 @@ AI countries stagger strategic and research decisions. Combat speed can lengthen
 
 AI land forces can invade a player's starting provinces along a shared land border with one of the AI's still-held starting provinces. Capturing a border province gives the AI no new invasion rights. Player-occupied territory remains open to invasion by land and, starting 24 real hours after war is declared, by sea. Existing wars without a real declaration timestamp start their delay when the save is first loaded under these rules.
 
+## Treaties
+
+Treaties have a minimum commitment of 1–30 real days from acceptance. Either party can cancel after that point. A ceasefire leaves the war in place and suspends combat and capture. A force entering the other signatory's territory breaks the ceasefire immediately. An encounter in neutral territory leaves it active.
+
+An Alliance grants passage and shared intelligence. Right of Way and Intelligence Sharing grant those permissions independently. A Defensive Pact calls only the attacked country's direct partners into the war. A Trade Accord enables direct resource offers. A Peace Treaty ends the war and blocks new declarations between the signatories while it remains active.
+
+Automated countries review incoming treaties on staggered real-time schedules. The composer shows their acceptance assessment based on relations, relative strength, threats, and the proposed commitment. Automated governments can respond, counter, or initiate their own proposals.
+
 ## Provincial economy
 
 Every province produces funds, manpower, and one of food, stone, metal, or oil. Output varies by population and geography. Nations with at least four provinces start with a producer for each resource. Smaller nations can buy resources they lack through the market.

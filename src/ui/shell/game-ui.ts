@@ -128,11 +128,8 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
     close: () => actions.navSelect('diplomacy'),
     selectCountry: actions.selectDiplomacyCountry,
     sendMessage: actions.sendDiplomaticMessage,
-    proposeAlliance: actions.proposeAlliance,
-    offerPeace: actions.offerPeace,
-    declareWar: actions.declareWar,
-    endAlliance: actions.endAlliance,
-    respondProposal: actions.respondDiplomacy,
+    submitTreaty: actions.submitTreaty,
+    now: actions.diplomacyNow,
     proposeTrade: actions.proposeResourceTrade,
     respondTrade: actions.respondResourceTrade,
   });
@@ -416,6 +413,7 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
       unsubscribe();
       window.removeEventListener('keydown', onKey);
       tradePanel.destroy();
+      diplomacyPanel.destroy();
       root.remove();
     },
   };

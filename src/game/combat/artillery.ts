@@ -3,7 +3,8 @@ import type { ArmyStack } from '../units/army';
 import { ensureArmyRuntimeState, stackUnitCount } from '../units/army';
 import { unitType } from '../units/unit-catalog';
 import { computeArmyVisibility } from '../visibility';
-import { relationOf, type GameState } from '../game-state';
+import type { GameState } from '../game-state';
+import { areHostile } from '../diplomacy/treaty-effects';
 import { wrappedDistance } from '../geometry';
 import { addDamage, applyPendingDamage, calculateDamage, type GroupRef, type PendingDamage } from './damage';
 import { removeArmyFromAllFronts } from './fronts';
@@ -19,7 +20,7 @@ export function activeLandArtilleryFire(state: GameState, army: ArmyStack) {
   if (!fire || army.status !== 'idle' || army.order || army.upgrade || army.navalCombatTargetArmyId
     || army.artillery?.targetArmyId !== fire.targetArmyId) return undefined;
   const target = state.armies[fire.targetArmyId];
-  return target && !target.retreat?.protected && relationOf(state, army.ownerCountryId, target.ownerCountryId) === 'war'
+  return target && !target.retreat?.protected && areHostile(state, army.ownerCountryId, target.ownerCountryId)
     ? fire : undefined;
 }
 
@@ -54,7 +55,7 @@ export function stepArtillery(session: SimContext, dtHours: number, events: Comb
     let nearest = Infinity;
     for (const candidate of armies) {
       if (candidate.ownerCountryId === army.ownerCountryId || candidate.retreat?.protected
-        || relationOf(session.state, army.ownerCountryId, candidate.ownerCountryId) !== 'war'
+        || !areHostile(session.state, army.ownerCountryId, candidate.ownerCountryId)
         || visibility.get(candidate.id) === 'hidden') continue;
       const distance = wrappedDistance(army.x, army.z, candidate.x, candidate.z, session.world.width);
       if (distance > range) continue;

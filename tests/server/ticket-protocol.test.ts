@@ -45,22 +45,20 @@ describe('game tickets and command wire schema', () => {
       type: 'sendDiplomaticMessage', targetCountryId: 2, body: 'Hello', countryId: 999,
     })).toEqual({ type: 'sendDiplomaticMessage', targetCountryId: 2, body: 'Hello' });
     expect(commandPayloadSchema.parse({
-      type: 'proposeDiplomacy', targetCountryId: 2, proposal: 'alliance', countryId: 999,
-    })).toEqual({ type: 'proposeDiplomacy', targetCountryId: 2, proposal: 'alliance' });
+      type: 'proposeTreaty', targetCountryId: 2, kind: 'alliance', durationDays: 3, countryId: 999,
+    })).toEqual({ type: 'proposeTreaty', targetCountryId: 2, kind: 'alliance', durationDays: 3 });
     expect(commandPayloadSchema.parse({
-      type: 'respondDiplomacy', proposalId: 'proposal-1', accept: true, countryId: 999,
-    })).toEqual({ type: 'respondDiplomacy', proposalId: 'proposal-1', accept: true });
+      type: 'respondTreaty', treatyId: 'treaty-1', action: 'accept', countryId: 999,
+    })).toEqual({ type: 'respondTreaty', treatyId: 'treaty-1', action: 'accept' });
     expect(commandPayloadSchema.parse({
       type: 'declareWar', targetCountryId: 2, countryId: 999,
     })).toEqual({ type: 'declareWar', targetCountryId: 2 });
-    expect(commandPayloadSchema.parse({
-      type: 'endAlliance', targetCountryId: 2, countryId: 999,
-    })).toEqual({ type: 'endAlliance', targetCountryId: 2 });
+    expect(commandPayloadSchema.safeParse({ type: 'endAlliance', targetCountryId: 2 }).success).toBe(false);
     expect(() => commandPayloadSchema.parse({
       type: 'sendDiplomaticMessage', targetCountryId: 2, body: 'x'.repeat(501),
     })).toThrow();
     expect(() => commandPayloadSchema.parse({
-      type: 'proposeDiplomacy', targetCountryId: 2, proposal: 'surrender',
+      type: 'proposeTreaty', targetCountryId: 2, kind: 'ceasefire', durationDays: 0,
     })).toThrow();
   });
 

@@ -261,6 +261,9 @@ export function createArmyPresentation(
 
     landCombatVisuals.clear();
     const armies = Object.values(session.state.armies);
+    const ceasefirePairs = new Set((session.state.diplomacy?.treaties ?? [])
+      .filter(treaty => treaty.status === 'active' && treaty.kind === 'ceasefire')
+      .map(treaty => relationKey(treaty.fromCountryId, treaty.toCountryId)));
     const landPositions = new SpatialIndex(armies.filter((army) => army.composition?.domain !== 'naval'
       && !['atSea', 'embarking', 'disembarking'].includes(army.status)), worldWidth);
     const selectedArmy = selectedArmyId ? session.state.armies[selectedArmyId] : undefined;
@@ -447,7 +450,8 @@ export function createArmyPresentation(
             ? wrappedDistance(armyMotion.x, armyMotion.z, stoppingAt.x, stoppingAt.z, worldW) : 28;
           for (const other of landPositions.query(armyMotion.x, armyMotion.z, 28)) {
             if (other.ownerCountryId === army.ownerCountryId) continue;
-            if (session.state.relations[relationKey(army.ownerCountryId, other.ownerCountryId)] !== 'war') continue;
+            const pair = relationKey(army.ownerCountryId, other.ownerCountryId);
+            if (session.state.relations[pair] !== 'war' || ceasefirePairs.has(pair)) continue;
             const dx = wrappedDeltaX(armyMotion.x, other.x, worldW), dz = other.z - armyMotion.z;
             const ahead = dx * forwardX + dz * forwardZ;
             if (ahead < 0 || ahead > closest || Math.abs(dx * rightX + dz * rightZ) > 5) continue;

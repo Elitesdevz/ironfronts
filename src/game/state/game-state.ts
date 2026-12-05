@@ -12,6 +12,8 @@
 
 import { parseGameState } from './state-schema';
 import type { MarketState } from '../economy/market';
+import type { Treaty } from '../treaty-rules';
+import { permitsDirectTrade } from '../diplomacy/treaty-effects';
 import type { ArmyStack } from '../units/army';
 import type { TechnologyBranch, TechnologyLevels } from '../technology-branches';
 
@@ -305,6 +307,8 @@ export interface GameState {
   diplomacyMessages?: Record<string, DiplomacyMessage>;
   /** Optional for compatibility with v2 snapshots created before diplomacy. */
   diplomacyProposals?: Record<string, DiplomacyProposal>;
+  treaties?: Record<string, Treaty>;
+  treatyAiSchedule?: Record<number, { checkAt: number; offerAt: number }>;
   /** Optional additive field — absent on saves from before resource trading. */
   resourceTradeProposals?: Record<string, ResourceTradeProposal>;
   market?: MarketState;
@@ -358,7 +362,7 @@ export function setRelation(state: GameState, a: number, b: number, relation: Re
   // A trade offer only makes sense between allies — pull any still-pending
   // one the moment the alliance it depended on ends, so neither side is left
   // staring at an offer that can no longer be accepted.
-  if (wasAllied && relation !== 'allied') {
+  if (wasAllied && relation !== 'allied' && !permitsDirectTrade(state, a, b)) {
     for (const proposal of Object.values(state.resourceTradeProposals ?? {})) {
       if (proposal.status !== 'pending'
         || relationKey(proposal.fromCountryId, proposal.toCountryId) !== key) continue;

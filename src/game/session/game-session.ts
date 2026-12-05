@@ -18,7 +18,8 @@ import { MAX_SIMULATION_STEP_HOURS } from './time';
 import { GAME_PACE, NORMAL_GAME_SPEED } from './pacing';
 import { uniformSimulationSpeeds, type SimulationSpeeds, type SimulationSpeedTrack } from './simulation-speeds';
 import type { GameState } from '../game-state';
-import { cloneGameState, relationOf, serializeGameState, setRelation } from '../game-state';
+import { cloneGameState, relationOf, serializeGameState } from '../game-state';
+import { declareTreatyWar, warDeclarationBlock } from '../diplomacy/war';
 import type { LandGraph } from '../movement/graph';
 import type { ScenarioSelection } from '../scenario';
 import { scenarioById } from '../scenario-catalog';
@@ -37,6 +38,7 @@ import { stepTechnology } from '../technology';
 import { stepAi } from '../ai/simple-ai';
 import { canAiIssueMovement, dueAiChecks, staggerOverdueAiChecks } from '../ai/schedule';
 import { stepAiMarket } from '../ai/policies/market';
+import { stepAiTreaties } from '../ai/policies/treaties';
 import { cancelCountryMarketOrders } from '../economy/market';
 import { advanceQueuedArmyOrders, applyCommand as runCommand, type CommandResult, type GameCommand } from '../commands';
 import { wrappedDistance } from '../geometry';
@@ -157,7 +159,9 @@ export class GameSession {
         const due = dueAiChecks(this.state, wallTimeMs, this.speeds.combat);
         if (due.size) stepAi(this, due, canAiIssueMovement(wallTimeMs));
         if (wallTimeMs >= (this.nextMarketPassAtMs ?? 0)) {
-          stepAiMarket(this.state, wallTimeMs, this.nextMarketPassAtMs === undefined);
+          const starting = this.nextMarketPassAtMs === undefined;
+          stepAiMarket(this.state, wallTimeMs, starting);
+          stepAiTreaties(this, wallTimeMs, starting);
           this.nextMarketPassAtMs = wallTimeMs + 5_000;
         }
       }
@@ -241,7 +245,7 @@ export class GameSession {
 
   /** Entering or capturing foreign land forces war if not already. */
   declareWar(a: number, b: number): void {
-    setRelation(this.state, a, b, 'war');
+    if (!warDeclarationBlock(this.state, a, b)) declareTreatyWar(this.state, a, b, this.wallTimeMs);
   }
 
   // ---- command boundary --------------------------------------------

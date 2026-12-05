@@ -1,9 +1,10 @@
 import {
-  RESOURCE_KEYS, relationOf,
+  RESOURCE_KEYS,
   type GameState, type ResourceTradeProposal, type TradeLeg,
 } from './game-state';
 import type { CommandResult } from './commands/types';
 import { fitsStockpile } from './economy/stockpile-cap';
+import { activeTreaty, permitsDirectTrade } from './diplomacy/treaty-effects';
 import {
   nextRecordId, samePair, validateCountries, validatePlayerRecipient,
 } from './diplomacy';
@@ -35,10 +36,11 @@ function trimTradeProposalHistory(state: GameState, fromCountryId: number, toCou
 export function proposeResourceTrade(
   state: GameState, fromCountryId: number, toCountryId: number, offer: TradeLeg, request: TradeLeg,
 ): CommandResult {
-  const invalid = validatePlayerRecipient(state, fromCountryId, toCountryId);
+  const invalid = activeTreaty(state, fromCountryId, toCountryId, 'tradeAccord')
+    ? validateCountries(state, fromCountryId, toCountryId) : validatePlayerRecipient(state, fromCountryId, toCountryId);
   if (invalid) return invalid;
-  if (relationOf(state, fromCountryId, toCountryId) !== 'allied') {
-    return { ok: false, reason: 'Resource trades require an alliance.' };
+  if (!permitsDirectTrade(state, fromCountryId, toCountryId)) {
+    return { ok: false, reason: 'Direct resource trades require an alliance or trade accord.' };
   }
   if (!validTradeLeg(offer) || !validTradeLeg(request)) return { ok: false, reason: 'Invalid trade amount.' };
   if (offer.amount + request.amount <= 0) return { ok: false, reason: 'Offer at least one resource.' };
@@ -71,8 +73,8 @@ export function respondResourceTrade(
     return { ok: true };
   }
 
-  if (relationOf(state, proposal.fromCountryId, proposal.toCountryId) !== 'allied') {
-    return { ok: false, reason: 'No longer allied.' };
+  if (!permitsDirectTrade(state, proposal.fromCountryId, proposal.toCountryId)) {
+    return { ok: false, reason: 'The trade agreement is no longer active.' };
   }
   const proposer = state.countries[proposal.fromCountryId];
   const responder = state.countries[proposal.toCountryId];

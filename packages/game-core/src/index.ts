@@ -41,6 +41,7 @@ export {
 export { provinceHourlyOutput } from '../../../src/game/economy/province-output';
 export { fitsStockpile } from '../../../src/game/economy/stockpile-cap';
 export { marketFillableAmount } from '../../../src/game/economy/market';
+export { treatyQuotesFor } from '../../../src/game/diplomacy/assessment';
 export { RESOURCE_HUBS } from '../../../src/game/economy/resource-hubs';
 export { runEconomySimulation } from '../../../src/game/economy/simulator';
 export type { GameCommand, CommandResult } from '../../../src/game/commands';

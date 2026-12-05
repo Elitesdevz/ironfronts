@@ -32,7 +32,7 @@ import type { WorldData } from './world-data';
 import { unitType } from './units/unit-catalog';
 import { supplyEffectiveness } from './combat/supply';
 import { wrappedDistanceSq } from './geometry';
-import { relationOf } from './game-state';
+import { sharesVision } from './diplomacy/treaty-effects';
 import { activeTransportStats, combatDomain } from './naval/transport';
 
 export type ContactLevel = 'hidden' | 'contact' | 'visible';
@@ -53,7 +53,7 @@ export function friendlyVisionSources(
   const sources: VisionSource[] = [];
   for (const army of Object.values(state.armies)) {
     if (army.ownerCountryId !== viewerCountryId
-      && relationOf(state, viewerCountryId, army.ownerCountryId) !== 'allied') continue;
+      && !sharesVision(state, viewerCountryId, army.ownerCountryId)) continue;
     const living = army.units.filter((g) => g.count > 0 && g.hp > 0);
     const transport = combatDomain(army) === 'naval' ? activeTransportStats(army) : null;
     const outer = transport?.visionOuter ?? Math.max(0, ...living.map((g) => {
@@ -83,7 +83,7 @@ export function ownsGroundAt(
   const provinceId = world.provinceAt(x, z);
   if (provinceId < 0) return false;
   const owner = state.provinceOwners[provinceId];
-  return owner === viewerCountryId || (owner > 0 && relationOf(state, viewerCountryId, owner) === 'allied');
+  return owner === viewerCountryId || (owner > 0 && sharesVision(state, viewerCountryId, owner));
 }
 
 /** Highest contact level a world point reaches against the given vision set. */
@@ -114,7 +114,7 @@ export function computeArmyVisibility(
   const radius = Math.sqrt(Math.max(0, ...sources.map((source) => Math.max(source.outerSq, source.innerSq))));
   for (const army of Object.values(state.armies)) {
     if (army.ownerCountryId === viewerCountryId
-      || relationOf(state, viewerCountryId, army.ownerCountryId) === 'allied') {
+      || sharesVision(state, viewerCountryId, army.ownerCountryId)) {
       result.set(army.id, 'visible');
       continue;
     }

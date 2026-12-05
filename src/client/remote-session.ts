@@ -1,6 +1,6 @@
 import type {
   CommandPayload, PlayerProjection, PresentationCatalogs, ProjectedArmy, QueuedArmyOrder,
-  MarketCommandPayload, ProvinceQueueKind,
+  MarketCommandPayload, ProvinceQueueKind, TreatyCommandPayload,
 } from '@ironfronts/protocol';
 import { GameConnection } from './game-connection';
 import type { GameClockReading } from './game-clock';
@@ -241,29 +241,11 @@ export class RemoteGameSession extends EventTarget {
     }, onResult);
   }
 
-  proposeDiplomacy(
-    targetCountryId: number, proposal: 'alliance' | 'peace', onResult?: (ok: boolean) => void,
-  ) {
-    return this.sendDiplomacyCommand({
-      type: 'proposeDiplomacy', targetCountryId, proposal,
-    }, onResult);
-  }
-
-  respondDiplomacy(proposalId: string, accept: boolean, onResult?: (ok: boolean) => void) {
-    return this.sendDiplomacyCommand({
-      type: 'respondDiplomacy', proposalId, accept,
-    }, onResult);
-  }
-
-  declareWar(targetCountryId: number, onResult?: (ok: boolean) => void) {
-    return this.sendDiplomacyCommand({ type: 'declareWar', targetCountryId }, onResult);
-  }
-
-  endAlliance(targetCountryId: number, onResult?: (ok: boolean) => void) {
-    return this.sendDiplomacyCommand({ type: 'endAlliance', targetCountryId }, onResult);
-  }
-
   submitMarketOrder(command: MarketCommandPayload): Promise<{ ok: boolean; reason?: string }> {
+    return new Promise((resolve) => this.connection.command(command, (ok, reason) => resolve({ ok, reason })));
+  }
+
+  submitTreaty(command: TreatyCommandPayload): Promise<{ ok: boolean; reason?: string }> {
     return new Promise((resolve) => this.connection.command(command, (ok, reason) => resolve({ ok, reason })));
   }
 

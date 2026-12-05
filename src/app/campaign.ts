@@ -190,26 +190,8 @@ export async function startCampaign(
     sendDiplomaticMessage: (countryId, body) => {
       diplomacyCommand(session, 'message', (done) => session.sendDiplomaticMessage(countryId, body, done));
     },
-    proposeAlliance: (countryId) => {
-      void showGameConfirmation('Propose alliance?', 'Send an alliance proposal to this country?', attempt.signal)
-        .then((yes) => { if (yes) diplomacyCommand(session, 'alliance', (done) => session.proposeDiplomacy(countryId, 'alliance', done)); });
-    },
-    offerPeace: (countryId) => {
-      void showGameConfirmation('Offer peace?', 'Send a peace proposal to end this war?', attempt.signal)
-        .then((yes) => { if (yes) diplomacyCommand(session, 'peace', (done) => session.proposeDiplomacy(countryId, 'peace', done)); });
-    },
-    declareWar: (countryId) => {
-      const name = session.state.countries[countryId]?.name ?? 'this country';
-      void showGameConfirmation('Declare war?', `Open hostilities with ${name}?`, attempt.signal)
-        .then((yes) => { if (yes) diplomacyCommand(session, 'declare-war', (done) => session.declareWar(countryId, done)); });
-    },
-    endAlliance: (countryId) => {
-      void showGameConfirmation('End alliance?', 'End the current alliance with this country?', attempt.signal)
-        .then((yes) => { if (yes) diplomacyCommand(session, 'end-alliance', (done) => session.endAlliance(countryId, done)); });
-    },
-    respondDiplomacy: (proposalId, accept) => {
-      diplomacyCommand(session, 'proposal-response', (done) => session.respondDiplomacy(proposalId, accept, done));
-    },
+    submitTreaty: (command) => session.submitTreaty(command),
+    diplomacyNow: () => session.serverNow(),
     proposeResourceTrade: (countryId, offer, request) => {
       diplomacyCommand(session, 'trade-offer', (done) => session.proposeResourceTrade(countryId, offer, request, done));
     },

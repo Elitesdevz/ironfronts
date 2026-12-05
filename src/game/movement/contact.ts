@@ -1,7 +1,7 @@
 import type { SpatialIndex } from '../spatial-index';
 import type { SimContext } from '../sim-context';
 import type { ArmyStack } from '../units/army';
-import { relationOf } from '../game-state';
+import { areHostile } from '../diplomacy/treaty-effects';
 import { LAND_CONTACT_RADIUS } from '../combat/constants';
 import { edgePolyline } from './graph';
 import { armiesInContact, canEnterCloseCombat } from '../combat/contact';
@@ -23,7 +23,7 @@ export function sweptContact(
   const candidates = index?.query(army.x, army.z, limit + LAND_CONTACT_RADIUS)
     ?? Object.values(ctx.state.armies);
   for (const other of candidates) {
-    if (other === army || !canEnterCloseCombat(other) || relationOf(ctx.state, army.ownerCountryId, other.ownerCountryId) !== 'war') continue;
+    if (other === army || !canEnterCloseCombat(other) || !areHostile(ctx.state, army.ownerCountryId, other.ownerCountryId)) continue;
     if (armiesInContact(army, other, ctx.world.width)) return { distance:0, armyId:other.id };
     let consumed = 0;
     for (let i = 1; i < path.length && consumed < allowed; i += 1) {

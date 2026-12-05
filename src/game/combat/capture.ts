@@ -1,6 +1,6 @@
 /** Province-center capture and capture-side cleanup. */
 
-import { relationOf } from '../game-state';
+import { areHostile } from '../diplomacy/treaty-effects';
 import type { SimContext } from '../sim-context';
 import { wrappedDeltaX, wrappedDistance } from '../geometry';
 import { LAND_CONTACT_RADIUS, PROVINCE_CAPTURE_RADIUS } from './constants';
@@ -36,7 +36,7 @@ function canCapture(army: ArmyStack): boolean {
 function captureCenter(session: SimContext, army: ArmyStack, center: CaptureCenter): CaptureEvent | null {
   const { id: provinceId } = center;
   const owner = session.state.provinceOwners[provinceId] ?? 0;
-  if (owner === army.ownerCountryId || (owner > 0 && relationOf(session.state, army.ownerCountryId, owner) !== 'war')) return null;
+  if (owner === army.ownerCountryId || (owner > 0 && !areHostile(session.state, army.ownerCountryId, owner))) return null;
   if (!canAiEnterProvince(session, army.ownerCountryId, provinceId)) return null;
 
   // A city changes hands only when nobody is physically defending it. Strike

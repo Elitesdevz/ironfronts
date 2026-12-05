@@ -14,10 +14,12 @@ import { advanceLandRoad, ROAD_BONUS, STRATEGIC_MOVEMENT_SCALE } from '../moveme
 import { beginFinalSeaLeg, beginNavalCrossing, isNavalStatus, isSeaEdge, stepNavalCrossing } from '../movement/naval';
 import { wrappedDistance } from '../geometry';
 import { computeArmyVisibility } from '../visibility';
-import { relationOf } from '../game-state';
+import { areHostile, hasCeasefire } from '../diplomacy/treaty-effects';
+import { breachOnTerritorialArrival, firstCeasefireEntry, ownerAt } from '../diplomacy/ceasefire-movement';
+import { breakCeasefire } from '../diplomacy/war';
 import { GAME_PACE } from '../pacing';
 import { captureAlongRoad, captureProvinceAtArmyPosition, type CaptureEvent } from '../combat/capture';
-import { edgeDistanceAtPoint, edgeIdBetween, edgePositionFrom } from '../movement/graph';
+import { edgeDistanceAtPoint, edgeIdBetween, edgePolyline, edgePositionFrom } from '../movement/graph';
 export {
   currentMovementLeg, remainingOrderTravelHours, movementEdgeTravelCost,
   ENEMY_LAND_SPEED_MULTIPLIER, type CurrentMovementLeg,
@@ -74,7 +76,9 @@ export function stepMovement(session: SimContext, dtHours: number, contactTimes?
     const order = army.order;
     if (!order || army.upgrade || army.status === 'engaged') continue;
     if (isNavalStatus(army.status)) {
+      const previousOwner = hasCeasefire(session.state, army.ownerCountryId) ? ownerAt(session, army) : undefined;
       stepNavalCrossing(session, army, order, dtHours);
+      if (previousOwner !== undefined) breachOnTerritorialArrival(session, army.ownerCountryId, previousOwner, army);
       if (!army.order) arrivedIds.add(army.id);
       positions.update(army);
       continue;
@@ -164,7 +168,9 @@ export function stepMovement(session: SimContext, dtHours: number, contactTimes?
       const contact = sweptContact(
         session, army, edgeId, travelFrom, travelStart, requested, positions,
       );
-      const travel = advanceLandRoad(session, army, edgeId, travelFrom, travelStart, contact.distance, budget);
+      const entry = hasCeasefire(session.state, army.ownerCountryId) ? firstCeasefireEntry(session, army.ownerCountryId,
+        edgePolyline(graph, edgeId, travelFrom, travelStart, travelStart + contact.distance)) : undefined;
+      const travel = advanceLandRoad(session, army, edgeId, travelFrom, travelStart, entry?.distance ?? contact.distance, budget);
       const advance = travel.distance;
       budget = Math.max(0, budget - travel.used);
       const reachedContact = contact.armyId !== undefined && advance >= contact.distance - CONTACT_EPSILON;
@@ -175,6 +181,9 @@ export function stepMovement(session: SimContext, dtHours: number, contactTimes?
         contactTimes.set(key, Math.max(contactTimes.get(key) ?? 0, elapsed));
       }
       if (advance <= 1e-9) break;
+      if (entry && advance >= entry.distance - CONTACT_EPSILON) {
+        breakCeasefire(session.state, army.ownerCountryId, entry.owner, session.wallTimeMs ?? Date.now());
+      }
       captureAlongRoad(session, army, edgeId, travelFrom, travelStart, advance, captures);
       if (advance >= segmentLength - 1e-9) {
         army.x = targetX;
@@ -210,7 +219,7 @@ export function stepMovement(session: SimContext, dtHours: number, contactTimes?
       // this stop has the same entry time, not just the closest sweep blocker.
       for (const other of positions.query(army.x,army.z,LAND_CONTACT_RADIUS + CONTACT_EPSILON)) {
         if (other===army || !canEnterCloseCombat(other)
-          || relationOf(session.state,army.ownerCountryId,other.ownerCountryId)!=='war'
+          || !areHostile(session.state, army.ownerCountryId, other.ownerCountryId)
           || !armiesInContact(army,other,world.width)) continue;
         const key=contactPairKey(army.id,other.id);
         contactTimes.set(key,Math.max(contactTimes.get(key) ?? 0,contactAt));
@@ -218,7 +227,7 @@ export function stepMovement(session: SimContext, dtHours: number, contactTimes?
     }
     if (army.retreat?.protected && !order.path.includes(army.retreat.protectedUntilNodeId)
       && !positions.query(army.x, army.z, RETREAT_CLEARANCE).some((other) => other !== army
-        && relationOf(session.state, army.ownerCountryId, other.ownerCountryId) === 'war'
+        && areHostile(session.state, army.ownerCountryId, other.ownerCountryId)
         && wrappedDistance(army.x, army.z, other.x, other.z, world.width) <= RETREAT_CLEARANCE)) {
       army.retreat.protected = false;
     }
@@ -234,7 +243,7 @@ export function stepMovement(session: SimContext, dtHours: number, contactTimes?
         const target = order.target?.kind === 'army'
           ? session.state.armies[order.target.armyId] : null;
         if (target && (visibility.get(target.id) ?? 'hidden') !== 'hidden'
-          && relationOf(session.state, army.ownerCountryId, target.ownerCountryId) === 'war') {
+          && areHostile(session.state, army.ownerCountryId, target.ownerCountryId)) {
           continue;
         }
       }

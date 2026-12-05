@@ -3,6 +3,7 @@ import type { ArmyStance } from '../units/army';
 import type { TechnologyBranch } from '../game-state';
 import type { TradeLeg } from '../game-state';
 import type { MarketResource, MarketSide } from '../economy/market-rules';
+import type { TreatyTerms } from '../treaty-rules';
 
 export interface MoveArmyCommand {
   readonly type: 'moveArmy';
@@ -162,6 +163,8 @@ export type GameCommand =
   | CancelProvinceOrderCommand
   | SendDiplomaticMessageCommand | ProposeDiplomacyCommand | RespondDiplomacyCommand
   | DeclareWarCommand | EndAllianceCommand | StrikeCommand
+  | ({ readonly type: 'proposeTreaty'; readonly countryId: number; readonly targetCountryId: number; readonly amendId?: string } & TreatyTerms)
+  | { readonly type: 'respondTreaty'; readonly countryId: number; readonly treatyId: string; readonly action: 'accept' | 'reject' | 'withdraw' | 'cancel' }
   | MarketCommand | ProposeResourceTradeCommand | RespondResourceTradeCommand;
 
 export type GameCommandType = GameCommand['type'];

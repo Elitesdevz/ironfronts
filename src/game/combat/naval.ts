@@ -2,7 +2,7 @@
 import type { SimContext } from '../sim-context';
 import type { ArmyStack } from '../units/army';
 import { combatDomain } from '../naval/transport';
-import { relationOf } from '../game-state';
+import { areHostile } from '../diplomacy/treaty-effects';
 import { wrappedDistance } from '../geometry';
 import { NAVAL_CONTACT_RADIUS } from './constants';
 import { mayInitiateCombat, revealFiringArmy } from './targeting';
@@ -15,7 +15,7 @@ export function stepNavalCombat(ctx: SimContext, dtHours: number, events: Combat
   const targets = new Map<ArmyStack, ArmyStack>();
   const candidates = (army: ArmyStack): ArmyStack[] => armies.filter((other) => other !== army
     && (combatDomain(army) === 'naval' || combatDomain(other) === 'naval')
-    && relationOf(ctx.state, army.ownerCountryId, other.ownerCountryId) === 'war'
+    && areHostile(ctx.state, army.ownerCountryId, other.ownerCountryId)
     && !other.retreat?.protected && !army.retreat?.protected
     && army.status !== 'embarking' && other.status !== 'embarking'
     && !army.battleFrontIds?.length && !other.battleFrontIds?.length

@@ -1,7 +1,7 @@
 import {
   armyUpgradeQuote, computeArmyVisibility, projectArmyView,
   currentMovementLeg, remainingOrderTravelHours, legalRetreatPaths, UNIT_TYPES, BUILDINGS, buildOptions, producibleUnits,
-  provinceHourlyOutput, marketFillableAmount,
+  provinceHourlyOutput, marketFillableAmount, treatyQuotesFor,
   unitProductionWorkRate,
   GAME_PACE, initialTechnologyLevels,
   type GameState, type LandGraph, type SimulationSpeeds, type WorldData
@@ -173,6 +173,8 @@ export function projectFor(
       .filter((proposal) => proposal.fromCountryId === viewerCountryId || proposal.toCountryId === viewerCountryId)
       .map((proposal) => ({ ...proposal }))
       .sort((a, b) => a.createdAtTick - b.createdAtTick || a.id.localeCompare(b.id)),
+    treaties: Object.values(state.treaties ?? {}).filter(treaty => treaty.fromCountryId === viewerCountryId || treaty.toCountryId === viewerCountryId),
+    treatyQuotes: treatyQuotesFor(state, world, viewerCountryId),
   };
   const visibleEconomies = debugProduction ? (state.provinceEconomies ?? {}) : privateMap(state.provinceEconomies ?? {});
   const provinceEconomies = Object.fromEntries(Object.entries(visibleEconomies).flatMap(([id, economy]) => {

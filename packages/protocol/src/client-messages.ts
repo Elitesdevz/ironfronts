@@ -3,6 +3,7 @@ import { PROTOCOL_VERSION } from './version';
 import { SIMULATION_SPEED_TRACKS } from '../../../src/game/session/simulation-speeds';
 import { TECHNOLOGY_BRANCHES } from '../../../src/game/technology-branches';
 import { BUILDING_IDS } from '../../../src/game/building-ids';
+import { treatyIdSchema, treatyTermsSchema } from '../../../src/game/treaty-schema';
 import { marketAmountSchema, marketOrderIdSchema, marketPriceSchema, marketResourceSchema, marketSideSchema } from '../../../src/game/economy/market-schema';
 
 const confirmedWars = z.array(z.number().int().positive()).optional();
@@ -50,18 +51,9 @@ export const commandPayloadSchema = z.discriminatedUnion('type', [
     targetCountryId: z.number().int().positive(),
     body: z.string().min(1).max(500),
   }),
-  z.object({
-    type: z.literal('proposeDiplomacy'),
-    targetCountryId: z.number().int().positive(),
-    proposal: z.enum(['alliance', 'peace']),
-  }),
-  z.object({
-    type: z.literal('respondDiplomacy'),
-    proposalId: z.string().min(1).max(100),
-    accept: z.boolean(),
-  }),
   z.object({ type: z.literal('declareWar'), targetCountryId: z.number().int().positive() }),
-  z.object({ type: z.literal('endAlliance'), targetCountryId: z.number().int().positive() }),
+  treatyTermsSchema.extend({ type: z.literal('proposeTreaty'), targetCountryId: z.number().int().positive(), amendId: treatyIdSchema.optional() }),
+  z.object({ type: z.literal('respondTreaty'), treatyId: treatyIdSchema, action: z.enum(['accept', 'reject', 'withdraw', 'cancel']) }),
   z.object({
     type: z.literal('strike'), provinceId: z.number().int().nonnegative(),
     x: z.number().finite(), z: z.number().finite(),
@@ -82,6 +74,7 @@ export const commandPayloadSchema = z.discriminatedUnion('type', [
 ]);
 export type CommandPayload = z.infer<typeof commandPayloadSchema>;
 export type MarketCommandPayload = Extract<CommandPayload, { type: 'marketPlaceOrder' | 'marketFillOrder' | 'marketCancelOrder' }>;
+export type TreatyCommandPayload = Extract<CommandPayload, { type: 'proposeTreaty' | 'respondTreaty' }>;
 export type ProvinceQueueKind = Extract<CommandPayload, { type: 'cancelProvinceOrder' }>['queue'];
 
 export const clientMessageSchema = z.discriminatedUnion('type', [

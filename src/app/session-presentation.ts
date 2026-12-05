@@ -38,7 +38,7 @@ export function bindSessionPresentation(
   let observedOwners = session.state.provinceOwners;
   showProvinceOwners(observedOwners);
   renderer.setPlayerCountryByName(player.name);
-  renderer.setDiplomaticRelations(session.state.relations);
+  renderer.setDiplomaticRelations(session.state.relations, session.state.diplomacy?.treaties);
   const { x, z, distance } = session.state.startCamera;
   // Deterministic near-top-down view centred on the player's homeland; no prior
   // orbit orientation carries over. The player can orbit away afterwards.
@@ -67,7 +67,7 @@ export function bindSessionPresentation(
     pendingOwnerFrames.clear();
   };
   const syncDiplomaticRelations = (): void => {
-    renderer.setDiplomaticRelations(session.state.relations);
+    renderer.setDiplomaticRelations(session.state.relations, session.state.diplomacy?.treaties);
     const owners = session.state.provinceOwners;
     if (presentationGeneration !== session.baselineGeneration) {
       presentation.resetBaseline(); presentationGeneration = session.baselineGeneration;

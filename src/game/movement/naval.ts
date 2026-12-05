@@ -70,6 +70,16 @@ export function beginFinalSeaLeg(session: SimContext, army: ArmyStack): void {
   beginNavalCrossing(session, army, army.graphNodeId);
 }
 
+export function returnTransportToAnchor(army: ArmyStack, order: MoveOrder): void {
+  const crossing = army.navalCrossing;
+  if (!crossing) return;
+  order.path.length = 0;
+  Object.assign(order, { seaDestination: undefined });
+  army.navalCrossing = { ...crossing, toNodeId: crossing.fromNodeId, returningToAnchor: true };
+  army.graphNodeId = crossing.fromNodeId;
+  army.status = 'atSea';
+}
+
 /** Advance one explicit embark, transit, and disembark state machine. */
 export function stepNavalCrossing(
   session: SimContext, army: ArmyStack, order: MoveOrder, dtHours: number,
@@ -97,12 +107,8 @@ export function stepNavalCrossing(
     if (!allowed) {
       // The target or its owner can change after the order is sent. Return to
       // the last anchor under transport rather than landing at a blocked port.
-      order.path.length = 0;
-      Object.assign(order, { seaDestination: undefined });
-      crossing = { ...crossing, toNodeId: crossing.fromNodeId, returningToAnchor: true };
-      army.navalCrossing = crossing;
-      army.graphNodeId = crossing.fromNodeId;
-      army.status = 'atSea';
+      returnTransportToAnchor(army, order);
+      crossing = army.navalCrossing!;
     }
   }
   const finalSeaLeg = crossing.fromNodeId === crossing.toNodeId;

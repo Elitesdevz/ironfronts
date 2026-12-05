@@ -18,6 +18,7 @@ import {
 } from './diplomacy';
 import { proposeResourceTrade, respondResourceTrade } from './trade';
 import { cancelMarketOrder, fillMarketOrder, placeMarketOrder } from './economy/market';
+import { proposeTreaty, respondTreaty } from './diplomacy/treaties';
 import type { CommandResult, GameCommand } from './commands/types';
 
 export type {
@@ -169,6 +170,11 @@ function applyImmediateCommand(ctx: SimContext, command: GameCommand): CommandRe
       return endAlliance(ctx.state, command.countryId, command.targetCountryId);
     case 'strike':
       return issueStrike(ctx, command);
+    case 'proposeTreaty':
+      return proposeTreaty(ctx, command.countryId, command.targetCountryId,
+        { kind: command.kind, durationDays: command.durationDays }, command.amendId);
+    case 'respondTreaty':
+      return respondTreaty(ctx, command.countryId, command.treatyId, command.action);
     case 'marketPlaceOrder':
       return placeMarketOrder(ctx.state, command.countryId, command.side, command.resource, command.amount, command.priceCents);
     case 'marketFillOrder':

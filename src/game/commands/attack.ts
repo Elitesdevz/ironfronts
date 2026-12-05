@@ -13,7 +13,9 @@ import { nearestRoadPosition, type LandGraph } from '../movement/graph';
 import { routeFromArmy } from '../movement/position';
 import { combinedGraph } from '../movement/naval';
 import { computeArmyVisibility } from '../visibility';
-import { relationOf, setRelation } from '../game-state';
+import { relationOf } from '../game-state';
+import { activeTreaty } from '../diplomacy/treaty-effects';
+import { declareTreatyWar, warDeclarationBlock } from '../diplomacy/war';
 import { wrappedDistance } from '../geometry';
 import type { AttackCommand, CommandResult } from './types';
 import { invasionEdgeAllowed, movementEdgeAllowed } from '../movement/policy';
@@ -95,6 +97,8 @@ export function issueAttack(ctx: SimContext, command: AttackCommand): CommandRes
     if (provinceOwner > 0 && relationOf(ctx.state, army.ownerCountryId, provinceOwner) === 'allied') {
       return { ok: false, reason: 'That province belongs to an ally — move there instead.' };
     }
+    const protectedByTreaty = provinceOwner > 0 ? warDeclarationBlock(ctx.state, army.ownerCountryId, provinceOwner) : undefined;
+    if (protectedByTreaty) return { ok: false, reason: protectedByTreaty };
     if (!canAiEnterProvince(ctx, army.ownerCountryId, provinceId)) {
       return { ok: false, reason: 'Invasion beyond the core border is restricted.' };
     }
@@ -132,6 +136,11 @@ export function issueAttack(ctx: SimContext, command: AttackCommand): CommandRes
   if (relationOf(ctx.state, army.ownerCountryId, target.ownerCountryId) === 'allied') {
     return { ok: false, reason: 'That is an allied force.' };
   }
+  if (activeTreaty(ctx.state, army.ownerCountryId, target.ownerCountryId, 'ceasefire')) {
+    return { ok: false, reason: 'This force is protected by a ceasefire.' };
+  }
+  const reason = warDeclarationBlock(ctx.state, army.ownerCountryId, target.ownerCountryId);
+  if (reason) return { ok: false, reason };
   const contact = computeArmyVisibility(ctx.state, ctx.world, army.ownerCountryId).get(target.id);
   // Any currently detected contact can be targeted. Its detailed composition
   // remains redacted by the projection, but its map position is actionable.
@@ -161,7 +170,7 @@ export function issueAttack(ctx: SimContext, command: AttackCommand): CommandRes
       if (!goal) return {ok:false,reason:'The target is too far inland for this fleet.'};
       result = issueFleetMove(ctx,army,goal.x,goal.z,'attack',{kind:'army',armyId:target.id,lastKnownX:target.x,lastKnownZ:target.z});
     }
-    if (result.ok) for (const id of required) setRelation(ctx.state,army.ownerCountryId,id,'war');
+    if (result.ok) for (const id of required) declareTreatyWar(ctx.state, army.ownerCountryId, id, ctx.wallTimeMs);
     return result;
   }
   if (combatDomain(target) === 'naval') {
@@ -169,7 +178,7 @@ export function issueAttack(ctx: SimContext, command: AttackCommand): CommandRes
     if (distance > range) return {ok:false,reason:'Naval target is beyond coastal combat/artillery range.'};
     if (required.some((id) => !command.confirmedWarCountryIds?.includes(id))) return {ok:false,reason:'War declaration required.',requiredWarCountryIds:required};
     if (army.order || army.status !== 'idle') return {ok:false,reason:'Stop before firing at a naval target.'};
-    for (const id of required) setRelation(ctx.state,army.ownerCountryId,id,'war');
+    for (const id of required) declareTreatyWar(ctx.state, army.ownerCountryId, id, ctx.wallTimeMs);
     army.navalTargetArmyId = target.id;
     if (army.units.some(group=>unitType(group.typeId).engagementRange > 0)) army.artillery = {targetArmyId:target.id,manualTarget:true};
     return {ok:true};
@@ -186,7 +195,7 @@ export function issueAttack(ctx: SimContext, command: AttackCommand): CommandRes
     if (required.some((id) => !command.confirmedWarCountryIds?.includes(id))) {
       return { ok: false, reason: 'War declaration required.', requiredWarCountryIds: required };
     }
-    for (const id of required) setRelation(ctx.state, army.ownerCountryId, id, 'war');
+    for (const id of required) declareTreatyWar(ctx.state, army.ownerCountryId, id, ctx.wallTimeMs);
     army.artillery!.targetArmyId = target.id;
     army.artillery!.manualTarget = true;
     return { ok: true };
