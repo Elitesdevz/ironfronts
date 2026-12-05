@@ -468,7 +468,13 @@ export class WorldRenderer {
   }
 
   private async initializeDevice(gpu: GPU): Promise<void> {
-    const device = await requestWebGpuDevice(gpu);
+    // High uses the browser/OS default adapter rather than forcing a discrete
+    // high-performance GPU; Low/Medium prefer efficiency, Ultra opts into power.
+    // Adapter selection occurs at campaign launch, not on live quality changes.
+    const preference: GPUPowerPreference | undefined = this.quality === 'ultra'
+      ? 'high-performance'
+      : this.quality === 'low' || this.quality === 'medium' ? 'low-power' : undefined;
+    const device = await requestWebGpuDevice(gpu, preference);
     if (this.disposed) {
       device.destroy();
       this.ensureLive();
