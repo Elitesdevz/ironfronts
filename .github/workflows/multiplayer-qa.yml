@@ -1,0 +1,31 @@
+name: Multiplayer campaign regression tests
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/multiplayer-qa.yml"
+      - "apps/game-server/**"
+      - "packages/protocol/**"
+      - "src/game/**"
+      - "src/client/**"
+      - "tests/game/authoritative-order-queue.test.ts"
+      - "tests/server/game-runtime.test.ts"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  multiplayer-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      # Focused tests use in-memory miniature worlds, not generated world assets.
+      - name: Run campaign and multiplayer tests
+        run: npx vitest run tests/game/authoritative-order-queue.test.ts tests/server/game-runtime.test.ts tests/server/publisher-delivery.test.ts tests/integration/campaign-launcher.test.ts --reporter=verbose
