@@ -10,10 +10,8 @@
  * than `Map` so `JSON.stringify` works directly.
  */
 
-import { parseGameState } from './state-schema';
 import type { MarketState } from '../economy/market';
 import type { Treaty } from '../treaty-rules';
-import { permitsDirectTrade } from '../diplomacy/treaty-effects';
 import type { ArmyStack } from '../units/army';
 import type { TechnologyBranch, TechnologyLevels } from '../technology-branches';
 
@@ -364,7 +362,7 @@ export function setRelation(state: GameState, a: number, b: number, relation: Re
   // A trade offer only makes sense between allies — pull any still-pending
   // one the moment the alliance it depended on ends, so neither side is left
   // staring at an offer that can no longer be accepted.
-  if (wasAllied && relation !== 'allied' && !permitsDirectTrade(state, a, b)) {
+  if (wasAllied && relation !== 'allied') {
     for (const proposal of Object.values(state.resourceTradeProposals ?? {})) {
       if (proposal.status !== 'pending'
         || relationKey(proposal.fromCountryId, proposal.toCountryId) !== key) continue;
@@ -381,10 +379,6 @@ export function setRelation(state: GameState, a: number, b: number, relation: Re
  */
 export function serializeGameState(state: GameState): string {
   return JSON.stringify(state);
-}
-
-export function deserializeGameState(json: string): GameState {
-  return parseGameState(JSON.parse(json));
 }
 
 /** Trusted runtime state is already plain data; validation belongs to restore. */

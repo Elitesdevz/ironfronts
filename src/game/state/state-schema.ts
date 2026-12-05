@@ -271,3 +271,7 @@ export function parseGameState(input: unknown, initialEpochMs = INITIAL_GAME_EPO
   migrateLegacyTreaties(state);
   return state;
 }
+
+export function deserializeGameState(json: string): GameState {
+  return parseGameState(JSON.parse(json));
+}

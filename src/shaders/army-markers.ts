@@ -1,8 +1,4 @@
 import { commonWgsl } from './common';
-import counterIcons from '../ui/assets/army-counter-icons.json';
-
-const counterIconCount = counterIcons.units.length;
-const counterIconSize = `${counterIcons.tileSize}.0`;
 
 /**
  * World-space instanced army-stack markers.
@@ -229,12 +225,15 @@ fn squareLocal(p: vec2f, center: vec2f, panelHalf: vec2f, radiusPx: f32) -> vec2
 }
 
 fn unitKindIcon(kind: i32, q: vec2f) -> f32 {
-  if (kind < 0 || kind >= ${counterIconCount} || abs(q.x) > 1.0 || abs(q.y) > 1.0) { return 0.0; }
+  // The atlas is a single horizontal row of square cells.
+  let atlasSize = textureDimensions(armyUnitSilhouettes);
+  let columns = atlasSize.x / atlasSize.y;
+  if (kind < 0 || kind >= i32(columns) || abs(q.x) > 1.0 || abs(q.y) > 1.0) { return 0.0; }
   // Keep the filter half a texel inside the cell.
-  let inset = 0.5 / ${counterIconSize};
+  let inset = 0.5 / f32(atlasSize.y);
   let cellUv = clamp(q * vec2f(0.5, -0.5) + vec2f(0.5), vec2f(inset), vec2f(1.0 - inset));
   let atlasUv = vec2f(
-    (f32(kind) + cellUv.x) / ${counterIconCount}.0,
+    (f32(kind) + cellUv.x) / f32(columns),
     cellUv.y,
   );
   return textureSampleLevel(armyUnitSilhouettes, armyMarkerPlateSampler, atlasUv, 0.0).a;

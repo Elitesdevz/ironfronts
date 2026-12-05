@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  GAME_STATE_VERSION, cloneGameState, deserializeGameState, emptyStockpile,
+  GAME_STATE_VERSION, cloneGameState, emptyStockpile,
   relationOf, serializeGameState, setRelation, type GameState,
 } from '../../src/game/game-state';
+import { deserializeGameState } from '../../src/game/state-schema';
 
 function minimalState(): GameState {
   return {
