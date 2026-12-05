@@ -37,7 +37,7 @@ export interface MenuHandlers {
  * keeps running even if the main thread or rAF is momentarily starved; this
  * timeout only bounds the JS-side `busy` flag if `transitionend` never fires.
  */
-const TRANSITION_TIMEOUT_MS = 680;
+const TRANSITION_TIMEOUT_MS = 600;
 
 export function mountMenu(handlers: MenuHandlers): { show(): void } {
   const root = requiredId<HTMLElement>('menu-root');
@@ -141,13 +141,18 @@ export function mountMenu(handlers: MenuHandlers): { show(): void } {
     root.classList.add('is-transitioning');
 
     if (direction === 1) {
-      // display:none -> visible needs a reflow before the class flip so the
-      // browser has a "from" state to animate out of.
+      // CSS @starting-style supplies the entrance state without forcing a
+      // synchronous layout on the first click (which caused a visible hitch).
       page.hidden = false;
-      void page.offsetWidth;
       page.classList.add('is-open');
     } else {
       page.classList.remove('is-open');
+    }
+
+    // With reduced motion, do not wait for a transitionend that cannot fire.
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      root.classList.remove('is-transitioning');
+      return Promise.resolve();
     }
 
     return new Promise<void>((resolve) => {
