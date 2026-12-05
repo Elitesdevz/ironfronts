@@ -107,3 +107,32 @@ Sources:
 - [Web.dev rendering performance](https://web.dev/articles/rendering-performance/)
 - [Chrome high-performance animations](https://web.dev/articles/animations-guide)
 - [MDN Page Visibility background policies](https://developer.mozilla.org/en-US/docs/Web/API/Page_Visibility_API)
+
+## Repeatable Windows 11 laptop battery test (actual energy, not CI proxies)
+
+1. Use the same browser, graphics driver, window size, display brightness,
+   battery power mode, Wi-Fi and campaign scene for each run. Keep the laptop
+   **unplugged**, begin each session at a comparable battery level, and close
+   unrelated programs/background downloads.
+2. Run the same view for **15 minutes** in each setting: High/60 FPS, High/30 FPS,
+   Medium/60 FPS, and Ultra/60 FPS. Repeat on the same scenario with idle camera,
+   dense urban close-up, and continuous camera movement. Note GPU 0 / GPU 1
+   activity in Windows Task Manager (Performance tab) to detect a dedicated GPU.
+3. Windows 11 Settings → System → Power & battery → Battery usage gives
+   an app-level view where available; for broader battery history and capacity,
+   run `powercfg /batteryreport` in Command Prompt and open the generated HTML.
+   This report is **not** an instantaneous per-app watt meter, so interpret it
+   alongside the controlled test and browser performance trace.
+4. In Chrome open DevTools → Performance. Record the same 30–60-second segment
+   of each scene, and compare CPU main-thread flamecharts, dropped FPS frames,
+   long tasks and GPU activity. DevTools → Performance monitor provides live
+   CPU usage, JS heap, DOM node count and layouts/second.
+5. For measured battery comparisons use consistent `%/hour` or remaining
+   energy `Wh` when available. Derive a power estimate only if battery-energy
+   changes are actually recorded (`W = ΔWh / Δhours`). Do not infer watts
+   from headless runner FPS or a device's nominal battery capacity.
+
+Reference documentation:
+- [Microsoft: Caring for your battery in Windows (powercfg battery report)](https://support.microsoft.com/en-us/windows/experience/power-battery/caring-for-your-battery-in-windows)
+- [Chrome DevTools: Analyze runtime performance](https://developer.chrome.com/docs/devtools/performance)
+- [Chrome DevTools: Performance monitor](https://developer.chrome.com/docs/devtools/performance-monitor)
