@@ -21,7 +21,8 @@ export function applyDelta(state: PlayerProjection, delta: ProjectionDelta): Pla
     const upserts = delta.upserts[key];
     const removals = delta.removals[key];
     if (!upserts && !removals?.length) continue;
-    const target = { ...(collections[key] as Record<string, unknown> | undefined ?? {}) };
+    const current = collections[key] as Record<string, unknown> | undefined;
+    const target = { ...(current ?? {}) };
     if (upserts) Object.assign(target, upserts);
     for (const id of removals ?? []) delete target[id];
     collections[key] = target;
