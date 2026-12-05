@@ -44,12 +44,30 @@ try {
       window.__benchmarkHidden = false;
       document.dispatchEvent(new Event('visibilitychange'));
     });
-    await page.waitForTimeout(300);
+    // Software-rendered CI can take more than 300ms to paint the first
+    // 3,303-province frame. Wait for a *completed* frame instead of treating
+    // slow rendering as a broken visibility listener.
+    const resumeStarted = Date.now();
+    try {
+      await page.waitForFunction(
+        () => window.__ironfrontsRenderer.getPerformanceSnapshot().sampleCount > 0,
+        null, { polling: 100, timeout: 15_000 },
+      );
+    } catch (error) {
+      const diagnostic = await page.evaluate(() => ({
+        hidden: document.hidden,
+        backend: window.__ironfrontsRenderer.backend,
+        frames: window.__ironfrontsRenderer.getPerformanceSnapshot().sampleCount,
+        elapsed: window.__ironfrontsRenderer.unitAnimationTime,
+      }));
+      throw new Error('Renderer failed to finish a frame on resume: '
+        + JSON.stringify(diagnostic), { cause: error });
+    }
     const resumed = await page.evaluate(() => ({
       frames: window.__ironfrontsRenderer.getPerformanceSnapshot().sampleCount,
       elapsed: window.__ironfrontsRenderer.unitAnimationTime,
     }));
-    if (resumed.frames < 1) throw new Error('Renderer did not resume after showing the tab');
+    resumed.resumeLatencyMs = Date.now() - resumeStarted;
     if (resumed.elapsed <= hiddenAfter.elapsed) throw new Error('Renderer animation clock stopped on resume');
     if (resumed.elapsed - hiddenAfter.elapsed > 0.6) {
       throw new Error('Renderer animation jumped forward when a hidden tab resumed');
