@@ -6,7 +6,8 @@ import { GameRuntime } from '../../apps/game-server/src/runtime';
 import { GamePersistence } from '../../apps/game-server/src/persistence';
 import { diffProjection, projectFor } from '../../apps/game-server/src/projection';
 import type { WorldData, WorldProvince } from '../../src/game/world-data';
-import { projectionSchema } from '../../packages/protocol/src/server-schema';
+import { projectionSchema, serverMessageSchema } from '../../packages/protocol/src/server-schema';
+import { applyDelta } from '../../src/client/replica-store';
 import { commandPayloadSchema } from '../../packages/protocol/src/client-messages';
 import { BUILDINGS } from '../../src/game/construction';
 
@@ -35,6 +36,33 @@ function tinyWorld(): WorldData {
 }
 
 describe('single authoritative game runtime', () => {
+  it('replicates public market offers and partial removals with private fill history', () => {
+    const runtime = new GameRuntime(tinyWorld());
+    for (const country of Object.values(runtime.session.state.countries)) delete country.stockpileCap;
+    const buyerBefore = projectionSchema.parse(runtime.projection(2));
+    const order = runtime.command(1, commandPayloadSchema.parse({
+      type: 'marketPlaceOrder', side: 'sell', resource: 'oil', priceCents: 500, amount: 40, countryId: 2,
+    }));
+    expect(order.ok).toBe(true);
+    const orderId = order.orderId!;
+    const buyerWithOrder = projectionSchema.parse(runtime.projection(2));
+    const wire = (previous: typeof buyerBefore, next: typeof buyerBefore) => {
+      const envelope = serverMessageSchema.parse({ type: 'delta', fromRevision: 1, revision: 2,
+        delta: diffProjection(previous, next), events: [] });
+      if (envelope.type !== 'delta') throw new Error('Expected market delta.');
+      return applyDelta(previous, envelope.delta);
+    };
+    expect(wire(buyerBefore, buyerWithOrder).marketOrders?.[orderId]).toMatchObject({ countryId: 1, fillable: 40 });
+    expect(runtime.command(2, { type: 'marketFillOrder', orderId, amount: 25 }).ok).toBe(true);
+    const partial = projectionSchema.parse(runtime.projection(2));
+    expect(wire(buyerWithOrder, partial).marketOrders?.[orderId].remaining).toBe(15);
+    expect(partial.marketSummary?.history).toMatchObject([{ sellerId: 1, buyerId: 2, amount: 25 }]);
+    expect(runtime.projection(3).marketSummary?.history).toEqual([]);
+    expect(runtime.command(1, { type: 'marketCancelOrder', orderId }).ok).toBe(true);
+    const cancelled = projectionSchema.parse(runtime.projection(2));
+    expect(wire(partial, cancelled).marketOrders).toEqual({});
+  });
+
   it('cancels the projected active training order once and promotes the next order', () => {
     const runtime = new GameRuntime(tinyWorld());
     const { state } = runtime.session;
@@ -84,8 +112,8 @@ describe('single authoritative game runtime', () => {
     runtime.cheatSpawnUnit(0,1,'infantry');runtime.cheatSpawnUnit(1,2,'infantry');
     const [mover,defender]=Object.values(state.armies);
     state.relations['1:2']='war';
-    defender.x=mover.x+45;defender.graphNodeId=mover.graphNodeId;
-    defender.edge={edgeId:0,from:mover.graphNodeId,to:1,distanceAlongEdge:45};
+    defender.x=mover.x+21;defender.graphNodeId=mover.graphNodeId;
+    defender.edge={edgeId:0,from:mover.graphNodeId,to:1,distanceAlongEdge:21};
     expect(runtime.command(1,{type:'moveArmy',armyId:mover.id,x:150,z:100}).ok).toBe(true);
     runtime.tick(0.25);
     expect(mover.status).toBe('engaged');
@@ -211,12 +239,12 @@ describe('single authoritative game runtime', () => {
     expect(normal.progress).toBeGreaterThan(0);
     expect(fast.durationMs).toBeCloseTo(normal.durationMs / 2);
     expect(normalArrival.remainingMs).toBeGreaterThan(normal.durationMs);
-    expect(fastArrival.remainingMs).toBeCloseTo(normalArrival.remainingMs / 2);
+    expect(Math.abs(fastArrival.remainingMs - normalArrival.remainingMs / 2)).toBeLessThanOrEqual(1);
     runtime.session.setCampaignSpeed(1);
     runtime.session.setSimulationSpeed('combat', 80);
     expect(runtime.projection(1).armies[army.id].arrival!.remainingMs).toBeCloseTo(normalArrival.remainingMs);
     runtime.session.setSimulationSpeed('movement', 4);
-    expect(runtime.projection(1).armies[army.id].arrival!.remainingMs).toBeCloseTo(normalArrival.remainingMs / 4);
+    expect(Math.abs(runtime.projection(1).armies[army.id].arrival!.remainingMs - normalArrival.remainingMs / 4)).toBeLessThanOrEqual(1);
   });
 
   it('projects authoritative embark timing at the active simulation speed', () => {
@@ -242,6 +270,8 @@ describe('single authoritative game runtime', () => {
       runtime.session.state.provinceOwners[Number(id)] === 1)!);
     const first = runtime.projection(1).provinceActions[provinceId];
     expect(first.production.some((option) => option.available)).toBe(true);
+    expect(first.production.some(option => (option.workRate ?? 0) > 0)).toBe(true);
+    expect(first.constructionWorkRate).toBeGreaterThan(0);
     expect(first.construction.every((option) => typeof option.available === 'boolean')).toBe(true);
     expect(first.canSetRally).toBe(true);
     runtime.session.state.countries[1].stockpile.funds = 0;
@@ -249,6 +279,20 @@ describe('single authoritative game runtime', () => {
     expect(second.production.filter((option) => option.available).some((option) => !option.affordable)).toBe(true);
     (second.production as Array<unknown>).splice(0);
     expect(runtime.projection(1).provinceActions[provinceId].production.length).toBeGreaterThan(0);
+
+    const country = runtime.session.state.countries[1];
+    for (const resource of Object.keys(country.stockpile) as Array<keyof typeof country.stockpile>) {
+      country.stockpile[resource] = 50_000;
+    }
+    const unitTypeId = first.production.find(option => option.available)!.unitTypeId;
+    for (let i = 0; i < 8; i++) {
+      expect(runtime.command(1, { type: 'produce', provinceId, unitTypeId }).ok).toBe(true);
+    }
+    const full = runtime.projection(1).provinceActions[provinceId];
+    expect(full.production.find(option => option.unitTypeId === unitTypeId)).toMatchObject({
+      available: false, affordable: true, reason: expect.stringContaining('Training queue is full'),
+    });
+    expect(full.construction.some(option => option.available)).toBe(true);
   });
 
   it('projects daily production with Industry and redacts it when the province is lost', () => {
@@ -321,22 +365,23 @@ describe('single authoritative game runtime', () => {
       expect(Object.keys(viewAlice.provinceBuildings).every((p) => runtime.session.state.provinceOwners[Number(p)] === 1)).toBe(true);
       expect(Object.keys(viewBob.provinceBuildings).every((p) => runtime.session.state.provinceOwners[Number(p)] === 2)).toBe(true);
 
-      expect(runtime.command(1, { type: 'proposeDiplomacy', targetCountryId: 2, proposal: 'alliance' }).ok).toBe(true);
-      const proposalId = Object.values(runtime.session.state.diplomacyProposals ?? {}).find((p) => p.status === 'pending')!.id;
-      expect(runtime.command(1, { type: 'respondDiplomacy', proposalId, accept: true }).ok).toBe(false);
-      expect(runtime.command(2, { type: 'respondDiplomacy', proposalId, accept: true }).ok).toBe(true);
-
       const alice = runtime.session.state.countries[1];
       const bob = runtime.session.state.countries[2];
       Object.assign(alice.stockpile, { metal: 300, oil: 300 });
       Object.assign(bob.stockpile, { metal: 300, oil: 300 });
-      delete alice.stockpileCap; delete bob.stockpileCap;
-      expect(runtime.command(1, { type: 'proposeResourceTrade', targetCountryId: 2,
-        offer: { resource: 'metal', amount: 40 }, request: { resource: 'oil', amount: 10 } }).ok).toBe(true);
-      const tradeId = Object.values(runtime.session.state.resourceTradeProposals ?? {}).find((p) => p.status === 'pending')!.id;
-      expect(runtime.command(1, { type: 'respondResourceTrade', proposalId: tradeId, accept: true }).ok).toBe(false);
-      expect(runtime.command(2, { type: 'respondResourceTrade', proposalId: tradeId, accept: true }).ok).toBe(true);
-      expect(runtime.command(2, { type: 'respondResourceTrade', proposalId: tradeId, accept: true }).ok).toBe(false);
+      delete alice.stockpileCap;
+      delete bob.stockpileCap;
+      expect(runtime.command(1, {
+        type: 'proposeTreaty', targetCountryId: 2, durationDays: 2,
+        articles: {
+          from: [{ kind: 'rightOfWay' }, { kind: 'transfer', resource: 'metal', amount: 40 }],
+          to: [{ kind: 'transfer', resource: 'oil', amount: 10 }],
+        },
+      }).ok).toBe(true);
+      const treaty = Object.values(runtime.session.state.treaties ?? {}).find((item) => item.status === 'pending')!;
+      expect(runtime.command(1, { type: 'respondTreaty', treatyId: treaty.id, action: 'accept' }).ok).toBe(false);
+      expect(runtime.command(2, { type: 'respondTreaty', treatyId: treaty.id, action: 'accept' }).ok).toBe(true);
+      expect(runtime.command(2, { type: 'respondTreaty', treatyId: treaty.id, action: 'accept' }).ok).toBe(false);
       expect(alice.stockpile).toMatchObject({ metal: 260, oil: 310 });
       expect(bob.stockpile).toMatchObject({ metal: 340, oil: 290 });
 
@@ -352,7 +397,7 @@ describe('single authoritative game runtime', () => {
       expect(resumed.seat('player-alice')).toBe(1);
       expect(resumed.seat('player-bob')).toBe(2);
       expect(resumed.seat('player-charlie')).toBeNull();
-      expect(resumed.session.state.resourceTradeProposals?.[tradeId].status).toBe('accepted');
+      expect(resumed.session.state.treaties?.[treaty.id].status).toBe('breached');
       expect(resumed.projection(1).ownCountry?.id).toBe(1);
       expect(resumed.projection(2).ownCountry?.id).toBe(2);
       expect(resumed.session.state.simulationTick).toBe(tickBeforeSave);

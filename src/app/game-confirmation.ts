@@ -1,3 +1,5 @@
+import { bindWindowDrag } from '../ui/window-drag';
+
 export function showGameConfirmation(title: string, message: string, signal: AbortSignal): Promise<boolean> {
   if (signal.aborted) return Promise.resolve(false);
   return new Promise((resolve) => {
@@ -28,6 +30,7 @@ export function showGameConfirmation(title: string, message: string, signal: Abo
     dialog.addEventListener('cancel', (event) => { event.preventDefault(); finish(false); });
     actions.append(cancel, confirm);
     dialog.append(heading, copy, actions);
+    bindWindowDrag(dialog, heading);
     document.body.append(dialog);
     signal.addEventListener('abort', abort, { once: true });
     dialog.showModal();

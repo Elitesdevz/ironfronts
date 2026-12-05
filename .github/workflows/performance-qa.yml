@@ -38,11 +38,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
       - run: npm ci
       - name: Check TypeScript
-        run: npx tsc --noEmit
+        run: npx tsc -p tsconfig.frontend.json
       - name: Check background battery use, GPU idle writes and graphics behavior
         run: |
           npx vitest run \
@@ -75,7 +75,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
       - run: npm ci
       - name: Generate both World and Europe assets for the Vite static server

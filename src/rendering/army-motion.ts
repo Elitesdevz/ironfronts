@@ -9,7 +9,7 @@ export interface ArmyMotionSample {
   readonly x: number; readonly z: number; readonly targetX: number; readonly targetZ: number; readonly remainingMs: number;
 }
 interface Snapshot { x: number; z: number; at: number; motion: ProjectedMotionLeg }
-const INTERPOLATION_DELAY_MS = 200;
+export const ARMY_INTERPOLATION_DELAY_MS = 200;
 const MAX_EXTRAPOLATION_MS = 500;
 function unwrap(x: number, reference: number, width: number): number {
   return width > 0 ? reference + ((x - reference + width * 1.5) % width + width) % width - width / 2 : x;
@@ -84,7 +84,7 @@ export class ArmyMotionInterpolator {
       this.tracks.set(armyId, history);
     }
     const newest = history[history.length - 1];
-    const time = nowMs - INTERPOLATION_DELAY_MS;
+    const time = nowMs - ARMY_INTERPOLATION_DELAY_MS;
     let a = history[0];
     for (const b of history.slice(1)) {
       if (time > b.at) { a = b; continue; }

@@ -32,5 +32,6 @@ describe('incremental province ownership projection', () => {
     collect({ 1: 1, 2: 2 });
     expect(collect({ 1: 1, 2: 2 })).toEqual([]);
     expect(collect({ 1: 2, 2: 2 })).toEqual([{ provinceId: 1, countryId: 2 }]);
+    expect(collect({ 2: 2 })).toEqual([{ provinceId: 1, countryId: undefined }]);
   });
 });

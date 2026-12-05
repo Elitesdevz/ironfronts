@@ -10,13 +10,27 @@ AI countries stagger strategic and research decisions. Combat speed can lengthen
 
 AI land forces can invade a player's starting provinces along a shared land border with one of the AI's still-held starting provinces. Capturing a border province gives the AI no new invasion rights. Player-occupied territory remains open to invasion by land and, starting 24 real hours after war is declared, by sea. Existing wars without a real declaration timestamp start their delay when the save is first loaded under these rules.
 
+## Treaties
+
+Treaties have a minimum commitment of 1–30 real days from acceptance. Either party can cancel after that point. A ceasefire leaves the war in place and suspends combat and capture. A force entering the other signatory's territory breaks the ceasefire immediately. An encounter in neutral territory leaves it active.
+
+Each named treaty can contain multiple articles. An Alliance grants mutual passage and shared intelligence. Each side can grant Right of Way or Intelligence Sharing independently. A Defensive Pact calls only the attacked country's direct guarantors into the war. A Peace Treaty ends the war and blocks new declarations between the signatories while it remains active.
+
+Either side can commit funds, food, stone, metal, oil, or warheads as one-time transfers. The game checks every payment and receiving stockpile on acceptance, then settles the entire exchange together. Transfers settle once and cancelling the treaty leaves those balances settled.
+
+Automated countries review incoming treaties on staggered real-time schedules. The composer shows their acceptance assessment based on relations, relative strength, threats, and the proposed commitment. Automated governments can respond, counter, or initiate their own proposals.
+
 ## Provincial economy
 
 Every province produces funds, manpower, and one of food, stone, metal, or oil. Output varies by population and geography. Nations with at least four provinces start with a producer for each resource. Smaller nations can buy resources they lack through the market.
 
+The market lists buy and sell offers from commanders and automated national economies. Posting an offer reserves the funds or goods until the order fills or is cancelled. Compatible offers match at the best available price, with older offers first at the same price. Offers can also be taken in part. The seller pays a 10% tax on each fill. AI and neutral economies review offers every two to three and a half real minutes on staggered schedules. They can reserve a small portion of their own funds or stock for offers even when their supplies are healthy.
+
 Occupied provinces produce 50% of their funds and resource output and 25% of their manpower. These rates apply until the original owner recaptures the province. The province panel shows gross output per real day. The top bar shows net income per real hour, with gross production and upkeep in the tooltip.
 
-Industry can be built in any owned province. It increases local resource and funds output while manpower follows the province's base rate. Each level requires more materials and work.
+Industry can be built in owned cities. It increases local resource and funds output while manpower follows the province's base rate. Each level requires more materials and work.
+
+Barracks and Ordnance Workshops can be built in any owned province. Tank Plants and Missile Sites require a city. Shipyards require a city with navigable sea access. Training and construction each hold up to eight orders per province, including the active job.
 
 | Industry level | Resource bonus | Funds bonus | Construction time |
 | --- | ---: | ---: | ---: |

@@ -7,6 +7,7 @@ import { projectionSchema } from '../../packages/protocol/src/server-schema';
 import { GAME_STATE_VERSION, emptyStockpile, type GameState } from '../../src/game/game-state';
 import { TERRAIN_CLASS, type CanonicalRoadNetwork, type WorldData } from '../../src/game/world-data';
 import type { SimContext } from '../../src/game/sim-context';
+import { issueAttack } from '../../src/game/commands/attack';
 
 const network: CanonicalRoadNetwork = {
   version: 1,
@@ -43,6 +44,23 @@ function context(): SimContext {
 }
 
 describe('canonical road movement', () => {
+  it('preserves existing road IDs and continues from a shifted road end to the physical province center', () => {
+    const ctx = context();
+    const world: WorldData = { ...ctx.world,
+      provinces: [{ ...ctx.world.provinces[0], center: [110, 100] }],
+    };
+    const graph = buildLandGraph(world.connections, world.width, world.height, network, world);
+    const session = { ...ctx, world, graph };
+    const attacker = ctx.state.armies.a;
+    ctx.state.provinceOwners[1] = 2;
+    ctx.state.relations['1:2'] = 'war';
+    ctx.state.countries[2] = { ...ctx.state.countries[1], id: 2 };
+    expect(graph.edges[0]).toEqual(network.edges[0]);
+    expect(issueAttack(session, { type: 'attackArmy', countryId: 1, armyId: attacker.id, target: { kind: 'province', provinceId: 1 } }).ok).toBe(true);
+    expect(orderRouteForClient(attacker.order!, graph, attacker.x, attacker.z)).toContainEqual({ x: 110, z: 100 });
+    expect(stepMovement(session, 10)).toEqual([{ provinceId: 1, fromCountryId: 2, toCountryId: 1 }]);
+    expect([attacker.x, attacker.z]).toEqual([110, 100]);
+  });
   it('treats dotted centerlines as traversable and derives position from edge distance', () => {
     const ctx = context();
     const army = ctx.state.armies.a;

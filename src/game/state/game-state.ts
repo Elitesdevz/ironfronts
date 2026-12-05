@@ -11,6 +11,9 @@
  */
 
 import { parseGameState } from './state-schema';
+import type { MarketState } from '../economy/market';
+import type { Treaty } from '../treaty-rules';
+import { permitsDirectTrade } from '../diplomacy/treaty-effects';
 import type { ArmyStack } from '../units/army';
 import type { TechnologyBranch, TechnologyLevels } from '../technology-branches';
 
@@ -36,6 +39,8 @@ export interface ResearchState {
   totalHours: number;
   /** Navy research purchased before Battleships and Destroyers became separate branches. */
   legacyFleetUnlock?: boolean;
+  /** Shared Military Facilities project paid for in a previous version. */
+  legacyFacilityUnlock?: boolean;
 }
 
 export interface ResourceShortageState {
@@ -68,6 +73,8 @@ export interface CountryState {
   controller: ControllerType;
   stockpile: Stockpile;
   stockpileCap?: Stockpile;
+  /** Offer escrow counts toward warehouse capacity and is unavailable for spending. */
+  marketReserved?: Stockpile;
   /** Passive per-game-hour income, recomputed by the economy system. */
   income: Stockpile;
   upkeep?: Stockpile;
@@ -105,6 +112,7 @@ export interface ProvinceBuildings {
   barracks: number;
   tankPlant: number;
   ordnance: number;
+  shipyard?: number;
   /** Rocket-launch site: accrues strategic warheads and defines the reach a
    *  strike can be aimed within. Additive field — pre-missile v2 saves default
    *  it to 0 on load (see GameSession.restore), no GAME_VERSION bump. */
@@ -137,6 +145,8 @@ export interface ProductionOrder {
    * a factory mid-build does not hand you the previous owner's unit.
    */
   readonly ownerCountryId: number;
+  /** Amount charged when queued, used to refund unused work. */
+  readonly paidCost?: Partial<Stockpile>;
   /** Game-hours of work already applied. */
   progressWork?: number;
   /** Total game-hours required (from the unit type, at this building level). */
@@ -299,8 +309,11 @@ export interface GameState {
   diplomacyMessages?: Record<string, DiplomacyMessage>;
   /** Optional for compatibility with v2 snapshots created before diplomacy. */
   diplomacyProposals?: Record<string, DiplomacyProposal>;
+  treaties?: Record<string, Treaty>;
+  treatyAiSchedule?: Record<number, { checkAt: number; offerAt: number }>;
   /** Optional additive field — absent on saves from before resource trading. */
   resourceTradeProposals?: Record<string, ResourceTradeProposal>;
+  market?: MarketState;
   /** Shared monotonic id source for diplomacy and trade records. */
   nextDiplomacyId?: number;
 
@@ -351,7 +364,7 @@ export function setRelation(state: GameState, a: number, b: number, relation: Re
   // A trade offer only makes sense between allies — pull any still-pending
   // one the moment the alliance it depended on ends, so neither side is left
   // staring at an offer that can no longer be accepted.
-  if (wasAllied && relation !== 'allied') {
+  if (wasAllied && relation !== 'allied' && !permitsDirectTrade(state, a, b)) {
     for (const proposal of Object.values(state.resourceTradeProposals ?? {})) {
       if (proposal.status !== 'pending'
         || relationKey(proposal.fromCountryId, proposal.toCountryId) !== key) continue;

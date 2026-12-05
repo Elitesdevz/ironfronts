@@ -1,0 +1,75 @@
+.ifg-dip {
+  width: min(940px, calc(100vw - var(--ifg-dock-width) - 24px));
+  background:
+    linear-gradient(#aea37c0b 1px, transparent 1px),
+    linear-gradient(90deg, #aea37c0b 1px, transparent 1px),
+    linear-gradient(145deg, #262a22, #111510 78%);
+  background-size: 32px 32px, 32px 32px, auto;
+}
+.ifg-dip .ifg-dip__header { background: linear-gradient(105deg, #35382b, #1d2119 62%, #504831); }
+.ifg-dip .ifg-dip__header::after { opacity: .16; }
+.ifg-dip .ifg-dip__title h2 { font: 700 24px/1.1 var(--ifg-serif); letter-spacing: .045em; }
+.ifg-dip__cable-head { flex-wrap: wrap; column-gap: 9px; row-gap: 5px; }
+.ifg-dip__agreements { display: flex; flex-wrap: wrap; gap: 5px; flex-basis: 100%; }
+.ifg-dip__controls .ifg-dip__relationship-actions { align-items: flex-start; flex-wrap: wrap; }
+.ifg-dip__trade-details { flex: 1 1 160px; }
+.ifg-dip__trade-details > summary { color: #dacba6; padding: 6px; cursor: pointer; }
+.ifg-dip__treaty-feedback:empty { display: none; }
+
+.ifg-treaty-type, .ifg-treaty__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: max-content;
+  max-width: 100%;
+  padding: 3px 6px;
+  border: 1px solid color-mix(in srgb, var(--treaty-color, #a7986e) 65%, #787969);
+  background: color-mix(in srgb, var(--treaty-color, #a7986e) 17%, #171a15);
+  color: #eee5ce;
+  font: 700 10px/1.15 var(--ifg-sans, system-ui);
+  text-align: left;
+}
+.ifg-treaty-type .ifg-icon { width: 14px; height: 14px; flex: 0 0 14px; }
+.ifg-treaty__status { --treaty-color: #9c8b67; text-transform: uppercase; font-size: 8px; letter-spacing: .075em; }
+.ifg-treaty__status[data-status='active'] { --treaty-color: #799264; }
+.ifg-treaty__status[data-status='amended'] { --treaty-color: #8398b9; }
+.ifg-treaty__status[data-status='rejected'], .ifg-treaty__status[data-status='breached'] { --treaty-color: #be6d56; }
+.ifg-treaty__status[data-status='cancelled'], .ifg-treaty__status[data-status='withdrawn'] { --treaty-color: #807d70; }
+.ifg-dip__country-meta .ifg-treaty-type { font-size: 8px; max-width: 104px; }
+.ifg-dip .ifg-dip__message.ifg-dip__treaty {
+  width: min(100%, 410px);
+  max-width: 94%;
+  padding: 8px 9px;
+  border: 1px solid #94835865;
+  border-inline-start: 3px solid var(--treaty-color);
+  background: linear-gradient(105deg, color-mix(in srgb, var(--treaty-color) 20%, #282b20), #20241b 78%);
+}
+.ifg-dip__treaty-title, .ifg-dip__treaty-actions { display: flex; gap: 5px 7px; align-items: center; flex-wrap: wrap; }
+.ifg-dip__treaty-title { justify-content: space-between; }
+.ifg-dip__treaty-name { color: #f0e2bc; font: 700 13px/1.2 var(--ifg-serif, Bitter, Georgia, serif); overflow-wrap: anywhere; }
+.ifg-dip__treaty-articles:not(:empty) { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 5px; }
+.ifg-dip .ifg-dip__treaty small { margin: 5px 0; font-size: 10px; color: #bcb59f; }
+
+:is(.ifg-dip, .ifg-treaty) .ifg-treaty-button {
+  display: inline-flex;
+  min-height: 31px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 8px;
+  color: #eee4c9;
+  background: linear-gradient(#464837, #2a2e24);
+  border: 1px solid #9a895c;
+  font: 700 11px/1.15 var(--ifg-serif, Bitter, Georgia, serif);
+  cursor: pointer;
+}
+:is(.ifg-dip, .ifg-treaty) .ifg-treaty-button.is-primary { background: linear-gradient(#707d4c, #4b5934); border-color: #8d955e; }
+.ifg-dip .ifg-treaty-button.is-danger { background: linear-gradient(#774339, #4f2c26); border-color: #a9765f; }
+:is(.ifg-dip, .ifg-treaty) .ifg-treaty-button:hover:not(:disabled) { filter: brightness(1.22); }
+:is(.ifg-dip, .ifg-treaty) .ifg-treaty-button:disabled { opacity: .52; cursor: default; }
+:is(.ifg-dip, .ifg-treaty) .ifg-treaty-button:focus-visible { outline: 2px solid #dfbf72; outline-offset: -2px; }
+.ifg-treaty-button .ifg-icon { width: 19px; height: 19px; }
+
+@media (max-width: 720px) {
+  .ifg-dip { width: calc(100vw - 12px); }
+}

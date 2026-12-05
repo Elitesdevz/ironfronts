@@ -1,7 +1,8 @@
 import { createIcon, type IconName } from './icons';
-import { createUnitPortrait } from './unit-portraits';
+import { createTroopAllocation, troopAllocationPortrait } from './troop-allocation';
 import { el, numberFormat } from './shell/dom';
 import './styles/split-army-dialog.css';
+import { bindWindowDrag } from './window-drag';
 
 export interface SplitUnit {
   readonly typeId: string;
@@ -21,13 +22,6 @@ function button(className: string, label: string): HTMLButtonElement {
   control.type = 'button';
   control.textContent = label;
   return control;
-}
-
-function portrait(unit: SplitUnit, count: HTMLElement): HTMLElement {
-  const card = el('span', 'ifg-split-dialog__portrait');
-  card.title = unit.label;
-  card.append(createUnitPortrait(unit.typeId, unit.label), count);
-  return card;
 }
 
 export function chooseSplitArmy(
@@ -84,52 +78,21 @@ export function chooseSplitArmy(
       const name = el('span', 'ifg-split-dialog__unit-name');
       name.textContent = unit.label;
       const identity = el('div', 'ifg-split-dialog__unit-identity');
-      identity.append(portrait(unit, available), name);
+      identity.append(troopAllocationPortrait(unit.typeId, unit.label, available), name);
 
       const count = el('b', 'ifg-split-dialog__count');
-      const card = portrait(unit, count);
+      const card = troopAllocationPortrait(unit.typeId, unit.label, count);
       card.hidden = true;
       roster.append(card);
 
-      const controls = el('div', 'ifg-split-dialog__controls');
-      const less = button('ifg-split-dialog__step', '−');
-      less.setAttribute('aria-label', `Remove one ${unit.label}`);
-      const more = button('ifg-split-dialog__step', '+');
-      more.setAttribute('aria-label', `Add one ${unit.label}`);
-      const slider = el('input', 'ifg-split-dialog__slider');
-      slider.type = 'range';
-      slider.setAttribute('aria-label', `${unit.label} allocation`);
-      const input = el('input', 'ifg-split-dialog__number');
-      input.type = 'number';
-      input.inputMode = 'numeric';
-      input.setAttribute('aria-label', `${unit.label} count`);
-      for (const control of [slider, input]) {
-        control.min = '0';
-        control.max = String(unit.count);
-        control.step = '1';
-        control.value = '0';
-      }
       const entry = { unit, count: 0 };
-      const setCount = (value: number, keepBlank = false): void => {
-        entry.count = Number.isFinite(value) ? Math.min(unit.count, Math.max(0, Math.trunc(value))) : 0;
-        const text = String(entry.count);
-        slider.value = text;
-        slider.style.setProperty('--split-progress', `${100 * entry.count / unit.count}%`);
-        if (!keepBlank) input.value = text;
-        card.hidden = entry.count === 0;
-        count.textContent = text;
-        less.disabled = entry.count === 0;
-        more.disabled = entry.count === unit.count;
+      const controls = createTroopAllocation(unit.label, unit.count, (amount) => {
+        entry.count = amount;
+        card.hidden = amount === 0;
+        count.textContent = String(amount);
         refresh();
-      };
-      less.disabled = true;
-      slider.addEventListener('input', () => setCount(slider.valueAsNumber));
-      input.addEventListener('input', () => setCount(input.valueAsNumber, input.value === ''));
-      input.addEventListener('blur', () => { input.value = String(entry.count); });
-      less.addEventListener('click', () => setCount(entry.count - 1));
-      more.addEventListener('click', () => setCount(entry.count + 1));
-      controls.append(less, slider, more, input);
-      row.append(identity, controls);
+      });
+      row.append(identity, controls.element);
       list.append(row);
       return entry;
     });
@@ -181,6 +144,7 @@ export function chooseSplitArmy(
     dialog.addEventListener('cancel', (event) => { event.preventDefault(); finish(null); });
     signal.addEventListener('abort', abort, { once: true });
     dialog.append(header, preview, list, footer);
+    bindWindowDrag(dialog, header);
     refresh();
     document.body.append(dialog);
     dialog.showModal();

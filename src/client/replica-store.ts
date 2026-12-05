@@ -2,7 +2,7 @@ import type { PlayerProjection, ProjectionDelta } from '@ironfronts/protocol';
 
 const COLLECTIONS = [
   'countries', 'provinceOwners', 'provinceBuildings', 'provinceActions', 'productionQueues',
-  'constructionQueues', 'provinceEconomies', 'rallyPoints', 'armies', 'relations',
+  'constructionQueues', 'provinceEconomies', 'provinceActions', 'rallyPoints', 'armies', 'relations', 'marketOrders',
 ] as const;
 
 /**
@@ -20,7 +20,7 @@ export function applyDelta(state: PlayerProjection, delta: ProjectionDelta): Pla
   for (const key of COLLECTIONS) {
     const upserts = delta.upserts[key];
     const removals = delta.removals[key];
-    if (!upserts && !removals?.length) continue;
+    if ((!upserts || Object.keys(upserts).length === 0) && !removals?.length) continue;
     const current = collections[key] as Record<string, unknown> | undefined;
     const target = { ...(current ?? {}) };
     if (upserts) Object.assign(target, upserts);

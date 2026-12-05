@@ -93,7 +93,7 @@ describe('physical movement and combat boundaries', () => {
     a.status='moving'; a.order={path:[1],destX:300,destZ:100,intent:'attack',edgeProgress:0};
     c.state.armies={a,b};
     stepMovement(c,2); stepCombat(c,0);
-    expect(wrappedDistance(a.x,a.z,b.x,b.z,c.world.width)).toBeCloseTo(26,9);
+    expect(wrappedDistance(a.x,a.z,b.x,b.z,c.world.width)).toBeCloseTo(2,9);
     expect(a.status).toBe('engaged');
     expect(Object.keys(c.state.battleFronts)).toHaveLength(1);
     const x=a.x;
@@ -131,9 +131,9 @@ describe('physical movement and combat boundaries', () => {
   it('only charges a new fight for time remaining after swept contact', () => {
     const run=(steps:number) => {
       const c=fixture();c.state.relations['1:2']='war';
-      const a=army('a',1,100,100,0,'infantry',1),b=army('b',2,145,100,0,'infantry',1);
+      const a=army('a',1,100,100,0,'infantry',1),b=army('b',2,121,100,0,'infantry',1);
       a.status='moving';a.order={path:[1],destX:300,destZ:100,intent:'attack',edgeProgress:0};
-      b.edge={edgeId:0,from:0,to:1,distanceAlongEdge:45};c.state.armies={a,b};
+      b.edge={edgeId:0,from:0,to:1,distanceAlongEdge:21};c.state.armies={a,b};
       for(let i=0;i<steps;i++){
         const contacts=new Map<string,number>();stepMovement(c,0.25/steps,contacts);stepCombat(c,0.25/steps,contacts);
       }
@@ -147,9 +147,9 @@ describe('physical movement and combat boundaries', () => {
 
   it('uses the same contact time for every co-located defender joining a new front', () => {
     const c=fixture();c.state.relations['1:2']='war';
-    const a=army('a',1,100,100,0,'infantry',1),b=army('b',2,145,100,0,'infantry',1),d=army('d',2,145,100,0,'infantry',1);
+    const a=army('a',1,100,100,0,'infantry',1),b=army('b',2,121,100,0,'infantry',1),d=army('d',2,121,100,0,'infantry',1);
     a.status='moving';a.order={path:[1],destX:300,destZ:100,intent:'attack',edgeProgress:0};
-    for(const defender of [b,d])defender.edge={edgeId:0,from:0,to:1,distanceAlongEdge:45};
+    for(const defender of [b,d])defender.edge={edgeId:0,from:0,to:1,distanceAlongEdge:21};
     c.state.armies={a,b,d};const contacts=new Map<string,number>();
     stepMovement(c,0.25,contacts);stepCombat(c,0.25,contacts);
     expect(Object.keys(c.state.battleFronts)).toHaveLength(1);

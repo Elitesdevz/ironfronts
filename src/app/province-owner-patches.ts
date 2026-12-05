@@ -8,15 +8,21 @@ export function createProvinceOwnerPatchCollector() {
   let lastReference: Readonly<Record<number, number>> | undefined;
   const lastValues = new Map<number, number>();
 
-  return function changedOwners(current: Readonly<Record<string, number>>): Array<{ provinceId: number; countryId: number }> {
+  return function changedOwners(current: Readonly<Record<string, number>>): Array<{ provinceId: number; countryId: number | undefined }> {
     if (current === lastReference) return [];
     lastReference = current;
-    const changes: Array<{ provinceId: number; countryId: number }> = [];
+    const changes: Array<{ provinceId: number; countryId: number | undefined }> = [];
     for (const [key, countryId] of Object.entries(current)) {
       const provinceId = Number(key);
       if (lastValues.get(provinceId) === countryId) continue;
       lastValues.set(provinceId, countryId);
       changes.push({ provinceId, countryId });
+    }
+
+    for (const provinceId of lastValues.keys()) {
+      if (Object.hasOwn(current, provinceId)) continue;
+      lastValues.delete(provinceId);
+      changes.push({ provinceId, countryId: undefined });
     }
     return changes;
   };

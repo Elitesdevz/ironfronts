@@ -38,16 +38,18 @@ export type IconName =
   | 'note-warning' | 'note-combat' | 'note-completed' | 'note-diplomacy' | 'note-information'
   | 'node-stone' | 'node-metal' | 'node-oil' | 'resource-water'
   | 'cmd-move' | 'cmd-attack' | 'cmd-retreat' | 'cmd-split' | 'cmd-stop'
-  | 'cmd-upgrade'
+  | 'cmd-upgrade' | 'cmd-delay'
+  | 'treaty-alliance' | 'treaty-defence' | 'treaty-passage' | 'treaty-ceasefire'
+  | 'treaty-intelligence' | 'treaty-peace' | 'treaty-seal' | 'treaty-signatory' | 'treaty-warheads'
   | 'unit-militia' | 'unit-infantry' | 'unit-armored-car' | 'unit-light-tank' | 'unit-medium-tank' | 'unit-artillery'
   | 'unit-commandos' | 'unit-battleship' | 'unit-destroyer' | 'unit-submarine' | 'unit-transport'
   | 'unit-fighter' | 'unit-bomber'
   | 'marker-infantry' | 'marker-armored-car'
   | 'marker-light-tank' | 'marker-medium-tank' | 'marker-artillery'
-  | 'tech-navy'
   | 'stat-health' | 'stat-attack' | 'stat-defence' | 'stat-speed' | 'stat-troops' | 'supply'
   | 'activity-embark' | 'activity-disembark'
   | 'structure-barracks' | 'structure-plant' | 'structure-ordnance' | 'structure-missile' | 'structure-industry'
+  | 'structure-shipyard'
   | 'stance-attack' | 'stance-attack-defend' | 'stance-defend'
   | 'stance-retreat' | 'stance-defend-retreat'
   | 'note-attacked';
@@ -55,6 +57,15 @@ export type IconName =
 interface IconDef { readonly kind: 'img' | 'svg'; readonly value: string; }
 
 const ICONS: Record<IconName, IconDef> = {
+  'treaty-alliance': { kind: 'svg', value: svg('treaty-alliance') },
+  'treaty-defence': { kind: 'svg', value: svg('treaty-defence') },
+  'treaty-passage': { kind: 'svg', value: svg('treaty-passage') },
+  'treaty-ceasefire': { kind: 'svg', value: svg('treaty-ceasefire') },
+  'treaty-intelligence': { kind: 'svg', value: svg('treaty-intelligence') },
+  'treaty-peace': { kind: 'svg', value: svg('treaty-peace') },
+  'treaty-seal': { kind: 'svg', value: svg('treaty-seal') },
+  'treaty-signatory': { kind: 'svg', value: svg('treaty-signatory') },
+  'treaty-warheads': { kind: 'svg', value: svg('treaty-warheads') },
   'unit-militia': { kind: 'img', value: militiaUrl },
   'unit-commandos': { kind: 'img', value: commandosUrl },
   'unit-battleship': { kind: 'img', value: battleshipUrl },
@@ -102,9 +113,9 @@ const ICONS: Record<IconName, IconDef> = {
   'node-metal': { kind: 'img', value: ironfrontsPng('resource-metal') },
   'node-oil': { kind: 'svg', value: svg('oil') },
   'resource-water': { kind: 'img', value: ironfrontsPng('water') },
-  // The six live orders share one restrained, hand-painted WW2 family.
   'cmd-move': { kind: 'img', value: ironfrontsPng('command-move') },
   'cmd-attack': { kind: 'img', value: ironfrontsPng('command-attack') },
+  'cmd-delay': { kind: 'svg', value: svg('command-delay') },
   'cmd-retreat': { kind: 'img', value: ironfrontsPng('command-retreat') },
   'cmd-split': { kind: 'img', value: ironfrontsPng('command-split') },
   'cmd-stop': { kind: 'img', value: ironfrontsPng('command-stop') },
@@ -118,7 +129,6 @@ const ICONS: Record<IconName, IconDef> = {
   'marker-light-tank': { kind: 'img', value: ironfrontsPng('marker-light-tank') },
   'marker-medium-tank': { kind: 'img', value: ironfrontsPng('marker-medium-tank') },
   'marker-artillery': { kind: 'img', value: ironfrontsPng('marker-artillery') },
-  'tech-navy': { kind: 'svg', value: svg('tech-navy') },
   'stat-health': { kind: 'img', value: ironfrontsPng('stat-health') },
   'stat-attack': { kind: 'svg', value: svg('crossed-blades') },
   'stat-defence': { kind: 'svg', value: svg('shield') },
@@ -130,6 +140,7 @@ const ICONS: Record<IconName, IconDef> = {
   'structure-barracks': { kind: 'img', value: ironfrontsPng('structure-barracks-icon') },
   'structure-plant': { kind: 'img', value: ironfrontsPng('structure-tank-plant-icon') },
   'structure-ordnance': { kind: 'img', value: ironfrontsPng('structure-ordnance-icon') },
+  'structure-shipyard': { kind: 'img', value: ironfrontsPng('structure-shipyard-icon') },
   'structure-missile': { kind: 'img', value: ironfrontsPng('structure-missile-icon') },
   'structure-industry': { kind: 'img', value: ironfrontsPng('structure-industry-icon') },
   'stance-attack': { kind: 'img', value: ironfrontsPng('stance-attack') },

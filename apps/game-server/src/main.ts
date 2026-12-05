@@ -1,3 +1,9 @@
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { createGameSessionClient } from '@elitedevs-org/auth/game-ticket';
+import { createSqliteTicketReplayStore } from '@elitedevs-org/auth/sqlite';
+import { campaignTickets, ticketApplication } from '../../server/game-auth';
 import { config } from './config';
 import { loadWorld } from './world-loader';
 import { GameRuntime } from './runtime';
@@ -75,9 +81,11 @@ try {
 }
 let offlineCatchupHours = 0;
 if (persisted) {
-  offlineCatchupHours = offlineSimulationHours(persisted.savedAtEpochMs);
+  const restartAt = Date.now();
+  offlineCatchupHours = offlineSimulationHours(persisted.savedAtEpochMs, restartAt);
   if (offlineCatchupHours > 0) {
-    runtime.session.tick(offlineCatchupHours, { planAi: false });
+    runtime.session.tick(offlineCatchupHours, { planAi: false, wallTimeMs: restartAt,
+      movementWallInterval: { startEpochMs: persisted.savedAtEpochMs, endEpochMs: restartAt } });
     runtime.session.pendingCompletions.length = 0;
     runtime.session.pendingBuildings.length = 0;
     runtime.session.pendingCaptures.length = 0;
@@ -86,8 +94,8 @@ if (persisted) {
   }
 }
 const gameClock = new AuthoritativeGameClock(() => runtime.session.state);
-const scheduler = new SimulationScheduler((hours) =>
-  runtime.tick(hours * runtime.session.campaignMultiplier / runtime.session.fastestMultiplier));
+const scheduler = new SimulationScheduler((hours, wallInterval) =>
+  runtime.tick(hours * runtime.session.campaignMultiplier / runtime.session.fastestMultiplier, wallInterval));
 runtime.updateWeather();
 
 function persistedGame(): PersistedGame {
@@ -149,11 +157,20 @@ function pumpSimulation(): void {
   }
 }
 
+mkdirSync(dirname(config.gameDataPath), { recursive: true });
+const ticketDb = new DatabaseSync(config.gameDataPath + '.tickets.sqlite');
+ticketDb.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;');
 const gateway: GameplayGateway = new GameplayGateway({
   server,
   runtime,
   clientOrigin: config.clientOrigin,
-  ticketSecret: config.ticketSecret,
+  tickets: campaignTickets(config.gameId, config.ticketSecret),
+  ticketAuthority: {
+    replay: createSqliteTicketReplayStore(ticketDb),
+    isSessionActive: createGameSessionClient({
+      origin: config.authInternalOrigin, application: ticketApplication, secret: config.internalSecret,
+    }),
+  },
   debugControlsEnabled: config.debugControlsEnabled,
   debugPassword: config.debugPassword,
   world: { version: loaded.version, hash: loaded.hash, artifactHashes: loaded.artifactHashes, assetBaseUrl: config.worldPublicUrl },
@@ -242,6 +259,7 @@ function shutdown(signal: string): void {
   clearInterval(debugDiagnosticsTimer);
   clearInterval(healthTimer);
   gateway.closeAll();
+  ticketDb.close();
   void saveGame().then(() => gamePersistence.flush()).then(() => diagnosticLog.flush()).then(() => {
     server.close(() => process.exit(0));
   }).catch((error) => {

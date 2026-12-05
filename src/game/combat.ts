@@ -15,6 +15,7 @@ import { terrainDefenseMultiplier } from './combat/terrain';
 import { stanceModifiers } from './combat/stance';
 import { supplyEffectiveness } from './combat/supply';
 import type { CombatEvent } from './combat/events';
+import { areHostile } from './diplomacy/treaty-effects';
 export type { CombatEvent } from './combat/events';
 export { COMBAT_FRONTAGE } from './combat/constants';
 export { stepCapture, type CaptureEvent } from './combat/capture';
@@ -131,7 +132,8 @@ export function stepCombat(session: SimContext, dtHours: number, contactTimes?: 
   const events: CombatEvent[] = [];
   const joinedAt = detectEngagements(session, events, contactTimes);
   const pending = new Map<string, PendingDamage>();
-  const activeFronts = Object.values(session.state.battleFronts);
+  const activeFronts = Object.values(session.state.battleFronts)
+    .filter(front => areHostile(session.state, front.sideA.countryId, front.sideB.countryId));
   for (const front of activeFronts) {
     const times = joinedAt.get(front.id)!;
     const boundaries = [...new Set([0, dtHours, ...[...times.values()].map((at) => Math.min(dtHours, at))])].sort((a,b) => a-b);

@@ -5,8 +5,9 @@ import type { ArmyStack, MoveOrder } from '../units/army';
 import { ensureArmyRuntimeState } from '../units/army';
 import { occupiedEdge, routeFromArmy } from './position';
 import { nearestNode, nearestRoadPosition, type LandGraph, type RoadPosition } from './graph';
-import { relationOf, setRelation } from '../game-state';
-import { invasionEdgeAllowed, movementEdgeAllowed, warsRequiredForPath } from './policy';
+import { relationOf } from '../game-state';
+import { declareTreatyWar, warDeclarationBlock } from '../diplomacy/war';
+import { movementEdgeAllowed, warsRequiredForPath } from './policy';
 import { canAiEnterProvince, canAiTakeSeaRoute } from '../ai/invasion-policy';
 import { combinedGraph, isNavalStatus } from './naval';
 import { armyParticipatesInFront } from '../combat/membership';
@@ -50,12 +51,13 @@ export function installOrder(
   intent: 'move' | 'attack', target?: MoveOrder['target'],
   roadDestination?: MoveOrder['roadDestination'],
   seaDestination?: MoveOrder['seaDestination'],
+  serial?: number,
 ): void {
   if (army.status === 'atSea' && army.navalCrossing
     && army.navalCrossing.fromNodeId === army.navalCrossing.toNodeId) {
     army.navalCrossing.returningToAnchor = true;
   }
-  army.order = { path: path.slice(1), destX, destZ, intent, target, roadDestination, seaDestination, edgeProgress: 0 };
+  army.order = { serial, path: path.slice(1), destX, destZ, intent, target, roadDestination, seaDestination, edgeProgress: 0 };
   army.suspendedOrder = null;
   if (army.status !== 'atSea') army.status = 'moving';
 
@@ -191,7 +193,7 @@ export function issueMoveOrder(
   const everyPotentialEnemy = new Set(Object.keys(session.state.countries)
     .map(Number).filter((countryId) => countryId !== army.ownerCountryId
       && relationOf(session.state, army.ownerCountryId, countryId) !== 'allied'));
-  const fallback = preferred ?? plan(invasionEdgeAllowed(session, army.ownerCountryId, allowSea), everyPotentialEnemy);
+  const fallback = preferred ?? plan(movementEdgeAllowed(session, army.ownerCountryId, false, everyPotentialEnemy, allowSea), everyPotentialEnemy);
   if (!fallback) {
     if (exactGoal) return { ok: false, reason: 'No legal route to that location.' };
     if (session.world.provinceAt(destX, destZ) < 0) return {
@@ -213,6 +215,10 @@ export function issueMoveOrder(
     )) required.add(countryId);
   }
   const confirmed = new Set(confirmedWarCountryIds);
+  for (const countryId of required) {
+    const reason = warDeclarationBlock(session.state, army.ownerCountryId, countryId);
+    if (reason) return { ok: false, reason };
+  }
   const missing = [...required].sort((a, b) => a - b).filter((id) => !confirmed.has(id));
   if (missing.length) {
     return { ok: false, reason: 'War declaration required.', requiredWarCountryIds: missing };
@@ -223,11 +229,12 @@ export function issueMoveOrder(
   if (!legal || (!alreadyThere && legal.path.length < 2 && !legal.seaDestination && !anchoredOffshore)) {
     return { ok: false, reason: 'No legal route to that location.' };
   }
-  for (const countryId of required) setRelation(session.state, army.ownerCountryId, countryId, 'war');
+  for (const countryId of required) declareTreatyWar(session.state, army.ownerCountryId, countryId, session.wallTimeMs);
   const edge = occupiedEdge(session, army);
   army.edge = edge;
   if (alreadyThere && target?.kind !== 'army') {
     army.order = null;
+    army.suspendedOrder = null;
     if (army.status === 'moving') army.status = 'idle';
     return { ok: true, nodes: 0 };
   }
@@ -236,6 +243,7 @@ export function issueMoveOrder(
     target ?? { kind: 'position', x: destX, z: destZ },
     legal.roadDestination,
     legal.seaDestination,
+    session.state.nextOrderId++,
   );
   return { ok: true, nodes: legal.path.length - 1 };
 }

@@ -323,6 +323,10 @@ export class ArmyOverlays {
 
   }
 
+  navalHullRadius(kind: number): number | undefined {
+    return this.landUnits.find(unit => unit.kind === kind)?.model?.hullRadius;
+  }
+
   drawRoutes(pass: GPURenderPassEncoder, drawCopies: DrawCopies): void {
     if (this.routeLines && this.routeLines.count > 0) {
       pass.setBindGroup(1, this.routeLines.bindGroup);

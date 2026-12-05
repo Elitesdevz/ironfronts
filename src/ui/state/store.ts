@@ -10,7 +10,11 @@
  */
 
 import type { FrameRateCap, QualityLevel } from '../../graphics/quality';
-import { initialTechnologyLevels, TECHNOLOGY_BRANCHES, type TechnologyBranch } from '../../game/technology-branches';
+import { initialTechnologyLevels, TECHNOLOGY_BRANCHES, type TechnologyBranch, type UnitTechnologyBranch } from '../../game/technology-branches';
+import type { ProvinceBuildings } from '../../game/state/game-state';
+import type { PlayerProjection } from '@ironfronts/protocol';
+import type { Treaty, TreatyKind, TreatyQuotes } from '../../game/treaty-rules';
+import type { UnitCategory } from '../../game/units/unit-types';
 
 export type { TechnologyBranch } from '../../game/technology-branches';
 
@@ -39,6 +43,7 @@ export interface ResourceLine {
   readonly delta?: number | null;
   readonly production?: number;
   readonly stockpileCap?: number;
+  readonly marketReserved?: number;
   readonly upkeep?: number;
   readonly coverage?: number;
   readonly reserveHours?: number | null;
@@ -71,6 +76,27 @@ export interface QueueItem {
   readonly progress: number;
   /** Estimated real seconds left at the current simulation speed. */
   readonly etaSeconds: number;
+  readonly paused?: boolean;
+}
+
+export interface ProvinceWorkOption {
+  readonly id: string;
+  readonly name: string;
+  readonly costLabel: string;
+  readonly costItems: readonly { readonly resource: TradeResourceKey; readonly amount: number }[];
+  readonly affordable: boolean;
+  readonly available: boolean;
+  readonly reason?: string;
+  /** Estimated real seconds of work once this order starts. */
+  readonly etaSeconds?: number;
+}
+
+export interface ProvinceTrainingOption extends ProvinceWorkOption {
+  readonly category: UnitCategory;
+}
+
+export interface ProvinceBuildingOption extends ProvinceWorkOption {
+  readonly targetTier?: number;
 }
 
 export interface SelectedProvince {
@@ -89,43 +115,16 @@ export interface SelectedProvince {
   /** Province has sea access (drives the water / naval marker). */
   readonly coastal?: boolean;
   /** Production facilities standing in this province (own provinces only). */
-  readonly buildings?: {
-    readonly barracks: number;
-    readonly tankPlant: number;
-    readonly ordnance: number;
-    readonly missileSite: number;
-    readonly industry?: number;
-  } | null;
+  readonly buildings?: Readonly<ProvinceBuildings> | null;
   /** Units this province could ever build here. Locked ones (missing building)
    *  and unaffordable ones are both included (rendered disabled) so the
    *  player can see what exists and why it's out of reach right now. */
-  readonly producible?: readonly {
-    readonly id: string;
-    readonly name: string;
-    /** Accessible/tooltip-fallback text only — render `costItems` (icon + number) to sighted users. */
-    readonly costLabel: string;
-    readonly costItems: readonly { readonly resource: TradeResourceKey; readonly amount: number }[];
-    readonly affordable: boolean;
-    readonly available: boolean;
-    readonly reason?: string;
-  }[];
+  readonly producible?: readonly ProvinceTrainingOption[];
   /** Current production queue, own provinces only. Only the head order (index
    *  0) is actively being worked and carries live progress/eta. */
   readonly queue?: readonly QueueItem[];
-  /** Buildings this own urban province could ever take. Locked ones (already
-   *  built/queued/unavailable here) and unaffordable ones are both included
-   *  (rendered disabled) so the cost/reason is visible before it can be met. */
-  readonly buildable?: readonly {
-    readonly id: string;
-    readonly name: string;
-    /** Accessible/tooltip-fallback text only — render `costItems` (icon + number) to sighted users. */
-    readonly costLabel: string;
-    readonly costItems: readonly { readonly resource: TradeResourceKey; readonly amount: number }[];
-    readonly affordable: boolean;
-    readonly available: boolean;
-    readonly reason?: string;
-    readonly targetTier?: number;
-  }[];
+  /** Catalogue with the server's placement, eligibility, and affordability. */
+  readonly buildable?: readonly ProvinceBuildingOption[];
   /** Buildings currently under construction here, own provinces only. Only the
    *  head order (index 0) is actively being worked. */
   readonly construction?: readonly QueueItem[];
@@ -141,7 +140,7 @@ export type NavId =
 
 export type SidePanelId = 'diplomacy' | 'research' | 'trade';
 /** Tabs include future presentation-only services that have no server branch yet. */
-export type TechnologyCategory = Exclude<TechnologyBranch, 'battleship' | 'destroyer'> | 'airforce';
+export type TechnologyCategory = Exclude<UnitTechnologyBranch, 'battleship' | 'destroyer'> | 'training' | 'airforce';
 
 interface TechnologyQuote {
   readonly etaSeconds: number;
@@ -152,7 +151,7 @@ interface TechnologyQuote {
 
 export interface TechnologyView {
   readonly levels: Record<TechnologyBranch, number>;
-  readonly slots: ReadonlyArray<{ readonly branch: TechnologyBranch; readonly targetLevel: number; readonly progress: number; readonly etaSeconds: number } | null>;
+  readonly slots: ReadonlyArray<{ readonly branch: TechnologyBranch; readonly targetLevel: number; readonly progress: number; readonly etaSeconds: number; readonly label?: string } | null>;
   readonly quotes: Record<TechnologyBranch, TechnologyQuote>;
   /** Complete level catalogue, so locked/future nodes still disclose price and duration. */
   readonly levelQuotes: Record<TechnologyBranch, ReadonlyArray<TechnologyQuote & { readonly level: number }>>;
@@ -172,6 +171,7 @@ export interface DiplomacyCountryView {
   readonly unreadCount?: number;
   /** Pending proposals from this country that require the player's answer. */
   readonly incomingProposalCount?: number;
+  readonly treatyKinds?: readonly TreatyKind[];
 }
 
 export interface DiplomacyMessageView {
@@ -221,6 +221,9 @@ export interface DiplomacyView {
   readonly messages: readonly DiplomacyMessageView[];
   readonly proposals: readonly DiplomacyProposalView[];
   readonly tradeProposals: readonly TradeProposalView[];
+  readonly treaties?: readonly Treaty[];
+  readonly treatyQuotes?: TreatyQuotes;
+  readonly viewerName?: string;
   readonly busy: DiplomacyBusyAction | null;
   readonly feedback: string | null;
 }
@@ -247,7 +250,7 @@ export interface GameNotification {
 
 export type CombatStatus = 'idle' | 'moving' | 'engaged' | 'retreating';
 export type ArmyActivityKind = 'holding' | 'moving' | 'embarking' | 'atSea'
-  | 'disembarking' | 'combat' | 'retreating';
+  | 'disembarking' | 'combat' | 'retreating' | 'delayed';
 
 export interface ArmyUnitGroupView {
   readonly camouflageLevel?: number;
@@ -309,6 +312,8 @@ export interface ArmyStackView {
   readonly activitySampledAtEpochMs?: number;
   /** Current movement-leg estimate, when the army is marching. */
   readonly arrivalSeconds?: number;
+  readonly delayActive?: boolean;
+  readonly delayedArrivalEpochMs?: number;
   /** 0..1 progress through the current movement leg. */
   readonly movementProgress?: number;
   readonly dailyProduction?: import('@ironfronts/protocol').ProvinceDailyProduction;
@@ -322,6 +327,7 @@ export interface ArmyStackView {
   readonly combatSpeed?: number;
   readonly resourceSpeed?: number;
   readonly upgrading?: boolean;
+  readonly canUpgrade?: boolean;
   readonly canMove?: boolean;
   /** Specific explanation shown when movement is unavailable. */
   readonly moveDisabledReason?: string;
@@ -329,6 +335,8 @@ export interface ArmyStackView {
   readonly canRetreat?: boolean;
   readonly canSplit?: boolean;
   readonly canStop?: boolean;
+  readonly canDelay?: boolean;
+  readonly delayDisabledReason?: string;
   readonly supply?: {
     readonly capacity: number;
     readonly current: number;
@@ -365,6 +373,18 @@ export interface ArmyStackView {
   } | null;
 }
 
+export interface CombinedArmyView extends Omit<ArmyStackView, 'id'> {
+  readonly kind: 'group';
+  readonly armyIds: readonly string[];
+  readonly troopCount: number;
+  readonly shipCount: number;
+  readonly mixedStance: boolean;
+  readonly canSetStance: boolean;
+  readonly canUpgrade: boolean;
+}
+
+export type ArmySelectionView = ArmyStackView | CombinedArmyView;
+
 export interface StrategicUiState {
   readonly phase: UiPhase;
   readonly playerCountry: PlayerCountry | null;
@@ -373,12 +393,16 @@ export interface StrategicUiState {
   readonly weather: WeatherState;
   readonly resources: readonly ResourceLine[];
   readonly selectedProvince: SelectedProvince | null;
-  readonly selectedArmy: ArmyStackView | null;
+  readonly selectedArmy: ArmySelectionView | null;
   readonly notifications: readonly GameNotification[];
   /** One non-modal command drawer at a time; the map remains visible behind it. */
   readonly activeSidePanel: SidePanelId | null;
   readonly diplomacy: DiplomacyView;
-  readonly market: { readonly busy: boolean; readonly feedback: string | null };
+  readonly market: {
+    readonly viewerCountryId: number | null;
+    readonly orders: NonNullable<PlayerProjection['marketOrders']>;
+    readonly summary: NonNullable<PlayerProjection['marketSummary']>;
+  };
   readonly quality: QualityLevel;
   /** 0 = uncapped. Battery-saving opt-in, independent of graphics quality. */
   readonly frameRateCap: FrameRateCap;
@@ -427,7 +451,7 @@ export function createInitialState(overrides: Partial<StrategicUiState> = {}): S
       busy: null,
       feedback: null,
     },
-    market: { busy: false, feedback: null },
+    market: { viewerCountryId: null, orders: {}, summary: { prices: {}, history: [] } },
     quality: 'high',
     frameRateCap: 0,
     effectiveRenderScale: 1,

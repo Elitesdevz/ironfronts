@@ -13,20 +13,25 @@ import { nearestRoadPosition, type LandGraph } from '../movement/graph';
 import { routeFromArmy } from '../movement/position';
 import { combinedGraph } from '../movement/naval';
 import { computeArmyVisibility } from '../visibility';
-import { relationOf, setRelation } from '../game-state';
+import { relationOf } from '../game-state';
+import { activeTreaty } from '../diplomacy/treaty-effects';
+import { declareTreatyWar, warDeclarationBlock } from '../diplomacy/war';
 import { wrappedDistance } from '../geometry';
 import type { AttackCommand, CommandResult } from './types';
 import { invasionEdgeAllowed, movementEdgeAllowed } from '../movement/policy';
 import { canAiEnterProvince, canAiTakeSeaRoute } from '../ai/invasion-policy';
 import { movementEdgeTravelCost } from '../movement/speed';
 import { combatDomain } from '../naval/transport';
+import { PROVINCE_CAPTURE_RADIUS } from '../combat/constants';
 
 function reachableProvinceNode(
-  ctx: SimContext, army: ArmyStack, provinceId: number, targetX: number, targetZ: number,
+  ctx: SimContext, army: ArmyStack, provinceId: number, targetX: number, targetZ: number, maxDistance = Infinity,
 ): ({ x: number; z: number } & ExactMoveGoal) | CommandResult {
   const nodes: number[] = [];
   for (let node = 0; node < ctx.graph.nodeCount; node += 1) {
-    if (ctx.world.provinceAt(ctx.graph.nodeX[node], ctx.graph.nodeZ[node]) === provinceId) nodes.push(node);
+    const x = ctx.graph.nodeX[node], z = ctx.graph.nodeZ[node];
+    if (wrappedDistance(x, z, targetX, targetZ, ctx.world.width) <= maxDistance
+      && (Number.isFinite(maxDistance) || ctx.world.provinceAt(x, z) === provinceId)) nodes.push(node);
   }
   if (!nodes.length) return { ok: false, reason: 'Target is not reachable.' };
   nodes.sort((a, b) => wrappedDistance(
@@ -82,9 +87,6 @@ export function issueAttack(ctx: SimContext, command: AttackCommand): CommandRes
     if (hasClickPoint && ctx.world.provinceAt(destinationX, destinationZ) !== provinceId) {
       return { ok: false, reason: 'Attack point does not belong to that province.' };
     }
-    // You cannot order a strike on ground you already hold. The client normally
-    // routes a right-click on own territory to a plain move; this is the
-    // server-side backstop for a modified or out-of-sync client.
     if ((ctx.state.provinceOwners[province.id] ?? 0) === army.ownerCountryId) {
       return { ok: false, reason: 'You already hold that province — move there instead.' };
     }
@@ -92,26 +94,29 @@ export function issueAttack(ctx: SimContext, command: AttackCommand): CommandRes
     if (provinceOwner > 0 && relationOf(ctx.state, army.ownerCountryId, provinceOwner) === 'allied') {
       return { ok: false, reason: 'That province belongs to an ally — move there instead.' };
     }
+    const protectedByTreaty = provinceOwner > 0 ? warDeclarationBlock(ctx.state, army.ownerCountryId, provinceOwner) : undefined;
+    if (protectedByTreaty) return { ok: false, reason: protectedByTreaty };
     if (!canAiEnterProvince(ctx, army.ownerCountryId, provinceId)) {
       return { ok: false, reason: 'Invasion beyond the core border is restricted.' };
     }
-    const centerClick = hasClickPoint && wrappedDistance(
+    const centerClick = !hasClickPoint || wrappedDistance(
       destinationX, destinationZ, province.center[0], province.center[1], ctx.world.width,
     ) <= 0.01;
     const merged = combinedGraph(ctx.graph);
-    const exactRoad = hasClickPoint && !centerClick
+    const centerNode = centerClick ? reachableProvinceNode(ctx, army, province.id, destinationX, destinationZ, PROVINCE_CAPTURE_RADIUS) : null;
+    const exactRoad = !centerNode || 'ok' in centerNode
       ? nearestRoadPosition(
-        ctx.graph, destinationX, destinationZ, 600, -1,
+        ctx.graph, destinationX, destinationZ, centerClick ? PROVINCE_CAPTURE_RADIUS : 600, -1,
         (x, z) => ctx.world.provinceAt(x, z) === province.id,
       ) ?? nearestRoadPosition(
-        merged, destinationX, destinationZ, 600, -1,
+        merged, destinationX, destinationZ, centerClick ? PROVINCE_CAPTURE_RADIUS : 600, -1,
         (x, z) => ctx.world.provinceAt(x, z) === province.id,
       ) : null;
-    const destination = exactRoad
+    const destination = centerNode && !('ok' in centerNode) ? centerNode : exactRoad
       ? { graph: ctx.graph.component[army.graphNodeId] === ctx.graph.component[exactRoad.from]
           ? ctx.graph : merged,
         roadPosition: exactRoad, x: exactRoad.x, z: exactRoad.z }
-      : reachableProvinceNode(ctx, army, province.id, destinationX, destinationZ);
+      : centerNode ?? reachableProvinceNode(ctx, army, province.id, destinationX, destinationZ);
     if ('ok' in destination) return destination;
     return issueMoveOrder(
       ctx, army.id, destination.x, destination.z, 'attack',
@@ -125,13 +130,17 @@ export function issueAttack(ctx: SimContext, command: AttackCommand): CommandRes
   const target = ctx.state.armies[command.target.armyId];
   if (!target) return { ok: false, reason: 'No valid hostile force.' };
   if (target.ownerCountryId === army.ownerCountryId) return { ok: false, reason: 'That is one of your own forces.' };
+  const contact = computeArmyVisibility(ctx.state, ctx.world, army.ownerCountryId).get(target.id);
+  // A contact can be targeted without revealing its detailed composition.
+  if (!contact || contact === 'hidden') return { ok: false, reason: 'No valid hostile force.' };
   if (relationOf(ctx.state, army.ownerCountryId, target.ownerCountryId) === 'allied') {
     return { ok: false, reason: 'That is an allied force.' };
   }
-  const contact = computeArmyVisibility(ctx.state, ctx.world, army.ownerCountryId).get(target.id);
-  // Any currently detected contact can be targeted. Its detailed composition
-  // remains redacted by the projection, but its map position is actionable.
-  if (!contact || contact === 'hidden') return { ok: false, reason: 'No valid hostile force.' };
+  if (activeTreaty(ctx.state, army.ownerCountryId, target.ownerCountryId, 'ceasefire')) {
+    return { ok: false, reason: 'This force is protected by a ceasefire.' };
+  }
+  const reason = warDeclarationBlock(ctx.state, army.ownerCountryId, target.ownerCountryId);
+  if (reason) return { ok: false, reason };
   const required = relationOf(ctx.state, army.ownerCountryId, target.ownerCountryId) === 'war'
     ? [] : [target.ownerCountryId];
   const distance = wrappedDistance(army.x, army.z, target.x, target.z, ctx.world.width);
@@ -157,7 +166,7 @@ export function issueAttack(ctx: SimContext, command: AttackCommand): CommandRes
       if (!goal) return {ok:false,reason:'The target is too far inland for this fleet.'};
       result = issueFleetMove(ctx,army,goal.x,goal.z,'attack',{kind:'army',armyId:target.id,lastKnownX:target.x,lastKnownZ:target.z});
     }
-    if (result.ok) for (const id of required) setRelation(ctx.state,army.ownerCountryId,id,'war');
+    if (result.ok) for (const id of required) declareTreatyWar(ctx.state, army.ownerCountryId, id, ctx.wallTimeMs);
     return result;
   }
   if (combatDomain(target) === 'naval') {
@@ -165,7 +174,7 @@ export function issueAttack(ctx: SimContext, command: AttackCommand): CommandRes
     if (distance > range) return {ok:false,reason:'Naval target is beyond coastal combat/artillery range.'};
     if (required.some((id) => !command.confirmedWarCountryIds?.includes(id))) return {ok:false,reason:'War declaration required.',requiredWarCountryIds:required};
     if (army.order || army.status !== 'idle') return {ok:false,reason:'Stop before firing at a naval target.'};
-    for (const id of required) setRelation(ctx.state,army.ownerCountryId,id,'war');
+    for (const id of required) declareTreatyWar(ctx.state, army.ownerCountryId, id, ctx.wallTimeMs);
     army.navalTargetArmyId = target.id;
     if (army.units.some(group=>unitType(group.typeId).engagementRange > 0)) army.artillery = {targetArmyId:target.id,manualTarget:true};
     return {ok:true};
@@ -182,7 +191,7 @@ export function issueAttack(ctx: SimContext, command: AttackCommand): CommandRes
     if (required.some((id) => !command.confirmedWarCountryIds?.includes(id))) {
       return { ok: false, reason: 'War declaration required.', requiredWarCountryIds: required };
     }
-    for (const id of required) setRelation(ctx.state, army.ownerCountryId, id, 'war');
+    for (const id of required) declareTreatyWar(ctx.state, army.ownerCountryId, id, ctx.wallTimeMs);
     army.artillery!.targetArmyId = target.id;
     army.artillery!.manualTarget = true;
     return { ok: true };

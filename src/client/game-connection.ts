@@ -401,7 +401,7 @@ export class GameConnection extends EventTarget {
   setDevWeather(mode: 'automatic' | 'forced-clear' | 'forced-rain'): void {
     this.send({ type: 'devSetWeather', mode });
   }
-  devCheatBuild(provinceId: number, buildingId: 'barracks' | 'tankPlant' | 'ordnance' | 'missileSite' | 'industry', level: number): void {
+  devCheatBuild(provinceId: number, buildingId: import('../game/building-ids').BuildingId, level: number): void {
     this.send({ type: 'devCheatBuild', provinceId, buildingId, level });
   }
   devCheatSpawnUnit(provinceId: number, countryId: number, unitTypeId: string): void {

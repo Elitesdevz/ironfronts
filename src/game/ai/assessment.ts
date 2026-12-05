@@ -9,7 +9,7 @@
 
 import type { SimContext } from '../sim-context';
 import type { GameState } from '../game-state';
-import { relationOf } from '../game-state';
+import { areHostile } from '../diplomacy/treaty-effects';
 import type { ArmyStack } from '../units/army';
 import type { WorldProvince } from '../world-data';
 import { wrappedDistance } from '../geometry';
@@ -33,7 +33,6 @@ export interface AiMemory {
   /** country id -> game-hour of its last strategic strike. */
   readonly lastStrikeHours: Map<number, number>;
   /** country id -> game-hour of its last peace proposal. */
-  readonly lastPeaceOfferHours: Map<number, number>;
   /** province id -> its road-graph node (resolved once, then reused). */
   readonly provinceNodes: Map<number, number>;
 }
@@ -46,7 +45,6 @@ export function aiMemory(state: GameState): AiMemory {
     memory = {
       baselineProvinces: new Map(),
       lastStrikeHours: new Map(),
-      lastPeaceOfferHours: new Map(),
       provinceNodes: new Map(),
     };
     MEMORY.set(state, memory);
@@ -177,7 +175,7 @@ export function assess(
 
   const enemyIds = new Set<number>();
   for (const other of Object.values(state.countries)) {
-    if (other.id !== countryId && relationOf(state, countryId, other.id) === 'war') {
+    if (other.id !== countryId && areHostile(state, countryId, other.id)) {
       enemyIds.add(other.id);
     }
   }

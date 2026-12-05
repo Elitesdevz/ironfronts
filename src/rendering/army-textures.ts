@@ -1,7 +1,7 @@
 
 const ARMY_MARKER_PLATE_URL = new URL('../ui/assets/skins/army-counter-cartouche.png', import.meta.url).href;
 const ARMY_ROSTER_PLATE_URL = new URL('../ui/assets/skins/army-roster-plaque.png', import.meta.url).href;
-const ARMY_UNIT_SILHOUETTES_URL = new URL('../ui/assets/army-unit-silhouettes.png', import.meta.url).href;
+export const ARMY_UNIT_SILHOUETTES_URL = new URL('../ui/assets/army-unit-silhouettes.png', import.meta.url).href;
 
 export async function loadArmyMarkerPlateTexture(device: GPUDevice): Promise<GPUTexture> {
   try {
@@ -54,7 +54,7 @@ export async function loadArmyUnitSilhouettesTexture(device: GPUDevice): Promise
     bitmap.close();
     return texture;
   } catch (error) {
-    console.warn('Could not load army silhouettes; using an opaque fallback.', error);
+    console.warn('Could not load army silhouettes.', error);
     const texture = device.createTexture({
       label: 'army silhouette fallback',
       size: [1, 1],
@@ -62,7 +62,7 @@ export async function loadArmyUnitSilhouettesTexture(device: GPUDevice): Promise
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
     });
     device.queue.writeTexture(
-      { texture }, new Uint8Array([246, 241, 218, 255]),
+      { texture }, new Uint8Array(4),
       { bytesPerRow: 4, rowsPerImage: 1 }, [1, 1],
     );
     return texture;

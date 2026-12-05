@@ -54,6 +54,9 @@ export type QueuedArmyOrder =
   | { kind: 'attackArmy'; targetArmyId: string };
 
 export interface MoveOrder {
+  /** Changes only when a new movement order replaces this one. */
+  readonly serial?: number;
+  wait?: import('../movement/delay').MovementWait;
   /** Ordered land movement-graph node ids still to traverse (current target first). */
   readonly path: number[];
   /** World-space destination (the last node's position), for marker/HUD. */

@@ -3,6 +3,8 @@ import {
   type DiplomacyMessage, type DiplomacyProposal, type GameState,
 } from './game-state';
 import type { CommandResult } from './commands/types';
+import { declareTreatyWar, warDeclarationBlock } from './diplomacy/war';
+import { activeTreaty } from './diplomacy/treaty-effects';
 
 export const MAX_DIPLOMACY_MESSAGE_LENGTH = 500;
 export const MAX_DIPLOMACY_MESSAGES_PER_PAIR = 50;
@@ -36,12 +38,13 @@ export function validatePlayerRecipient(
   return null;
 }
 
-export function nextRecordId(state: GameState, prefix: 'message' | 'proposal' | 'trade'): string {
+export function nextRecordId(state: GameState, prefix: 'message' | 'proposal' | 'trade' | 'treaty'): string {
   if (state.nextDiplomacyId === undefined) {
     const ids = [
       ...Object.keys(state.diplomacyMessages ?? {}),
       ...Object.keys(state.diplomacyProposals ?? {}),
       ...Object.keys(state.resourceTradeProposals ?? {}),
+      ...Object.keys(state.treaties ?? {}),
     ];
     state.nextDiplomacyId = ids.reduce((next, id) => {
       const suffix = Number(id.slice(id.lastIndexOf('-') + 1));
@@ -145,6 +148,10 @@ export function respondDiplomacy(
   if (!state.countries[respondingCountryId] || !isAlive(state, respondingCountryId)) {
     return { ok: false, reason: 'Your country is unavailable.' };
   }
+  if (accept && (activeTreaty(state, proposal.fromCountryId, proposal.toCountryId, 'ceasefire')
+    || activeTreaty(state, proposal.fromCountryId, proposal.toCountryId, 'alliance'))) {
+    return { ok: false, reason: 'Respond through the treaty channel.' };
+  }
   if (accept && (!state.countries[proposal.fromCountryId] || !isAlive(state, proposal.fromCountryId))) {
     return { ok: false, reason: 'Proposing country is unavailable.' };
   }
@@ -166,7 +173,11 @@ export function declareWar(
 ): CommandResult {
   const invalid = validateCountries(state, fromCountryId, toCountryId);
   if (invalid) return invalid;
-  setRelation(state, fromCountryId, toCountryId, 'war');
+  if (activeTreaty(state, fromCountryId, toCountryId, 'ceasefire')) return { ok: false, reason: 'This war is under a ceasefire.' };
+  const reason = warDeclarationBlock(state, fromCountryId, toCountryId);
+  if (reason) return { ok: false, reason };
+  if (relationOf(state, fromCountryId, toCountryId) === 'war') setRelation(state, fromCountryId, toCountryId, 'war');
+  else declareTreatyWar(state, fromCountryId, toCountryId);
   trimProposalHistory(state, fromCountryId, toCountryId);
   return { ok: true };
 }
@@ -179,6 +190,7 @@ export function endAlliance(
   if (relationOf(state, fromCountryId, toCountryId) !== 'allied') {
     return { ok: false, reason: 'Countries are not allied.' };
   }
+  if (activeTreaty(state, fromCountryId, toCountryId, 'alliance')) return { ok: false, reason: 'Cancel the alliance treaty through diplomacy.' };
   setRelation(state, fromCountryId, toCountryId, 'peace');
   return { ok: true };
 }

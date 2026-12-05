@@ -1,13 +1,13 @@
 import { mayInitiateCombat, revealFiringArmy } from './targeting';
 import { SpatialIndex } from '../spatial-index';
 import type { BattleFrontSideState, BattleFrontState, BattleRole } from '../game-state';
-import { relationOf } from '../game-state';
+import { areHostile } from '../diplomacy/treaty-effects';
 import type { SimContext } from '../sim-context';
 import type { ArmyStack } from '../units/army';
 import { ensureArmyRuntimeState, stackHp, stackMaxHp } from '../units/army';
 import { wrappedDistance } from '../geometry';
 import { stanceModifiers } from './stance';
-import { COMBAT_SNAP } from './constants';
+import { BATTLE_FRONT_RADIUS, LAND_CONTACT_RADIUS } from './constants';
 import { provinceAtPoint } from './location';
 import type { CombatEvent } from './events';
 import { armyParticipatesInFront } from './membership';
@@ -47,6 +47,8 @@ export function sideHpRetreatThreshold(session: SimContext, side: BattleFrontSid
 }
 
 function roleOf(army: ArmyStack, provinceId: number | null): BattleRole {
+  // Movement keeps the wait until this integration slice can actually advance the order.
+  if (army.order?.wait) return 'defense';
   if (provinceId !== null
     && (army.order === null || army.status === 'idle')) return 'defense';
   return army.status === 'moving' ? 'attack' : 'defense';
@@ -114,9 +116,9 @@ function contactLocation(session: SimContext, a: ArmyStack, b: ArmyStack): Conta
 function sameContact(session: SimContext, front: BattleFrontState, contact: ContactLocation): boolean {
   if (front.edgeId !== undefined && contact.edgeId !== undefined) {
     return front.edgeId === contact.edgeId
-      && Math.abs((front.distanceAlongEdge ?? 0) - (contact.distanceAlongEdge ?? 0)) <= COMBAT_SNAP;
+      && Math.abs((front.distanceAlongEdge ?? 0) - (contact.distanceAlongEdge ?? 0)) <= BATTLE_FRONT_RADIUS;
   }
-  return wrappedDistance(front.x, front.z, contact.x, contact.z, session.world.width) <= COMBAT_SNAP;
+  return wrappedDistance(front.x, front.z, contact.x, contact.z, session.world.width) <= BATTLE_FRONT_RADIUS;
 }
 
 function joinArmy(army: ArmyStack, frontId: string): void {
@@ -237,10 +239,10 @@ export function detectEngagements(session: SimContext, events: CombatEvent[], co
   for (let i = 0; i < armies.length; i += 1) {
     const a = armies[i];
     if (!canEnterCloseCombat(a)) continue;
-    for (const b of index.query(a.x,a.z,COMBAT_SNAP + CONTACT_EPSILON)) {
+    for (const b of index.query(a.x,a.z,LAND_CONTACT_RADIUS + CONTACT_EPSILON)) {
       if (order.get(b.id)! <= i) continue;
       if (!canEnterCloseCombat(b) || a.ownerCountryId === b.ownerCountryId) continue;
-      if (relationOf(session.state, a.ownerCountryId, b.ownerCountryId) !== 'war') continue;
+      if (!areHostile(session.state, a.ownerCountryId, b.ownerCountryId)) continue;
       if (!armiesInContact(a, b, session.world.width)) continue;
       if (!mayInitiateCombat(session, a, b) && !mayInitiateCombat(session, b, a)) continue;
       revealFiringArmy(session, a); revealFiringArmy(session, b);
@@ -287,7 +289,8 @@ export function cleanupFronts(session: SimContext, events: CombatEvent[]): void 
   for (const front of Object.values(session.state.battleFronts)) {
     front.sideA.armyIds = front.sideA.armyIds.filter((id) => Boolean(session.state.armies[id]));
     front.sideB.armyIds = front.sideB.armyIds.filter((id) => Boolean(session.state.armies[id]));
-    if (front.sideA.armyIds.length > 0 && front.sideB.armyIds.length > 0) continue;
+    const hostile = areHostile(session.state, front.sideA.countryId, front.sideB.countryId);
+    if (hostile && front.sideA.armyIds.length > 0 && front.sideB.armyIds.length > 0) continue;
     for (const armyId of [...front.sideA.armyIds, ...front.sideB.armyIds]) {
       const army = session.state.armies[armyId];
       if (army) {
@@ -300,7 +303,7 @@ export function cleanupFronts(session: SimContext, events: CombatEvent[]): void 
       battle.frontIds = battle.frontIds.filter((id) => id !== front.id);
       if (battle.frontIds.length === 0) delete session.state.battles[battle.id];
     }
-    const survivorCountryId = front.sideA.armyIds.length > 0 ? front.sideA.countryId
+    const survivorCountryId = !hostile ? null : front.sideA.armyIds.length > 0 ? front.sideA.countryId
       : front.sideB.armyIds.length > 0 ? front.sideB.countryId : null;
     events.push({
       kind: 'battleEnded', attacker: front.sideA.countryId, defender: front.sideB.countryId,

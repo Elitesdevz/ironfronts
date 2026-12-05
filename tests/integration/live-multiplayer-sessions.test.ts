@@ -5,6 +5,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { WebSocket } from 'ws';
+import { createGameSessionClient } from '@elitedevs-org/auth/game-ticket';
+import { campaignTickets, ticketApplication } from '../../apps/server/game-auth';
 import type { AddressInfo } from 'node:net';
 import { GameRuntime } from '../../apps/game-server/src/runtime';
 import { createInternalApiServer } from '../../apps/game-server/src/internal-api';
@@ -166,8 +168,22 @@ describe('real HTTP accounts + authenticated two-player WebSocket campaign', () 
     });
     const gamePort = await listen(server);
     const clock = new AuthoritativeGameClock(() => runtime.session.state);
+    authPort = await freePort();
+    const isSessionActive = createGameSessionClient({
+      origin: `http://127.0.0.1:${authPort}`, application: ticketApplication, secret: internalSecret,
+    });
+    const usedTickets = new Set<string>();
     gateway = new GameplayGateway({
-      server, runtime, clientOrigin: origin, ticketSecret, debugControlsEnabled: false,
+      server, runtime, clientOrigin: origin, debugControlsEnabled: false,
+      tickets: campaignTickets(gameId, ticketSecret),
+      ticketAuthority: {
+        isSessionActive,
+        replay: { consume: (id) => {
+          if (usedTickets.has(id)) return false;
+          usedTickets.add(id);
+          return true;
+        } },
+      },
       world: { version: 'qa', hash: 'qa-hash', artifactHashes: {}, assetBaseUrl: origin + '/world' },
       clock, revision: () => publisher.revision,
       publishNow: () => publisher.publish(),
@@ -180,7 +196,6 @@ describe('real HTTP accounts + authenticated two-player WebSocket campaign', () 
     });
     publisher = new ProjectionPublisher(runtime, () => gateway.connections,
       (connection, message) => gateway.send(connection, message), () => 50);
-    authPort = await freePort();
     auth = spawn(process.execPath, ['--import', 'tsx', 'apps/auth-server/src/main.ts'], {
       cwd: process.cwd(), stdio: 'ignore',
       env: {
@@ -248,20 +263,34 @@ describe('real HTTP accounts + authenticated two-player WebSocket campaign', () 
     expect((await a.send({ type: 'renameArmy', armyId: aliceArmy.id, name: 'Alpha spearhead' })).ok).toBe(true);
     expect(runtime.session.state.armies[aliceArmy.id].name).toBe('Alpha spearhead');
 
-    expect((await a.send({ type: 'proposeDiplomacy', targetCountryId: 2, proposal: 'alliance' })).ok).toBe(true);
-    const proposal = Object.values(runtime.session.state.diplomacyProposals ?? {}).find((item) => item.status === 'pending')!;
-    expect((await b.send({ type: 'respondDiplomacy', proposalId: proposal.id, accept: true })).ok).toBe(true);
+    const proposed = await a.send({
+      type: 'proposeTreaty', targetCountryId: 2, name: 'Trade corridor', durationDays: 2,
+      articles: { from: [{ kind: 'rightOfWay' }], to: [] },
+    });
+    expect(proposed.ok).toBe(true);
+    const treaty = Object.values(runtime.session.state.treaties ?? {}).find((item) => item.status === 'pending')!;
+    expect((await b.send({ type: 'respondTreaty', treatyId: treaty.id, action: 'accept' })).ok).toBe(true);
 
-    const first = runtime.session.state.countries[1].stockpile;
-    const beforeFunds = first.funds;
+    const seller = runtime.session.state.countries[2].stockpile;
+    seller.oil = 10;
+    expect((await b.send({ type: 'marketPlaceOrder', side: 'sell', resource: 'oil', amount: 2, priceCents: 1000 })).ok).toBe(true);
+    const sellOrder = Object.values(runtime.session.state.market?.orders ?? {}).find((order) => order.countryId === 2)!;
+    const buyer = runtime.session.state.countries[1].stockpile;
+    const beforeFunds = buyer.funds;
+    const sellerFunds = seller.funds;
+    const fill = { type: 'marketFillOrder', orderId: sellOrder.id, amount: 1 };
     const tradeId = 'stable-test-market-trade-id';
-    const ack = await a.send({ type: 'marketTrade', action: 'buy', resource: 'oil', amount: 1 }, tradeId);
-    expect(ack.ok).toBe(true);
-    const fundsAfter = first.funds;
-    expect(fundsAfter).toBe(beforeFunds - 10);
-    expect((await a.send({ type: 'marketTrade', action: 'buy', resource: 'oil', amount: 1 }, tradeId)).ok).toBe(true);
-    expect(first.funds).toBe(fundsAfter); // same ID cannot double-charge on replay
+    expect((await a.send(fill, tradeId)).ok).toBe(true);
+    expect(buyer.funds).toBe(beforeFunds - 10);
+    expect(seller.funds).toBe(sellerFunds + 9);
+    expect((await a.send(fill, tradeId)).ok).toBe(true);
+    expect(buyer.funds).toBe(beforeFunds - 10);
+    expect(runtime.session.state.market?.orders?.[sellOrder.id].remaining).toBe(1);
 
+    expect((await a.send({ type: 'proposeTreaty', targetCountryId: 2, durationDays: 2,
+      articles: { from: [{ kind: 'defensivePact' }], to: [] } })).ok).toBe(true);
+    const pending = Object.values(runtime.session.state.treaties ?? {}).find((item) => item.status === 'pending')!;
+    expect((await a.send({ type: 'respondTreaty', treatyId: pending.id, action: 'withdraw' })).ok).toBe(true);
     expect((await a.send({ type: 'declareWar', targetCountryId: 2 })).ok).toBe(true);
     for (let step = 0; step < 60; step++) runtime.tick(1 / 3600);
     expect(runtime.session.gameTimeHours).toBeGreaterThan(0);

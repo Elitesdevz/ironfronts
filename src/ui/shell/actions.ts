@@ -1,8 +1,7 @@
 import type { FrameRateCap, QualityLevel } from '../../graphics/quality';
 import type { ArmyPanelCommand } from '../army';
-import type { MarketResource } from '../trade-panel';
-import type { MapMode, NavId, TechnologyBranch, TradeLegView } from '../ui-state';
-import type { ProvinceQueueKind } from '@ironfronts/protocol';
+import type { MapMode, NavId, TechnologyBranch } from '../ui-state';
+import type { MarketCommandPayload, ProvinceQueueKind, TreatyCommandPayload } from '@ironfronts/protocol';
 
 export interface GameUiActions {
   setMapMode(mode: MapMode): void;
@@ -12,15 +11,11 @@ export interface GameUiActions {
   navSelect(id: NavId): void;
   selectDiplomacyCountry(countryId: number): void;
   sendDiplomaticMessage(countryId: number, body: string): void;
-  proposeAlliance(countryId: number): void;
-  offerPeace(countryId: number): void;
-  declareWar(countryId: number): void;
-  endAlliance(countryId: number): void;
-  respondDiplomacy(proposalId: string, accept: boolean): void;
-  proposeResourceTrade(countryId: number, offer: TradeLegView, request: TradeLegView): void;
+  submitTreaty(command: TreatyCommandPayload): Promise<{ ok: boolean; reason?: string }>;
+  declareWar(countryId: number, countryName: string): void;
+  diplomacyNow(): number;
   respondResourceTrade(proposalId: string, accept: boolean): void;
-  marketBuy(resource: MarketResource, amount: number): void;
-  marketSell(resource: MarketResource, amount: number): void;
+  marketOrder(command: MarketCommandPayload): Promise<{ ok: boolean; reason?: string }>;
   dismissNotification(id: string): void;
   togglePause(open: boolean): void;
   returnToMenu(): void;

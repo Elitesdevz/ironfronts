@@ -28,7 +28,7 @@ The client chooses Canvas 2D when the browser lacks WebGPU or when WebGPU device
 
 The fallback draws an orthographic relief map from the generated elevation, albedo, coast, and navigation fields. It loads the canonical road centerlines and draws province and country borders, waterways, towns, and NATO-style counters. WebGPU road and waterway meshes, materials, and unit models are skipped. The country label atlas and ownership, diplomatic color, fog contact, movement, and combat presentations use the same in-session data as the WebGPU view. Map modes, overlays, quality presets, frame rate caps, debug views, weather, and the civil clock are available in either backend.
 
-Drag with the left or middle mouse button to pan in Canvas 2D. Alt-drag rotates and tilts the map. Wheel, pinch, keyboard controls, selection, and right-click orders use the shared camera and campaign handlers. The flat map can pick units by their on-screen counter. If an active WebGPU device is lost, the renderer changes to Canvas 2D in place and retains the camera target, campaign, and game connection.
+Drag with the right or middle mouse button to pan. Left drag also pans in Canvas 2D, and Alt-left-drag rotates and tilts the map. Shift-click owned armies to add or remove them from the selection. Choose Move or Attack, then left-click a destination or target. While either order is armed, Shift-click queues a separate order for each eligible selected army. Right-drag can reposition the camera while the order is armed. The flat map can pick units by their on-screen counter. If an active WebGPU device is lost, the renderer changes to Canvas 2D in place and retains the camera target, campaign, and game connection.
 
 ## World representation
 

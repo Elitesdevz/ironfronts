@@ -1,22 +1,42 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { StrategyCamera } from '../../../src/rendering/camera';
 
 const root = process.cwd();
 const camera = readFileSync(path.join(root, 'src/rendering/camera.ts'), 'utf8');
 const renderer = readFileSync(path.join(root, 'src/rendering/renderer.ts'), 'utf8');
 const main = readFileSync(path.join(root, 'src/app/selection.ts'), 'utf8');
 
-/** Playtest #2 + #6: deterministic top-down spawn, and right-click issues orders. */
 describe('camera + order controls', () => {
-  it('reserves right mouse for orders and uses left drag based on the renderer', () => {
-    const start = camera.indexOf('private onPointerDown');
-    const body = camera.slice(start, camera.indexOf('private onPointerMove', start));
-    // No more `button === 2 -> orbit`.
-    expect(body).not.toContain("event.button === 2 ? 'orbit'");
-    expect(body).toContain("event.button === 0 && (!this.orthographic || event.altKey) ? 'orbit' : 'pan'");
-    // Left and middle are the only mouse buttons the camera acts on.
-    expect(body).toMatch(/button !== 0 && event\.button !== 1/);
+  it.each([false, true])('pans with the secondary button without rotating (orthographic %s)', (orthographic) => {
+    const pointer = (type: string, x: number, y: number) => Object.assign(new Event(type, { cancelable: true }), {
+      pointerType: 'mouse', pointerId: 1, button: 2, clientX: x, clientY: y,
+    });
+    const canvas = Object.assign(new EventTarget(), {
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+    });
+    const windowEvents = new EventTarget();
+    const view = new StrategyCamera();
+    if (orthographic) view.useOrthographicMap();
+    view.resize(800, 600);
+    const target = Array.from(view.target);
+    const { yaw, pitch } = view;
+
+    vi.stubGlobal('window', windowEvents);
+    try {
+      view.attach(canvas as unknown as HTMLCanvasElement);
+      canvas.dispatchEvent(pointer('pointerdown', 400, 300));
+      windowEvents.dispatchEvent(pointer('pointermove', 455, 330));
+      windowEvents.dispatchEvent(pointer('pointerup', 455, 330));
+      expect(Array.from(view.target)).not.toEqual(target);
+      expect(view.yaw).toBe(yaw);
+      expect(view.pitch).toBe(pitch);
+      expect(view.isDragging).toBe(false);
+    } finally {
+      view.detach();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('lets the orbit clamp reach the near-top-down start pitch', () => {
@@ -33,24 +53,9 @@ describe('camera + order controls', () => {
     expect(session).not.toMatch(/renderer\.focus\(x, z, distance\)\s*;/);
   });
 
-  it('right-click orders the selected army (attack detected hostile, else move)', () => {
-    expect(renderer).toContain('onMapCommand?: (clientX: number, clientY: number) => boolean');
-    expect(renderer).toMatch(/addEventListener\('contextmenu'[\s\S]{0,120}onMapCommand\?\.\(/);
-    const start = main.indexOf('function handleMapCommand(');
-    const body = main.slice(start, main.indexOf('function selectArmy(', start));
-    expect(body).toContain('if (!selectedArmyId || !session.ownsArmy(selectedArmyId)) {');
-    expect(body).toContain('session.orderAttackArmy(selectedArmyId, targetArmyId)');
-    expect(body).toContain("session.orderMove(selectedArmyId, ground[0], ground[1], 'move')");
-    // A direct order clears any half-armed targeting mode.
-    expect(body).toContain('targetingMode = null;');
-  });
-
-  it('right-click also places/clears the rally point of a selected own city when no army is selected', () => {
-    const start = main.indexOf('function handleMapCommand(');
-    const body = main.slice(start, main.indexOf('function selectArmy(', start));
-    // Right-clicking the selected city itself clears its rally point...
-    expect(body).toMatch(/clickedProvinceId === selectedProvinceId[\s\S]{0,80}session\.clearRally\(selectedProvinceId/);
-    // ...right-clicking anywhere else in owned/discovered ground sets it there.
-    expect(body).toContain('session.setRally(selectedProvinceId, ground[0], ground[1],');
+  it('routes primary clicks to gameplay and keeps the secondary button with the camera', () => {
+    expect(renderer).toMatch(/addEventListener\('pointerup'[\s\S]*?event\.button !== 0[\s\S]*?this\.onMapClick\?\.\(/);
+    expect(renderer).not.toContain("addEventListener('contextmenu'");
+    expect(main).not.toContain('handleMapCommand');
   });
 });

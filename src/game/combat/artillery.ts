@@ -3,7 +3,8 @@ import type { ArmyStack } from '../units/army';
 import { ensureArmyRuntimeState, stackUnitCount } from '../units/army';
 import { unitType } from '../units/unit-catalog';
 import { computeArmyVisibility } from '../visibility';
-import { relationOf, type GameState } from '../game-state';
+import type { GameState } from '../game-state';
+import { areHostile } from '../diplomacy/treaty-effects';
 import { wrappedDistance } from '../geometry';
 import { addDamage, applyPendingDamage, calculateDamage, type GroupRef, type PendingDamage } from './damage';
 import { removeArmyFromAllFronts } from './fronts';
@@ -16,10 +17,11 @@ const landArtilleryFire = new WeakMap<ArmyStack, { targetArmyId: string; outgoin
 
 export function activeLandArtilleryFire(state: GameState, army: ArmyStack) {
   const fire = landArtilleryFire.get(army);
-  if (!fire || army.status !== 'idle' || army.order || army.upgrade || army.navalCombatTargetArmyId
+  if (!fire || army.upgrade || army.navalCombatTargetArmyId
+    || ((army.status !== 'idle' || army.order) && !army.order?.wait)
     || army.artillery?.targetArmyId !== fire.targetArmyId) return undefined;
   const target = state.armies[fire.targetArmyId];
-  return target && !target.retreat?.protected && relationOf(state, army.ownerCountryId, target.ownerCountryId) === 'war'
+  return target && !target.retreat?.protected && areHostile(state, army.ownerCountryId, target.ownerCountryId)
     ? fire : undefined;
 }
 
@@ -41,8 +43,9 @@ export function stepArtillery(session: SimContext, dtHours: number, events: Comb
   for (const army of armies) {
     landArtilleryFire.delete(army);
     ensureArmyRuntimeState(army);
-    if (army.upgrade || army.order || closeFired.has(army.id)) continue;
-    if (army.status !== 'idle' && army.status !== 'atSea') continue;
+    if (army.upgrade || closeFired.has(army.id)) continue;
+    const waiting = army.order?.wait;
+    if (!waiting && (army.order || (army.status !== 'idle' && army.status !== 'atSea'))) continue;
     const artillery = army.units.filter((group) => unitType(group.typeId).engagementRange > 0);
     if (artillery.length === 0) continue;
     const range = Math.max(...artillery.map((group) => unitType(group.typeId).engagementRange));
@@ -54,7 +57,7 @@ export function stepArtillery(session: SimContext, dtHours: number, events: Comb
     let nearest = Infinity;
     for (const candidate of armies) {
       if (candidate.ownerCountryId === army.ownerCountryId || candidate.retreat?.protected
-        || relationOf(session.state, army.ownerCountryId, candidate.ownerCountryId) !== 'war'
+        || !areHostile(session.state, army.ownerCountryId, candidate.ownerCountryId)
         || visibility.get(candidate.id) === 'hidden') continue;
       const distance = wrappedDistance(army.x, army.z, candidate.x, candidate.z, session.world.width);
       if (distance > range) continue;

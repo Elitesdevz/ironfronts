@@ -1,4 +1,5 @@
 import type { PROTOCOL_VERSION } from './version';
+import type { BuildingId } from '../../../src/game/building-ids';
 import type { GameClockSync, PlayerProjection, PresentationCatalogs, ProjectionDelta, WorldDescriptor } from './projection';
 
 export type ServerMessage =
@@ -25,7 +26,7 @@ type LocatedEvent = EventBase & { x: number; z: number };
 type CombatCountries = { attacker: number; defender: number };
 export type FilteredEvent =
   | LocatedEvent & { kind: 'unitCompleted'; ownerCountryId: number; provinceId: number; unitTypeId: string; armyId: string }
-  | LocatedEvent & { kind: 'buildingCompleted'; ownerCountryId: number; provinceId: number; buildingId: 'barracks' | 'tankPlant' | 'ordnance' | 'missileSite' | 'industry' }
+  | LocatedEvent & { kind: 'buildingCompleted'; ownerCountryId: number; provinceId: number; buildingId: BuildingId }
   | LocatedEvent & { kind: 'capture'; provinceId: number; fromCountryId: number; toCountryId: number }
   | LocatedEvent & CombatCountries & { kind: 'engaged' | 'combatPulse' | 'retreat' | 'battleEnded'; battleId: string; frontId: string }
   | LocatedEvent & CombatCountries & { kind: 'reinforced'; battleId: string; frontId: string; armyId: string }

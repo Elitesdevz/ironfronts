@@ -67,7 +67,7 @@ describe('restored state invariants', () => {
     expect(restored.armies.a).not.toHaveProperty('extractingNodeId');
     expect(restored.constructionQueues[10]).toBeUndefined();
     expect(restored.countries[1].researchSlots).toEqual([
-      null, { branch: 'training', targetLevel: 2, progressHours: 3, totalHours: 6 },
+      null, { branch: 'barracks', targetLevel: 2, progressHours: 3, totalHours: 6, legacyFacilityUnlock: true },
     ]);
   });
 

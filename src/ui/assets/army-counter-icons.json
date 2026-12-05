@@ -1,0 +1,18 @@
+{
+  "tileSize": 96,
+  "units": [
+    "infantry",
+    "militia",
+    "armored-car",
+    "light-tank",
+    "medium-tank",
+    "artillery",
+    "battleship",
+    "destroyer",
+    "submarine",
+    "transport",
+    "commandos",
+    "fighter",
+    "bomber"
+  ]
+}

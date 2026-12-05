@@ -65,10 +65,10 @@ export async function startCampaign(
   attempt.onDispose(() => renderer.dispose());
 
   const diplomacy = createDiplomacyPresentation(uiStore, pushNotification);
-  const { syncDiplomacyView, markDiplomacyRead, diplomacyCommand, marketCommand } = diplomacy;
+  const { syncDiplomacyView, markDiplomacyRead, diplomacyCommand } = diplomacy;
   const selection = createSelection(
     session, renderer, uiStore, audio, pushNotification, () => presentation.syncArmyMarkers(),
-    attempt.signal, canvas,
+    attempt.signal,
   );
   attempt.onDispose(selection.dispose);
   const presentation = createArmyPresentation(session, renderer, selection, audio, pushNotification);
@@ -141,8 +141,6 @@ export async function startCampaign(
   renderer.onHover = hover.update;
   attempt.onDispose(hover.clear);
 
-  canvas.addEventListener('pointermove', (event) => selection.updateWorldCursor(event.clientX, event.clientY), attemptListener);
-
   // ---- Player HUD: typed state in, typed actions out -----------------
   const setMapModeUnified = (mode: MapMode): void => {
     const input = mapModeInputs.find((candidate) => candidate.value === mode);
@@ -172,7 +170,6 @@ export async function startCampaign(
       if (id !== 'diplomacy' && id !== 'research' && id !== 'trade') return;
       const open = uiStore.get().activeSidePanel === id;
       uiStore.patch({ activeSidePanel: open ? null : id });
-      if (id === 'trade' && !open) uiStore.patch({ market: { busy: false, feedback: null } });
       if (id === 'diplomacy' && !open) {
         const selected = uiStore.get().diplomacy.selectedCountryId
           ?? Object.values(session.state.countries)
@@ -191,38 +188,23 @@ export async function startCampaign(
     sendDiplomaticMessage: (countryId, body) => {
       diplomacyCommand(session, 'message', (done) => session.sendDiplomaticMessage(countryId, body, done));
     },
-    proposeAlliance: (countryId) => {
-      void showGameConfirmation('Propose alliance?', 'Send an alliance proposal to this country?', attempt.signal)
-        .then((yes) => { if (yes) diplomacyCommand(session, 'alliance', (done) => session.proposeDiplomacy(countryId, 'alliance', done)); });
+    submitTreaty: (command) => session.submitTreaty(command),
+    declareWar: (countryId, countryName) => {
+      void showGameConfirmation(
+        `Declare war on ${countryName}?`,
+        'Confirm to begin hostilities.',
+        attempt.signal,
+      ).then((confirmed) => {
+        if (confirmed && !attempt.signal.aborted) {
+          diplomacyCommand(session, 'declare-war', (done) => session.declareWar(countryId, done));
+        }
+      });
     },
-    offerPeace: (countryId) => {
-      void showGameConfirmation('Offer peace?', 'Send a peace proposal to end this war?', attempt.signal)
-        .then((yes) => { if (yes) diplomacyCommand(session, 'peace', (done) => session.proposeDiplomacy(countryId, 'peace', done)); });
-    },
-    declareWar: (countryId) => {
-      const name = session.state.countries[countryId]?.name ?? 'this country';
-      void showGameConfirmation('Declare war?', `Open hostilities with ${name}?`, attempt.signal)
-        .then((yes) => { if (yes) diplomacyCommand(session, 'declare-war', (done) => session.declareWar(countryId, done)); });
-    },
-    endAlliance: (countryId) => {
-      void showGameConfirmation('End alliance?', 'End the current alliance with this country?', attempt.signal)
-        .then((yes) => { if (yes) diplomacyCommand(session, 'end-alliance', (done) => session.endAlliance(countryId, done)); });
-    },
-    respondDiplomacy: (proposalId, accept) => {
-      diplomacyCommand(session, 'proposal-response', (done) => session.respondDiplomacy(proposalId, accept, done));
-    },
-    proposeResourceTrade: (countryId, offer, request) => {
-      diplomacyCommand(session, 'trade-offer', (done) => session.proposeResourceTrade(countryId, offer, request, done));
-    },
+    diplomacyNow: () => session.serverNow(),
     respondResourceTrade: (proposalId, accept) => {
       diplomacyCommand(session, 'trade-response', (done) => session.respondResourceTrade(proposalId, accept, done));
     },
-    marketBuy: (resource, amount) => {
-      marketCommand((done) => session.marketTrade('buy', resource, amount, done));
-    },
-    marketSell: (resource, amount) => {
-      marketCommand((done) => session.marketTrade('sell', resource, amount, done));
-    },
+    marketOrder: (command) => session.submitMarketOrder(command),
     researchTechnology: (branch) => {
       session.research(branch as TechnologyBranch, () => {
         pushNotification('information', 'Research started', `${branch[0].toUpperCase()}${branch.slice(1)} development is under way.`);
@@ -242,7 +224,11 @@ export async function startCampaign(
     focusWorld: (x, z) => renderer.focus(x, z, 900),
     zoomMap: (factor) => renderer.zoomMap(factor),
     armyCommand: selection.handleArmyCommand,
-    renameArmy: (armyId, name) => { if (session.ownsArmy(armyId)) session.renameArmy(armyId, name); },
+    renameArmy: (armyId, name) => {
+      if (selection.selectedArmyIds.size === 1 && selection.selectedArmyIds.has(armyId) && session.ownsArmy(armyId)) {
+        session.renameArmy(armyId, name);
+      }
+    },
     produceUnit: (provinceId, unitTypeId) => selection.handleProduce(provinceId, unitTypeId),
     buildStructure: (provinceId, buildingId) => selection.handleBuild(provinceId, buildingId),
     cancelProvinceOrder: (provinceId, queue, orderId) => selection.handleCancelProvinceOrder(provinceId, queue, orderId),

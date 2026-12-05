@@ -9,8 +9,9 @@ import type { DiplomacyCountryView } from '../../../src/ui/ui-state';
 
 const root = process.cwd();
 const panel = readFileSync(path.join(root, 'src/ui/diplomacy-panel.ts'), 'utf8');
+const treaty = readFileSync(path.join(root, 'src/ui/treaty-dialog.ts'), 'utf8');
 const gameUi = readFileSync(path.join(root, 'src/ui/shell/game-ui.ts'), 'utf8');
-const dock = readFileSync(path.join(root, 'src/ui/shell/command-dock.ts'), 'utf8');
+const commandDock = readFileSync(path.join(root, 'src/ui/shell/command-dock.ts'), 'utf8');
 const main = readFileSync(path.join(root, 'src/app/diplomacy-presentation.ts'), 'utf8');
 const css = readFileSync(path.join(root, 'src/ui/styles/game-ui.css'), 'utf8');
 const viteConfig = readFileSync(path.join(root, 'vite.config.ts'), 'utf8');
@@ -36,20 +37,18 @@ describe('diplomacy side drawer', () => {
     expect(diplomacyRelationLabel('war')).toBe('At war');
   });
 
-  it('only opens a diplomatic channel to a living player-controlled country', () => {
+  it('identifies unavailable text cables and directs AI countries to treaty proposals', () => {
     expect(diplomacyContactBlock(country())).toBeNull();
     expect(diplomacyContactBlock(country({ alive: false }))).toMatch(/defeated/i);
-    expect(diplomacyContactBlock(country({ controller: 'ai' }))).toMatch(/another player/i);
+    expect(diplomacyContactBlock(country({ controller: 'ai' }))).toMatch(/treaty proposals are handled by AI/i);
     expect(diplomacyContactBlock(country({ controller: 'neutral' }))).toMatch(/another player/i);
   });
 
-  it('exposes treaty, war, response, and private-message controls', () => {
-    for (const label of [
-      'Propose alliance', 'Declare war', 'Offer peace', 'End alliance',
-      'Accept', 'Decline', 'Send cable',
-    ]) {
-      expect(panel).toContain(`'${label}'`);
-    }
+  it('opens treaty proposals from chat and exposes recipient and signatory actions', () => {
+    for (const label of ['Propose Treaty', 'View Treaty', 'Send cable']) expect(panel).toContain(`'${label}'`);
+    for (const label of ['Accept Treaty', 'Withdraw', 'Cancel Treaty', 'Propose Amendments', 'AI acceptance']) expect(treaty).toContain(`'${label}'`);
+    expect(panel).toContain("treatyButton('Declare War')");
+    expect(panel).toContain('relationshipActions.append(propose, declareWar)');
     expect(panel).toContain("setAttribute('role', 'log')");
     expect(panel).toContain('text.maxLength = 500');
   });
@@ -59,16 +58,16 @@ describe('diplomacy side drawer', () => {
     expect(panel).toContain("const header = node('div', 'ifg-dip__header')");
     expect(panel).toContain("panel.setAttribute('aria-modal', 'false')");
     expect(panel).toContain("panel.setAttribute('aria-labelledby', 'ifg-diplomacy-heading')");
-    expect(dock).toContain("button.setAttribute('aria-controls', panel)");
-    expect(dock).toContain("'ifg-diplomacy-panel'");
-    expect(dock).toContain("current.setAttribute('aria-expanded', 'true')");
-    expect(dock).toContain("previous.setAttribute('aria-expanded', 'false')");
+    expect(commandDock).toContain("button.setAttribute('aria-controls', panel)");
+    expect(commandDock).toContain("'ifg-diplomacy-panel'");
+    expect(commandDock).toContain("current.setAttribute('aria-expanded', 'true')");
+    expect(commandDock).toContain("previous.setAttribute('aria-expanded', 'false')");
     expect(gameUi).toContain('dock.render(state.activeSidePanel)');
-    expect(gameUi).toMatch(/if \(store\.get\(\)\.activeSidePanel\) \{[\s\S]*?event\.stopImmediatePropagation\(\);/);
+    expect(gameUi).toContain("diplomacyPanel.render(state.activeSidePanel === 'diplomacy'");
   });
 
   it('keeps the side layout responsive and honors reduced-motion preferences', () => {
-    expect(css).toMatch(/\.ifg-dip\s*\{[\s\S]*?left: calc\(var\(--ifg-dock-width\) \+ 8px\);[\s\S]*?width: min\(780px,/);
+    expect(css).toMatch(/\.ifg-dip\s*\{[\s\S]*?left: calc\(var\(--ifg-dock-width\)/);
     expect(css).toContain('@media (max-width: 680px)');
     expect(css).toContain('grid-template-columns: minmax(0, 1fr);');
     expect(css).toContain('@media (max-height: 520px) and (orientation: landscape)');
@@ -78,8 +77,8 @@ describe('diplomacy side drawer', () => {
   });
 
   it('does not rebuild the country ledger for unrelated simulation ticks', () => {
-    expect(main).toContain('function sameDiplomacyView(');
-    expect(main).toContain('if (!sameDiplomacyView(current, next)) uiStore.patch({ diplomacy: next })');
+    expect(main).toContain('if (signature === lastSignature) return');
+    expect(main).not.toContain('projection.simulationTick');
   });
 
   it('ships the cable watermark used in the diplomacy panel', () => {

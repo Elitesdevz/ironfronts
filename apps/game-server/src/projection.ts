@@ -1,8 +1,9 @@
 import {
-  armyUpgradeQuote, computeArmyVisibility, projectArmyView,
-  currentMovementLeg, remainingOrderTravelHours, legalRetreatPaths, UNIT_TYPES, BUILDINGS, buildOptions, producibleUnits,
-  provinceHourlyOutput,
-  unitProductionWorkRate,
+  armyUpgradeQuote, computeArmyVisibility, friendlyVisionSources, projectArmyView, sharesVision,
+  currentMovementLeg, remainingOrderTravelHours, legalRetreatPaths, unitType, buildOptions, producibleUnits,
+  activeMovementWait, delayUnavailable,
+  provinceHourlyOutput, marketFillableAmount, treatyQuotesFor,
+  unitProductionWorkRate, provinceQueueLimitReason,
   GAME_PACE, initialTechnologyLevels,
   type GameState, type LandGraph, type SimulationSpeeds, type WorldData
 } from '@ironfronts/game-core';
@@ -35,7 +36,11 @@ export function projectFor(
   const privateMap = <T>(source: Record<number, T>): Record<number, T> => Object.fromEntries(
     Object.entries(source).filter(([id]) => ownProvince(id)),
   ) as Record<number, T>;
-  const visibility = computeArmyVisibility(state, world, viewerCountryId);
+  const sources = state.fogOfWar ? friendlyVisionSources(state, world, viewerCountryId) : [];
+  const visibility = computeArmyVisibility(state, world, viewerCountryId, sources);
+  const armyVision = new Map(sources.filter(source => source.armyId !== undefined).map(source =>
+    [source.armyId, { inner: Math.sqrt(source.innerSq), outer: Math.sqrt(source.outerSq) }] as const,
+  ));
   const armies = Object.fromEntries(Object.keys(state.armies).flatMap((armyId) => {
     const army = projectArmyView(
       state, world, viewerCountryId, armyId, visibility, combatRate,
@@ -69,7 +74,8 @@ export function projectFor(
           : orderRouteForClient(order, graph, army.x, army.z, source.edge, returnAnchor, source.graphNodeId);
         projected = {
           ...projected,
-          ...(roadRoute ? { moveRoadRoute: roadRoute } : {}),
+          ...(roadRoute && roadRoute.every(({ edgeId }) => edgeId < (world.roadNetwork?.edges.length ?? Infinity))
+            ? { moveRoadRoute: roadRoute } : {}),
           ...(route ? { moveRoute: compactOrderPolyline(route, world.width) } : {}),
           moveIntent: order.intent,
         };
@@ -77,14 +83,29 @@ export function projectFor(
     }
     if (graph && army.status !== 'unknown' && movementRate > 0) {
       const source = state.armies[army.id];
+      const ctx = { state, world, graph };
+      const wait = activeMovementWait(source.order ?? source.suspendedOrder, sampledAtEpochMs);
       const remainingTravelHours = source?.order && army.own
-        ? remainingOrderTravelHours({ state, world, graph }, source) : null;
+        ? remainingOrderTravelHours(ctx, source) : null;
+      if (army.own) {
+        const order = source.order ?? source.suspendedOrder;
+        const destinationId = order?.target?.kind === 'province' ? order.target.provinceId
+          : order ? world.provinceAt(order.destX, order.destZ) : -1;
+        projected = { ...projected, movementDelay: {
+          orderSerial: order?.serial, unavailable: delayUnavailable(ctx, source, remainingTravelHours),
+          ...(order && { destinationProvinceId: destinationId }),
+          ...(wait && { wait }),
+        } };
+      }
       if (remainingTravelHours !== null && Number.isFinite(remainingTravelHours)) {
+        const travelRemainingMs = Math.max(0, Math.ceil(remainingTravelHours / movementRate * 1_000));
+        const arrivalSample = wait?.scheduledAtEpochMs ?? sampledAtEpochMs;
         projected = {
           ...projected,
           arrival: {
-            remainingMs: Math.max(0, remainingTravelHours / movementRate * 1_000),
-            sampledAtEpochMs,
+            travelRemainingMs,
+            remainingMs: travelRemainingMs + (wait ? wait.resumeAtEpochMs - arrivalSample : 0),
+            sampledAtEpochMs: arrivalSample,
           },
         };
       }
@@ -100,7 +121,7 @@ export function projectFor(
           },
         };
       }
-      const leg = source ? currentMovementLeg({ state, world, graph }, source) : null;
+      const leg = wait ? null : currentMovementLeg(ctx, source);
       if (leg && leg.worldUnitsPerGameHour > 0) {
         const returnAnchor = source?.navalCrossing?.returningToAnchor
           ? { x: graph.nodeX[source.graphNodeId], z: graph.nodeZ[source.graphNodeId] } : undefined;
@@ -130,27 +151,28 @@ export function projectFor(
         };
       }
     }
-    return [[army.id, projected]];
+    const vision = armyVision.get(armyId);
+    return [[army.id, vision ? { ...projected, vision } : projected]];
   }));
   const own = state.countries[viewerCountryId];
   const owned = world.provinces.filter((province) => state.provinceOwners[province.id] === viewerCountryId);
   const provinceActions = Object.fromEntries(owned.map((province) => {
-    const productionAvailable = new Set(producibleUnits({ state, world, graph: graph! }, province.id, viewerCountryId));
-    const constructionOptions = new Map(buildOptions({ state, world, graph: graph! }, province.id, viewerCountryId).map((option) => [option.id, option]));
+    const context = { state, world, graph };
+    const trainingOptions = producibleUnits(context, province.id, viewerCountryId);
+    const trainingLimit = provinceQueueLimitReason('training', state.productionQueues[province.id]?.length ?? 0);
     return [province.id, {
-      production: UNIT_TYPES.filter((unit) => productionAvailable.has(unit.id)).map((unit) => {
-        const available = productionAvailable.has(unit.id);
+      production: trainingOptions.map(id => {
+        const unit = unitType(id);
         const affordable = Object.entries(unit.buildCost).every(([key, value]) => (own?.stockpile[key as keyof typeof own.stockpile] ?? 0) >= (value ?? 0));
-        return { unitTypeId: unit.id, available, affordable,
-          ...(!available ? { reason: `Requires a ${unit.requiredBuilding}.` } : !affordable ? { reason: 'Insufficient resources.' } : {}) };
+        return { unitTypeId: unit.id, available: !trainingLimit, affordable,
+          workRate: unitProductionWorkRate(context, province.id, unit.id),
+          reason: trainingLimit ?? (affordable ? undefined : 'Insufficient resources.') };
       }),
-      construction: Object.keys(BUILDINGS).map((buildingId) => {
-        const id = buildingId as keyof typeof BUILDINGS;
-        const option = constructionOptions.get(id);
-        return { buildingId: id, available: Boolean(option && !option.reason), affordable: option?.affordable ?? false,
-          targetTier: option?.targetTier,
-          ...(option?.reason ? { reason: option.reason } : {}) };
-      }),
+      construction: buildOptions(context, province.id, viewerCountryId).map(option => ({
+        buildingId: option.id, available: !option.reason, affordable: option.affordable,
+        targetTier: option.targetTier, reason: option.reason,
+      })),
+      constructionWorkRate: state.provinceEconomies?.[province.id]?.constructionCapacity ?? 1,
       canSetRally: Boolean(graph), ...(!graph ? { rallyReason: 'Movement network unavailable.' } : {}),
       // Anti-snowball economy penalty (see economy.ts) — surfaced here so the
       // player can see *why* a captured city's output is discounted.
@@ -172,6 +194,8 @@ export function projectFor(
       .filter((proposal) => proposal.fromCountryId === viewerCountryId || proposal.toCountryId === viewerCountryId)
       .map((proposal) => ({ ...proposal }))
       .sort((a, b) => a.createdAtTick - b.createdAtTick || a.id.localeCompare(b.id)),
+    treaties: Object.values(state.treaties ?? {}).filter(treaty => treaty.fromCountryId === viewerCountryId || treaty.toCountryId === viewerCountryId),
+    treatyQuotes: treatyQuotesFor(state, world, viewerCountryId),
   };
   const visibleEconomies = debugProduction ? (state.provinceEconomies ?? {}) : privateMap(state.provinceEconomies ?? {});
   const provinceEconomies = Object.fromEntries(Object.entries(visibleEconomies).flatMap(([id, economy]) => {
@@ -193,6 +217,9 @@ export function projectFor(
       sampledAtEpochMs, generation: state.clock.generation ?? 0, speeds },
     simulationTick: state.simulationTick,
     viewerCountryId,
+    visionCountryIds: state.fogOfWar
+      ? Object.values(state.countries).filter(country => sharesVision(state, viewerCountryId, country.id)).map(country => country.id)
+      : null,
     startCamera: homelandCamera(
       owned.map((province) => province.center),
       capital?.center ?? null,
@@ -215,6 +242,7 @@ export function projectFor(
       id: own.id, name: own.name, color: own.color, controller: own.controller,
       stockpile: { ...own.stockpile }, income: { ...own.income }, industryCapacity: own.industryCapacity,
       stockpileCap: own.stockpileCap ? { ...own.stockpileCap } : undefined,
+      marketReserved: own.marketReserved,
       upkeep: { ...(own.upkeep ?? {}) }, netIncome: { ...(own.netIncome ?? {}) },
       coverage: { ...(own.coverage ?? {}) }, reserveHours: { ...(own.reserveHours ?? {}) },
       shortages: structuredClone(own.shortages ?? {}),
@@ -227,6 +255,11 @@ export function projectFor(
     relations: { ...state.relations },
     weather: state.weather ? { ...state.weather } : undefined,
     diplomacy,
+    marketOrders: Object.fromEntries(Object.values(state.market?.orders ?? {}).flatMap((order) => {
+      const maker = state.countries[order.countryId];
+      return maker && countries[order.countryId]?.alive ? [[order.id, { ...order, fillable: marketFillableAmount(maker, order) }]] : [];
+    })),
+    marketSummary: { prices: state.market?.prices ?? {}, history: state.market?.history[viewerCountryId] ?? [] },
   });
 }
 

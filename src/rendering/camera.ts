@@ -237,9 +237,7 @@ export class StrategyCamera {
   }
 
   private onPointerDown = (event: PointerEvent): void => {
-    // 0 = left (orbit), 1 = middle (pan). Right (2) is left for the game's
-    // order system; touch is handled separately below.
-    if (event.pointerType !== 'touch' && event.button !== 0 && event.button !== 1) return;
+    if (event.pointerType !== 'touch' && (event.button < 0 || event.button > 2)) return;
     if (event.pointerType === 'touch') {
       event.preventDefault();
       this.activeTouches.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -253,8 +251,7 @@ export class StrategyCamera {
       }
       return;
     }
-    // Left = orbit, middle = pan. Right-click is reserved for issuing army
-    // orders (see main.ts) and must never move the camera.
+    // Middle and right always pan. Left orbits in WebGPU and pans in Canvas 2D.
     event.preventDefault();
     this.dragMode = event.button === 0 && (!this.orthographic || event.altKey) ? 'orbit' : 'pan';
     this.dragPointerId = event.pointerId;

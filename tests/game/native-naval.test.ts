@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { fixture, army } from '../helpers/simulation';
 import { initialTechnologyLevels, stepTechnology } from '../../src/game/technology';
+import { BUILDINGS, queueBuilding, stepConstruction } from '../../src/game/construction';
 import { unitType, UNIT_TYPES } from '../../src/game/units/unit-catalog';
+import { makeGroup } from '../../src/game/units/army';
 import { computeArmyVisibility } from '../../src/game/visibility';
 import { stepCombat } from '../../src/game/combat';
 import { applyCommand } from '../../src/game/commands';
@@ -47,7 +49,7 @@ describe('native fleet and stealth rules', () => {
     c.state.armies.r.x=1000;
     expect(computeArmyVisibility(c.state,c.world,1).get('m')).toBe('hidden');
     c.state.armies.m.revealedUntilHours=1;
-    expect(computeArmyVisibility(c.state,c.world,1).get('m')).toBe('contact');
+    expect(computeArmyVisibility(c.state,c.world,1).get('m')).toBe('visible');
     c.state.clock.gameTimeHours=1;
     expect(computeArmyVisibility(c.state,c.world,1).get('m')).toBe('hidden');
   });
@@ -90,6 +92,22 @@ describe('native fleet and stealth rules', () => {
     stepCombat(c,.1);expect(c.state.armies.d.units[0].hp).toBeLessThan(300);expect(c.state.armies.b.units[0].hp).toBe(700);
     const near=setup();near.state.armies.b=ship('b',1,700,'battleship');near.state.armies.d=ship('d',2,720,'destroyer');
     stepCombat(near,.1);expect(near.state.armies.d.units[0].hp).toBeCloseTo(300-unitType('battleship').defense.ship!*.1);
+  });
+
+  it('lets a mixed fleet manually bombard a city garrison while another enemy is at contact range', () => {
+    const c = setup();
+    const fleet = ship('fleet', 1, 675, 'battleship');
+    fleet.units.push(makeGroup('destroyer', 1));
+    const escort = ship('escort', 2, 695, 'destroyer');
+    const garrison = army('garrison', 2, 575, 100, 0, 'infantry', 1);
+    c.state.armies = { fleet, escort, garrison };
+    const attack = applyCommand(c, { type: 'attackArmy', countryId: 1, armyId: fleet.id,
+      target: { kind: 'army', armyId: garrison.id } });
+    expect(attack.ok).toBe(true);
+    stepCombat(c, .01);
+    expect(fleet.artillery?.targetArmyId).toBe(garrison.id);
+    expect(garrison.units[0].hp).toBeLessThan(100);
+    expect(escort.units[0].hp).toBe(300);
   });
 
   it('damages fragile convoy hulls instead of applying land troop hit points at sea', () => {
@@ -145,7 +163,7 @@ describe('native fleet and stealth rules', () => {
   });
 
   it('launches a newly produced submarine separately from an existing surface fleet', () => {
-    const c=setup();c.state.provinceBuildings[10].ordnance=1;
+    const c=setup();c.state.provinceBuildings[10].shipyard=1;
     for(const key of Object.keys(c.state.countries[1].stockpile)) (c.state.countries[1].stockpile as unknown as Record<string,number>)[key]=100000;
     expect(queueUnit(c,10,'battleship',1).ok).toBe(true);stepProduction(c,7);
     expect(queueUnit(c,10,'submarine',1).ok).toBe(true);stepProduction(c,4);
@@ -153,22 +171,37 @@ describe('native fleet and stealth rules', () => {
     expect(Object.values(c.state.armies).every(a=>a.units.length===1)).toBe(true);
   });
 
-  it('builds warships only at coastal ordnance works and launches them into water', () => {
+  it('requires a finished coastal Shipyard to train warships and launches them into water', () => {
     const c=setup();c.state.provinceBuildings[10].ordnance=1;
     for(const key of Object.keys(c.state.countries[1].stockpile)) (c.state.countries[1].stockpile as unknown as Record<string,number>)[key]=100000;
+    c.state.countries[1].phase = 2;
     expect(navalLaunchPoint(c.world,10)).not.toBeNull();
+    expect(queueUnit(c, 10, 'destroyer', 1)).toMatchObject({ ok: false, reason: expect.stringContaining('Shipyard') });
+    expect(queueBuilding(c, 11, 'shipyard', 1)).toMatchObject({ ok: false, reason: expect.stringContaining('sea access') });
+    expect(queueBuilding(c, 10, 'shipyard', 1).ok).toBe(true);
+    expect(producibleUnits(c, 10, 1)).not.toContain('destroyer');
+    stepConstruction(c, BUILDINGS.shipyard.tiers[0].work);
+    expect(queueBuilding(c, 10, 'shipyard', 1)).toMatchObject({ ok: false, reason: 'Requires Shipyard research Level 2.' });
     expect(producibleUnits(c,10,1)).toContain('destroyer');
     expect(producibleUnits(c,11,1)).not.toContain('destroyer');
     expect(queueUnit(c,11,'destroyer',1).ok).toBe(false);
     expect(queueUnit(c,10,'destroyer',1).ok).toBe(true);
+    // A paid order from a save without a Shipyard waits until one is available.
+    delete c.state.provinceBuildings[10].shipyard;
+    expect(stepProduction(c, 4)).toHaveLength(0);
+    expect(c.state.productionQueues[10][0].progressWork).toBe(0);
+    c.state.provinceBuildings[10].shipyard = 1;
     const done=stepProduction(c,4);expect(done).toHaveLength(1);
     const fleet=c.state.armies[done[0].armyId];expect(fleet.status).toBe('atSea');expect(c.world.provinceAt(fleet.x,fleet.z)).toBeLessThan(0);
+    expect(applyCommand(c, { type: 'research', countryId: 1, branch: 'shipyard' }).ok).toBe(true);
+    stepTechnology(c.state.countries, 6);
+    expect(queueBuilding(c, 10, 'shipyard', 1).ok).toBe(true);
     Object.assign(c.state,parseGameState(c.state));validateWorldState(c);
   });
 
   it('advances battleship and destroyer unlocks through separate research branches', () => {
     const c = setup();
-    c.state.provinceBuildings[10].ordnance = 2;
+    c.state.provinceBuildings[10].shipyard = 2;
     Object.assign(c.state.countries[1].stockpile, { funds: 20_000, food: 20_000, metal: 20_000, oil: 20_000 });
     expect(applyCommand(c, { type: 'research', countryId: 1, branch: 'battleship' }).ok).toBe(true);
     stepTechnology(c.state.countries, 6);
@@ -177,7 +210,7 @@ describe('native fleet and stealth rules', () => {
     expect(applyCommand(c, { type: 'research', countryId: 1, branch: 'destroyer' }).ok).toBe(true);
     stepTechnology(c.state.countries, 6);
     expect(ships()).toEqual(['battleship-l2', 'destroyer-l2', 'submarine']);
-    c.state.provinceBuildings[10].ordnance = 1;
+    c.state.provinceBuildings[10].shipyard = 1;
     expect(ships()).toEqual(['battleship', 'destroyer', 'submarine']);
   });
 });

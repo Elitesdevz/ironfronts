@@ -3,6 +3,7 @@ import type { CommandResult } from './commands/types';
 import type { CountryState, GameState, ResearchState, Stockpile, TechnologyBranch, TechnologyLevels } from './game-state';
 import { UNIT_TYPE_BY_ID } from './units/unit-catalog';
 import { initialTechnologyLevels, TECHNOLOGY_BRANCHES } from './technology-branches';
+import { FACILITY_IDS } from './building-ids';
 
 export { initialTechnologyLevels, TECHNOLOGY_BRANCHES } from './technology-branches';
 export const TECHNOLOGY_MAX_LEVEL = 8;
@@ -10,7 +11,10 @@ export const RESEARCH_SLOT_COUNT = 2;
 
 export const TECHNOLOGY_LABELS: Record<TechnologyBranch, string> = {
   infantry: 'Infantry Doctrine',
-  training: 'Military Facilities',
+  barracks: 'Barracks',
+  tankPlant: 'Tank Plant',
+  ordnance: 'Ordnance Workshop',
+  shipyard: 'Shipyard',
   hybrid: 'Mobile Support',
   armored: 'Armored Warfare',
   navy: 'Naval Logistics',
@@ -34,7 +38,8 @@ const BASE_RESEARCH_COST_BY_LEVEL: ReadonlyArray<Partial<Stockpile>> = [
 
 const BRANCH_COST_MULTIPLIER: Record<TechnologyBranch, number> = {
   infantry: 1,
-  training: 1.1, hybrid: 1.2, armored: 1.35,
+  barracks: .4, tankPlant: .5, ordnance: .55, shipyard: .6,
+  hybrid: 1.2, armored: 1.35,
   navy: 1.25,
   battleship: 1.25,
   destroyer: 1.25,
@@ -54,13 +59,8 @@ export function inferLegacyTechnologyLevels(state: GameState, countryId: number)
   for (const [provinceIdText, buildings] of Object.entries(state.provinceBuildings)) {
     const provinceId = Number(provinceIdText);
     if (state.provinceOwners[provinceId] !== countryId) continue;
-    levels.training = Math.max(
-      levels.training,
-      buildings.barracks,
-      buildings.tankPlant,
-      buildings.ordnance,
-      buildings.missileSite,
-    );
+    for (const facility of FACILITY_IDS) levels[facility] = Math.max(levels[facility], buildings[facility] ?? 0);
+    levels.ordnance = Math.max(levels.ordnance, buildings.missileSite);
     if (buildings.missileSite > 0) levels.hybrid = TECHNOLOGY_MAX_LEVEL;
   }
 
@@ -95,25 +95,30 @@ function canAfford(stockpile: Stockpile, cost: Partial<Stockpile>): boolean {
     stockpile[resource as keyof Stockpile] >= (amount ?? 0));
 }
 
-export function legacyFleetResearchCovers(project: ResearchState | null, branch: TechnologyBranch): boolean {
-  return Boolean(project?.branch === 'navy' && project.legacyFleetUnlock
-    && (branch === 'battleship' || branch === 'destroyer'));
+export function legacyResearchCovers(project: ResearchState, branch: TechnologyBranch): boolean {
+  return (project.legacyFleetUnlock === true && (branch === 'battleship' || branch === 'destroyer'))
+    || (project.legacyFacilityUnlock === true && (branch === 'barracks' || branch === 'tankPlant' || branch === 'ordnance'));
+}
+
+export function researchProjectLabel(project: ResearchState): string {
+  return project.legacyFacilityUnlock ? 'Military Facilities' : TECHNOLOGY_LABELS[project.branch];
 }
 
 export function startResearch(country: CountryState | undefined, branch: TechnologyBranch): CommandResult {
   if (!country) return { ok: false, reason: 'Unknown country.' };
   if (!TECHNOLOGY_BRANCHES.includes(branch)) return { ok: false, reason: 'Unknown research branch.' };
   const levels = country.technologies ??= initialTechnologyLevels();
+  const targetLevel = levels[branch] + 1;
   const slots = ensureResearchSlots(country);
   if (slots.some((research) => research?.branch === branch)) {
     return { ok: false, reason: `${TECHNOLOGY_LABELS[branch]} is already developing.` };
   }
-  if (slots.some((research) => legacyFleetResearchCovers(research, branch))) {
-    return { ok: false, reason: 'The current Naval Logistics project already covers this level.' };
+  const covered = slots.find((research) => research && research.targetLevel >= targetLevel && legacyResearchCovers(research, branch));
+  if (covered) {
+    return { ok: false, reason: `The current ${researchProjectLabel(covered)} project already covers this level.` };
   }
   const freeSlot = slots.findIndex((research) => research === null);
   if (freeSlot < 0) return { ok: false, reason: 'Both research slots are occupied.' };
-  const targetLevel = levels[branch] + 1;
   if (targetLevel > TECHNOLOGY_MAX_LEVEL) return { ok: false, reason: 'Maximum technology level reached.' };
   const cost = technologyCost(branch, targetLevel);
   if (!canAfford(country.stockpile, cost)) return { ok: false, reason: 'Insufficient resources for this research.' };
@@ -132,7 +137,8 @@ export function chooseAiResearch(country: CountryState): void {
   if (slots.every(Boolean)) return;
   const levels = country.technologies ??= initialTechnologyLevels();
   const available = TECHNOLOGY_BRANCHES.filter((branch) => levels[branch] < TECHNOLOGY_MAX_LEVEL
-    && !slots.some((research) => research?.branch === branch || legacyFleetResearchCovers(research, branch)));
+    && !slots.some((research) => research && (research.branch === branch
+      || (research.targetLevel > levels[branch] && legacyResearchCovers(research, branch)))));
   if (available.length) {
     startResearch(country, available[(country.id + (country.phase ?? 1) + levels.infantry) % available.length]);
   }
@@ -148,10 +154,10 @@ export function stepTechnology(countries: Record<number, CountryState>, dtHours:
       if (!research) continue;
       research.progressHours = Math.min(research.totalHours, research.progressHours + dtHours);
       if (research.progressHours + 1e-9 < research.totalHours) continue;
-      country.technologies[research.branch] = research.targetLevel;
-      if (research.branch === 'navy' && research.legacyFleetUnlock) {
-        country.technologies.battleship = Math.max(country.technologies.battleship, research.targetLevel);
-        country.technologies.destroyer = Math.max(country.technologies.destroyer, research.targetLevel);
+      for (const branch of TECHNOLOGY_BRANCHES) {
+        if (branch === research.branch || legacyResearchCovers(research, branch)) {
+          country.technologies[branch] = Math.max(country.technologies[branch], research.targetLevel);
+        }
       }
       slots[index] = null;
     }

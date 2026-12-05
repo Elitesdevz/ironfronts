@@ -1,12 +1,15 @@
 /** Canonical road graph built from the same centerlines that generate the road mesh. */
 
-import { wrapX, wrappedDistance } from '../geometry';
-import type { CanonicalRoadNetwork } from '../world-data';
+import { wrapX, wrappedDeltaX, wrappedDistance } from '../geometry';
+import type { CanonicalRoadNetwork, WorldData } from '../world-data';
+import { SpatialIndex } from '../spatial-index';
+import { PROVINCE_CAPTURE_RADIUS } from '../combat/constants';
 
 export const GRAPH_CELL = 20;
 const CONNECTION_STRIDE = 8;
 const MEDIUM_LAND = 1;
 const MEDIUM_SEA = 0;
+const MAX_PROVINCE_APPROACH = 38;
 
 export interface RoadGraphEdge {
   readonly id: number;
@@ -63,6 +66,7 @@ export function buildLandGraph(
   width: number,
   height: number,
   canonical?: CanonicalRoadNetwork,
+  world?: Pick<WorldData, 'provinces' | 'provinceAt'>,
 ): LandGraph {
   if (canonical) {
     if (canonical.version !== 1) throw new Error(`Unsupported canonical road version: ${canonical.version}`);
@@ -97,15 +101,19 @@ export function buildLandGraph(
   for (let id = 0; id < xs.length; id += 1) if (!idByKey.has(cellKey(xs[id], zs[id]))) {
     idByKey.set(cellKey(xs[id], zs[id]), id);
   }
+  const appendNode = (x: number, z: number): number => {
+    const id = xs.length;
+    xs.push(wrapX(x, width)); zs.push(z);
+    adjacency.push([]); edgeCost.push([]); adjacencyEdgeId.push([]);
+    seaAdjacency.push([]); seaEdgeCost.push([]);
+    return id;
+  };
   const getNode = (x: number, z: number): number => {
     const key = cellKey(x, z);
     const found = idByKey.get(key);
     if (found !== undefined) return found;
-    const id = xs.length;
+    const id = appendNode(x, z);
     idByKey.set(key, id);
-    xs.push(wrapX(x, width)); zs.push(z);
-    adjacency.push([]); edgeCost.push([]); adjacencyEdgeId.push([]);
-    seaAdjacency.push([]); seaEdgeCost.push([]);
     return id;
   };
   const linkRoad = (edge: RoadGraphEdge): void => {
@@ -152,6 +160,34 @@ export function buildLandGraph(
         dotted: connections[offset + 5] === 1,
       };
       edges.push(edge); linkRoad(edge);
+    }
+  }
+
+  if (canonical && world) {
+    // Coastal terrain adaptation can shift a road endpoint off the displayed
+    // center. Append short local approaches without renumbering saved roads.
+    const nearby = new SpatialIndex(xs.map((x, id) => ({ id, x, z: zs[id] })), width);
+    for (const { id, center: [x, z] } of world.provinces) {
+      if (nearby.query(x, z, PROVINCE_CAPTURE_RADIUS).length || world.provinceAt(x, z) !== id) continue;
+      const approaches = nearby.query(x, z, MAX_PROVINCE_APPROACH)
+        .map((node) => ({ ...node, distance: wrappedDistance(node.x, node.z, x, z, width) }))
+        .sort((a, b) => a.distance - b.distance || a.id - b.id);
+      const approach = approaches.find((node) => {
+        const dx = wrappedDeltaX(node.x, x, width);
+        const steps = Math.ceil(node.distance / 2);
+        for (let step = 0; step < steps; step++) {
+          const t = step / steps;
+          if (world.provinceAt(wrapX(node.x + dx * t, width), node.z + (z - node.z) * t) !== id) return false;
+        }
+        return true;
+      });
+      if (!approach) continue;
+      const to = appendNode(x, z);
+      const pointOffset = centerlineValues.length / 2;
+      centerlineValues.push(approach.x, approach.z, xs[to], zs[to]);
+      const edge = { id: edges.length, from: approach.id, to, length: approach.distance, pointOffset, pointCount: 2, dotted: false };
+      edges.push(edge);
+      linkRoad(edge);
     }
   }
 

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { GameLobby, LobbyCountry } from '@ironfronts/protocol';
+import { PROTOCOL_VERSION, type GameLobby, type LobbyCountry } from '@ironfronts/protocol';
 import { selectableCountries } from '../../src/menu/lobby-state';
 import { describeOrderFailure } from '../../src/ui/order-feedback';
 
@@ -9,7 +9,7 @@ const root = process.cwd();
 
 function lobby(countries: Partial<LobbyCountry>[]): GameLobby {
   return {
-    gameId: 'g', name: 'n', gameVersion: 'v', protocolVersion: 7, assignedCountryId: null,
+    gameId: 'g', name: 'n', gameVersion: 'v', protocolVersion: PROTOCOL_VERSION, assignedCountryId: null,
     countries: countries.map((c, i) => ({
       id: i + 1, name: 'X', color: '#fff', startingCities: 5, alive: true, claimed: false, ...c,
     })),
@@ -53,9 +53,11 @@ describe('order failure feedback (#5)', () => {
     expect(describeOrderFailure(reason)).toMatchObject({ title });
   });
 
-  it('wires the tested mapper into server, right-click, and armed-button failures', () => {
+  it('wires the tested mapper into server rejections and armed-order failures', () => {
     expect(main).toContain("import { describeOrderFailure } from '../ui/order-feedback'");
-    expect(main.match(/describeOrderFailure\(/g)).toHaveLength(4);
+    expect(campaign).toContain('describeOrderFailure(reason)');
+    expect(selection).toContain("describeOrderFailure(result.reason ?? 'No route.')");
+    expect(selection).toContain("describeOrderFailure(result.reason ?? 'Invalid target.')");
     expect(main).not.toContain("pushNotification('warning', 'Command failed', reason)");
   });
 

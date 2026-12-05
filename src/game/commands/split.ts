@@ -8,6 +8,7 @@ import {
 import { supplyFraction } from '../combat/supply';
 import { issueMoveOrder } from '../units/movement';
 import { occupiedEdge } from '../movement/position';
+import { activeMovementWait } from '../movement/delay';
 import type { CommandResult, SplitArmyCommand } from './types';
 import { issueAttack } from './attack';
 
@@ -39,6 +40,9 @@ function requestedGroups(
 
 export function issueSplit(ctx: SimContext, command: SplitArmyCommand): CommandResult {
   const parent = ctx.state.armies[command.armyId];
+  if (parent && activeMovementWait(parent.order, ctx.wallTimeMs)) {
+    return { ok: false, reason: 'Remove the movement delay before splitting this army.' };
+  }
   ensureArmyRuntimeState(parent);
   if (parent.upgrade) return {ok:false,reason:'Army is upgrading.'};
   if (parent.status === 'engaged' || parent.status === 'retreating') {

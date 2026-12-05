@@ -12,7 +12,6 @@ on:
       - "tests/**"
       - "tests/game/authoritative-order-queue.test.ts"
       - "tests/server/game-runtime.test.ts"
-      - "tests/integration/live-multiplayer-sessions.test.ts"
   workflow_dispatch:
 
 permissions:
@@ -30,12 +29,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
       - run: npm ci
       # Focused tests use in-memory miniature worlds, not generated world assets.
       - name: Run campaign and multiplayer tests
-        run: npx vitest run tests/game/authoritative-order-queue.test.ts tests/server/game-runtime.test.ts tests/server/publisher-delivery.test.ts tests/integration/campaign-launcher.test.ts tests/integration/live-multiplayer-sessions.test.ts --reporter=verbose
+        run: npx vitest run tests/game/authoritative-order-queue.test.ts tests/server/game-runtime.test.ts tests/server/publisher-delivery.test.ts tests/integration/campaign-launcher.test.ts --reporter=verbose
 
   full-gameplay-suite:
     runs-on: ubuntu-latest
@@ -44,7 +43,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
       - run: npm ci
       # Real world geography is required by many gameplay and rendering tests.
@@ -52,8 +51,22 @@ jobs:
         run: |
           npm run build:world
           npm run build:europe
-      - name: Typecheck, lint, architecture tests and full Vitest suite
-        run: npm run check
+      - name: Check public TypeScript, scripts and module boundaries
+        run: |
+          npx tsc -p tsconfig.frontend.json
+          npm run check -w @ironfronts/protocol -w @ironfronts/game-core
+          npm run lint:scripts
+          npm run check:dead-code
+      # Run these six separately after attaching the pinned private backend package.
+      - name: Run tests that use the public install
+        run: |
+          npx vitest run \
+            --exclude tests/integration/live-multiplayer-sessions.test.ts \
+            --exclude tests/server/auth-store.test.ts \
+            --exclude tests/server/commander-profile.test.ts \
+            --exclude tests/server/debug-authorization.test.ts \
+            --exclude tests/server/gateway-backpressure.test.ts \
+            --exclude tests/server/ticket-protocol.test.ts
 
   ui-regression-smoke:
     runs-on: ubuntu-latest
@@ -62,7 +75,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
       - run: npm ci
       - name: Verify command UI refactor regression checks

@@ -33,10 +33,18 @@ export function refreshStockpileCaps(state: GameState, speed: number): void {
 export function clampStockpile(country: CountryState): void {
   if (!country.stockpileCap) return;
   for (const resource of RESOURCE_KEYS) {
-    country.stockpile[resource] = Math.min(country.stockpile[resource], country.stockpileCap[resource]);
+    country.stockpile[resource] = Math.min(country.stockpile[resource], spendableStorage(country, resource));
   }
 }
 
+function spendableStorage(country: CountryState, resource: ResourceKey): number {
+  return Math.max(0, (country.stockpileCap?.[resource] ?? Infinity) - (country.marketReserved?.[resource] ?? 0));
+}
+
+export function stockpileRoom(country: CountryState, resource: ResourceKey): number {
+  return Math.max(0, spendableStorage(country, resource) - country.stockpile[resource]);
+}
+
 export function fitsStockpile(country: CountryState, resource: ResourceKey, increase: number): boolean {
-  return country.stockpile[resource] + increase <= (country.stockpileCap?.[resource] ?? Infinity) + 1e-9;
+  return country.stockpile[resource] + increase <= spendableStorage(country, resource) + 1e-9;
 }

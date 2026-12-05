@@ -9,6 +9,7 @@ import { resolveFlagUrl } from '../ui/flags';
 import { mountCommander } from './commander';
 import { mountCampaignMap, type CampaignMapController } from './campaign-map';
 import { safeLocalStorage } from '../app/dom';
+import { bindWindowDrag } from '../ui/window-drag';
 
 export interface MenuHandlers {
   /**
@@ -41,6 +42,9 @@ const TRANSITION_TIMEOUT_MS = 600;
 
 export function mountMenu(handlers: MenuHandlers): { show(): void } {
   const root = requiredId<HTMLElement>('menu-root');
+  const registry = root.querySelector<HTMLElement>('.ifm__registry');
+  const registryHeader = registry?.querySelector<HTMLElement>('.ifm__registry-head');
+  if (registry && registryHeader) bindWindowDrag(registry, registryHeader);
   const brand = document.querySelector<HTMLElement>('.brand');
   const masterVolume = document.getElementById('ifm-master-volume') as HTMLInputElement | null;
   const musicVolume = document.getElementById('ifm-music-volume') as HTMLInputElement | null;

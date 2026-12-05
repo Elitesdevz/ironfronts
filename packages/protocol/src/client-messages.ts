@@ -2,12 +2,12 @@ import { z } from 'zod';
 import { PROTOCOL_VERSION } from './version';
 import { SIMULATION_SPEED_TRACKS } from '../../../src/game/session/simulation-speeds';
 import { TECHNOLOGY_BRANCHES } from '../../../src/game/technology-branches';
+import { BUILDING_IDS } from '../../../src/game/building-ids';
+import { MAX_ARMY_WAIT_MS } from '../../../src/game/movement/delay-schedule';
+import { treatyIdSchema, treatyTermsSchema } from '../../../src/game/treaty-schema';
+import { marketAmountSchema, marketOrderIdSchema, marketPriceSchema, marketResourceSchema, marketSideSchema } from '../../../src/game/economy/market-schema';
 
 const confirmedWars = z.array(z.number().int().positive()).optional();
-const tradeLegSchema = z.object({
-  resource: z.enum(['funds', 'manpower', 'food', 'stone', 'metal', 'oil']),
-  amount: z.number().int().nonnegative().max(100_000),
-});
 const attackTargetSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('province'), provinceId: z.number().int().nonnegative(),
@@ -19,6 +19,16 @@ const attackTargetSchema = z.discriminatedUnion('kind', [
 export const commandPayloadSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('moveArmy'), armyId: z.string(), x: z.number().finite(), z: z.number().finite(), confirmedWarCountryIds: confirmedWars, enqueue: z.boolean().optional() }),
   z.object({ type: z.literal('attackArmy'), armyId: z.string(), target: attackTargetSchema, confirmedWarCountryIds: confirmedWars, enqueue: z.boolean().optional() }),
+  z.object({
+    type: z.literal('delayArmies'),
+    armies: z.array(z.object({ armyId: z.string().min(1).max(100), orderSerial: z.number().int().nonnegative() }))
+      .min(1).max(10_000),
+    schedule: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('offset'), waitMs: z.number().int().min(0).max(MAX_ARMY_WAIT_MS) }),
+      z.object({ kind: z.literal('arrival'), arrivalEpochMs: z.number().int().positive() }),
+      z.object({ kind: z.literal('resume') }),
+    ]),
+  }),
   z.object({ type: z.literal('retreatArmy'), armyId: z.string(), x: z.number().finite(), z: z.number().finite() }),
   z.object({
     type: z.literal('splitArmy'), armyId: z.string(),
@@ -28,7 +38,8 @@ export const commandPayloadSchema = z.discriminatedUnion('type', [
   }).refine(command => command.attackTarget
     ? command.x === undefined && command.z === undefined
     : command.x !== undefined && command.z !== undefined, 'Choose one destination or attack target.'),
-  z.object({ type: z.literal('upgradeArmy'), armyId: z.string(), quoteKey: z.string().min(1).max(8192) }),
+  z.object({ type: z.literal('upgradeArmy'), armyId: z.string(), quoteKey: z.string().min(1).max(8192),
+    groups: z.array(z.object({ typeId: z.string(), count: z.number().int().positive() })).min(1).optional() }),
   z.object({ type: z.literal('stopArmy'), armyId: z.string() }),
   z.object({ type: z.literal('renameArmy'), armyId: z.string(), name: z.string().trim().min(1).max(24) }),
   z.object({
@@ -36,7 +47,7 @@ export const commandPayloadSchema = z.discriminatedUnion('type', [
     stance: z.enum(['attack', 'attack-defend', 'defend', 'defend-retreat', 'retreat']),
   }),
   z.object({ type: z.literal('produce'), provinceId: z.number().int().nonnegative(), unitTypeId: z.string() }),
-  z.object({ type: z.literal('build'), provinceId: z.number().int().nonnegative(), buildingId: z.enum(['barracks', 'tankPlant', 'ordnance', 'missileSite', 'industry']) }),
+  z.object({ type: z.literal('build'), provinceId: z.number().int().nonnegative(), buildingId: z.enum(BUILDING_IDS) }),
   z.object({
     type: z.literal('cancelProvinceOrder'), provinceId: z.number().int().nonnegative(),
     queue: z.enum(['training', 'construction']), orderId: z.string().min(1).max(100),
@@ -48,36 +59,26 @@ export const commandPayloadSchema = z.discriminatedUnion('type', [
     targetCountryId: z.number().int().positive(),
     body: z.string().min(1).max(500),
   }),
-  z.object({
-    type: z.literal('proposeDiplomacy'),
-    targetCountryId: z.number().int().positive(),
-    proposal: z.enum(['alliance', 'peace']),
-  }),
-  z.object({
-    type: z.literal('respondDiplomacy'),
-    proposalId: z.string().min(1).max(100),
-    accept: z.boolean(),
-  }),
   z.object({ type: z.literal('declareWar'), targetCountryId: z.number().int().positive() }),
-  z.object({ type: z.literal('endAlliance'), targetCountryId: z.number().int().positive() }),
+  treatyTermsSchema.extend({ type: z.literal('proposeTreaty'), targetCountryId: z.number().int().positive(), amendId: treatyIdSchema.optional() }),
+  z.object({ type: z.literal('respondTreaty'), treatyId: treatyIdSchema, action: z.enum(['accept', 'reject', 'withdraw', 'cancel']) }),
   z.object({
     type: z.literal('strike'), provinceId: z.number().int().nonnegative(),
     x: z.number().finite(), z: z.number().finite(),
   }),
   z.object({
-    type: z.literal('marketTrade'), action: z.enum(['buy', 'sell']),
-    resource: z.enum(['manpower', 'food', 'stone', 'metal', 'oil']),
-    amount: z.number().int().positive().max(5_000),
+    type: z.literal('marketPlaceOrder'), side: marketSideSchema, resource: marketResourceSchema,
+    amount: marketAmountSchema, priceCents: marketPriceSchema,
   }),
-  z.object({
-    type: z.literal('proposeResourceTrade'), targetCountryId: z.number().int().positive(),
-    offer: tradeLegSchema, request: tradeLegSchema,
-  }),
+  z.object({ type: z.literal('marketFillOrder'), orderId: marketOrderIdSchema, amount: marketAmountSchema }),
+  z.object({ type: z.literal('marketCancelOrder'), orderId: marketOrderIdSchema }),
   z.object({
     type: z.literal('respondResourceTrade'), proposalId: z.string().min(1).max(100), accept: z.boolean(),
   }),
 ]);
 export type CommandPayload = z.infer<typeof commandPayloadSchema>;
+export type MarketCommandPayload = Extract<CommandPayload, { type: 'marketPlaceOrder' | 'marketFillOrder' | 'marketCancelOrder' }>;
+export type TreatyCommandPayload = Extract<CommandPayload, { type: 'proposeTreaty' | 'respondTreaty' }>;
 export type ProvinceQueueKind = Extract<CommandPayload, { type: 'cancelProvinceOrder' }>['queue'];
 
 export const clientMessageSchema = z.discriminatedUnion('type', [
@@ -105,7 +106,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('devLinkClockTimezone'), timeZone: z.string().min(1).max(100) }),
   z.object({ type: z.literal('devSetWeather'), mode: z.enum(['automatic', 'forced-clear', 'forced-rain']) }),
   z.object({ type: z.literal('devCheatBuild'), provinceId: z.number().int().nonnegative(),
-    buildingId: z.enum(['barracks', 'tankPlant', 'ordnance', 'missileSite', 'industry']),
+    buildingId: z.enum(BUILDING_IDS),
     level: z.number().int().min(1).max(8) }),
   z.object({ type: z.literal('devCheatSpawnUnit'), provinceId: z.number().int().nonnegative(),
     countryId: z.number().int().positive(), unitTypeId: z.string().min(1).max(50) }),

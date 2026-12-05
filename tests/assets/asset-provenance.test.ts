@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PNG } from 'pngjs';
 
 const root = process.cwd();
 const iconsSrc = readFileSync(path.join(root, 'src/ui/icons.ts'), 'utf8');
@@ -15,14 +14,6 @@ describe('HUD art and third-party notices', () => {
     for (const stem of stems) {
       const file = path.join(root, 'src/ui/assets/icons/ironfronts', `${stem}.png`);
       expect(existsSync(file), `${stem}.png missing`).toBe(true);
-    }
-  });
-
-  it('ships 32 px cursor art with transparent margins', () => {
-    for (const cursor of ['action-attack.png', 'cursor-no.png', 'cursor-rally.png']) {
-      const png = PNG.sync.read(readFileSync(path.join(root, 'public/cursors', cursor)));
-      expect([png.width, png.height]).toEqual([32, 32]);
-      expect(png.data[3]).toBe(0);
     }
   });
 

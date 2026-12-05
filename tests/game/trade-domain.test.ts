@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand, type CommandResult, type GameCommand } from '../../src/game/commands';
-import {
-  MARKET_BUY_PRICE, MARKET_MAX_TRADE_AMOUNT, MARKET_SELL_SPREAD, MAX_TRADE_AMOUNT, MAX_TRADE_PROPOSALS_PER_PAIR,
-} from '../../src/game/trade';
-import { GAME_STATE_VERSION, emptyStockpile, setRelation, type GameState } from '../../src/game/game-state';
+import { MAX_TRADE_AMOUNT, MAX_TRADE_PROPOSALS_PER_PAIR } from '../../src/game/trade';
+import { GAME_STATE_VERSION, deserializeGameState, emptyStockpile, setRelation, type GameState } from '../../src/game/game-state';
+import { MARKET_MAX_AMOUNT, MARKET_RESOURCES, marketTotals } from '../../src/game/economy/market-rules';
+import { clampStockpile } from '../../src/game/economy/stockpile-cap';
+import { stepAiMarket } from '../../src/game/ai/policies/market';
 import type { SimContext } from '../../src/game/sim-context';
 
 function state(): GameState {
@@ -30,39 +31,114 @@ function commandState(): { state: GameState; command: (command: GameCommand) => 
   return { state: gameState, command: (command) => applyCommand(context, command) };
 }
 
-describe('market: buy/sell resources for funds', () => {
-  it('buys and sells at the fixed price and spread, mutating both stockpiles', () => {
+describe('market order book', () => {
+  it('settles a partial player trade with 10% seller tax and refunds only unfilled escrow', () => {
     const c = commandState();
-    expect(c.command({ type: 'marketTrade', countryId: 1, action: 'buy', resource: 'oil', amount: 100 }).ok).toBe(true);
-    expect(c.state.countries[1].stockpile.funds).toBe(10_000 - 100 * MARKET_BUY_PRICE.oil);
-    expect(c.state.countries[1].stockpile.oil).toBe(600);
-
-    const fundsBeforeSell = c.state.countries[1].stockpile.funds;
-    expect(c.command({ type: 'marketTrade', countryId: 1, action: 'sell', resource: 'metal', amount: 200 }).ok).toBe(true);
-    expect(c.state.countries[1].stockpile.metal).toBe(300);
-    expect(c.state.countries[1].stockpile.funds).toBe(fundsBeforeSell + 200 * MARKET_BUY_PRICE.metal * MARKET_SELL_SPREAD);
+    const sale = c.command({ type: 'marketPlaceOrder', countryId: 1, side: 'sell', resource: 'oil', amount: 100, priceCents: 500 });
+    expect(sale.ok).toBe(true);
+    expect(c.state.countries[1].stockpile.oil).toBe(400);
+    const orderId = sale.orderId!;
+    expect(c.command({ type: 'marketFillOrder', countryId: 1, orderId, amount: 20 }).ok).toBe(false);
+    expect(c.command({ type: 'marketFillOrder', countryId: 2, orderId, amount: 40 }).ok).toBe(true);
+    expect(c.state.market!.orders[orderId].remaining).toBe(60);
+    expect(c.state.countries[1].stockpile.funds).toBe(10_180);
+    expect(c.state.countries[2].stockpile).toMatchObject({ oil: 540, funds: 9_800 });
+    expect(c.state.market!.history[1]).toEqual(c.state.market!.history[2]);
+    expect(c.command({ type: 'marketCancelOrder', countryId: 2, orderId }).ok).toBe(false);
+    expect(c.command({ type: 'marketCancelOrder', countryId: 1, orderId }).ok).toBe(true);
+    expect(c.state.countries[1].stockpile.oil).toBe(460);
+    expect(c.command({ type: 'marketFillOrder', countryId: 2, orderId, amount: 1 }).ok).toBe(false);
   });
 
-  it('never lets a buy-then-sell round trip create funds', () => {
+  it('crosses resting asks in price and time priority and refunds the limit price difference', () => {
     const c = commandState();
-    const fundsBefore = c.state.countries[1].stockpile.funds;
-    expect(c.command({ type: 'marketTrade', countryId: 1, action: 'buy', resource: 'oil', amount: 100 }).ok).toBe(true);
-    expect(c.command({ type: 'marketTrade', countryId: 1, action: 'sell', resource: 'oil', amount: 100 }).ok).toBe(true);
-    expect(c.state.countries[1].stockpile.funds).toBeLessThan(fundsBefore);
+    const ask = (countryId: number, priceCents: number) =>
+      c.command({ type: 'marketPlaceOrder', countryId, side: 'sell', resource: 'metal', amount: 50, priceCents });
+    const expensive = ask(1, 900).orderId!;
+    const cheap = ask(3, 600).orderId!;
+    const later = ask(1, 600).orderId!;
+    const bid = c.command({ type: 'marketPlaceOrder', countryId: 2, side: 'buy', resource: 'metal', amount: 125, priceCents: 800 });
+    expect(bid.ok).toBe(true);
+    const book = c.state.market!;
+    expect(book.orders[cheap]).toBeUndefined();
+    expect(book.orders[later]).toBeUndefined();
+    expect(book.orders[expensive].remaining).toBe(50);
+    expect(book.orders[bid.orderId!].remaining).toBe(25);
+    expect(book.history[2].map(({ sellerId, priceCents }) => [sellerId, priceCents])).toEqual([[1, 600], [3, 600]]);
+    expect(c.state.countries[2].stockpile).toMatchObject({ metal: 600, funds: 9_200 });
+    expect(c.state.countries[2].marketReserved?.funds).toBe(200);
   });
 
-  it('rejects unaffordable, oversized, and malformed amounts without mutating anything', () => {
+  it('protects market escrow across save reloads, storage clamps, and rejected fills', () => {
     const c = commandState();
-    const before = { ...c.state.countries[1].stockpile };
-    expect(c.command({ type: 'marketTrade', countryId: 1, action: 'buy', resource: 'oil', amount: 1_000_000 }).ok).toBe(false);
-    expect(c.command({ type: 'marketTrade', countryId: 1, action: 'sell', resource: 'oil', amount: 1_000_000 }).ok).toBe(false);
-    expect(c.command({ type: 'marketTrade', countryId: 1, action: 'buy', resource: 'oil', amount: MARKET_MAX_TRADE_AMOUNT + 1 }).ok).toBe(false);
-    expect(c.command({ type: 'marketTrade', countryId: 1, action: 'buy', resource: 'oil', amount: 0 }).ok).toBe(false);
-    expect(c.command({ type: 'marketTrade', countryId: 1, action: 'buy', resource: 'oil', amount: -5 }).ok).toBe(false);
-    expect(c.command({ type: 'marketTrade', countryId: 1, action: 'buy', resource: 'oil', amount: 1.5 }).ok).toBe(false);
-    expect(c.command({ type: 'marketTrade', countryId: 1, action: 'buy', resource: 'oil', amount: Number.NaN }).ok).toBe(false);
-    expect(c.command({ type: 'marketTrade', countryId: 1, action: 'buy', resource: 'oil', amount: Infinity }).ok).toBe(false);
-    expect(c.state.countries[1].stockpile).toEqual(before);
+    const submit = (amount: number, priceCents = 500) =>
+      c.command({ type: 'marketPlaceOrder', countryId: 1, side: 'buy', resource: 'oil', amount, priceCents });
+    for (const invalid of [0, -5, 1.5, Number.NaN, Infinity, MARKET_MAX_AMOUNT + 1, 5000]) expect(submit(invalid).ok).toBe(false);
+    expect(submit(100, 8.5).ok).toBe(false);
+    const bid = submit(100);
+    expect(bid.ok).toBe(true);
+    const restored = deserializeGameState(JSON.stringify(c.state));
+    const player = restored.countries[1];
+    expect(player.marketReserved?.funds).toBe(500);
+    player.stockpileCap = { ...player.stockpile, funds: 10_000, oil: 510 };
+    player.stockpile.funds = 10_000;
+    clampStockpile(player);
+    expect(player.stockpile.funds).toBe(9_500);
+    const run = (command: GameCommand) => applyCommand({ state: restored } as SimContext, command);
+    expect(run({ type: 'marketFillOrder', countryId: 2, orderId: bid.orderId!, amount: 11 }).ok).toBe(false);
+    expect(restored.countries[2].stockpile.oil).toBe(500);
+    expect(run({ type: 'marketCancelOrder', countryId: 1, orderId: bid.orderId! }).ok).toBe(true);
+    expect(player.stockpile.funds).toBe(10_000);
+  });
+
+  it('lets neutral AI economies post both sides and fill a player offer on their own cadence', () => {
+    const c = commandState();
+    const state = { ...c.state, economyEnabled: true };
+    const trader = state.countries[3];
+    trader.controller = 'neutral';
+    trader.stockpile.stone = 1400;
+    trader.income.funds = 100;
+    trader.income.stone = 40;
+    state.countries[1].stockpile.food = 200;
+    expect(c.command({ type: 'marketPlaceOrder', countryId: 1, side: 'sell', resource: 'food', amount: 20, priceCents: 50 }).ok).toBe(true);
+    state.market = c.state.market;
+    stepAiMarket(state, 1_000);
+    expect(state.market!.history[3]).toBeUndefined();
+    stepAiMarket(state, 32_000);
+    expect(state.market!.history[3][0]).toMatchObject({ buyerId: 3, sellerId: 1, resource: 'food', amount: 20 });
+    const offers = Object.values(state.market!.orders).filter((order) => order.countryId === 3);
+    expect(offers.map((order) => order.side)).toEqual(expect.arrayContaining(['buy', 'sell']));
+    const nextSequence = state.market!.nextSequence;
+    stepAiMarket(state, 90_000);
+    expect(state.market!.nextSequence).toBe(nextSequence);
+    expect(trader.controller).toBe('neutral');
+  });
+
+  it('lets a well-stocked AI place funded buy and sell offers without a shortage or surplus', () => {
+    const game = { ...state(), economyEnabled: true };
+    const trader = game.countries[3];
+    trader.income.funds = 100;
+    for (const resource of MARKET_RESOURCES) {
+      trader.income[resource] = 100;
+      trader.stockpile[resource] = 300;
+    }
+    stepAiMarket(game, 1_000);
+    stepAiMarket(game, 32_000);
+
+    const orders = Object.values(game.market!.orders);
+    expect(orders).toHaveLength(2);
+    const buy = orders.find((order) => order.side === 'buy')!;
+    const sell = orders.find((order) => order.side === 'sell')!;
+    expect(buy.countryId).toBe(3);
+    expect(sell.countryId).toBe(3);
+    expect(buy.resource).not.toBe(sell.resource);
+    const escrow = marketTotals(buy.remaining, buy.priceCents).gross;
+    expect(trader.marketReserved?.funds).toBe(escrow);
+    expect(trader.stockpile.funds).toBe(10_000 - escrow);
+    expect(trader.marketReserved?.[sell.resource]).toBe(sell.remaining);
+    expect(trader.stockpile[sell.resource]).toBe(300 - sell.remaining);
+    expect(trader.stockpile[sell.resource]).toBeGreaterThanOrEqual(250);
+    expect(game.market!.history[3]).toBeUndefined();
   });
 });
 
