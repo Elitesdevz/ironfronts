@@ -95,10 +95,6 @@ jobs:
           done
           cat /tmp/ironfronts-vite.log
           exit 1
-      - name: Verify five browser tab hide/resume cycles
-        env:
-          IRONFRONTS_HEADLESS: "true"
-        run: node scripts/qa/visibility-browser-playtest.mjs
       - name: Exercise full map with Canvas 2D
         env:
           IRONFRONTS_BENCHMARK_MS: "850"
@@ -117,6 +113,10 @@ jobs:
           node scripts/qa/performance-check.mjs "http://127.0.0.1:5173/perf-harness.html"
           cp artifacts/performance-report.json artifacts/performance-webgpu-attempt.json
           cp artifacts/performance-report.md artifacts/performance-webgpu-attempt.md
+      - name: Verify five browser tab hide/resume cycles
+        env:
+          IRONFRONTS_HEADLESS: "true"
+        run: node scripts/qa/visibility-browser-playtest.mjs
       - name: Upload measurements for review
         if: always()
         uses: actions/upload-artifact@v4
