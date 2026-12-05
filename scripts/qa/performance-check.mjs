@@ -79,6 +79,9 @@ async function focus(point, distance, yaw = -0.48, pitch = 0.82) {
 }
 
 async function measure(name, prepare, exercise, duration = scenarioDuration) {
+  // Emit each scenario before running it: a very slow software renderer must
+  // be diagnosable even if a single scene exhausts the browser job timeout.
+  console.log(`[performance] starting ${name}`);
   await prepare();
   await page.waitForTimeout(warmupDuration);
   await page.evaluate(() => {
@@ -95,6 +98,7 @@ async function measure(name, prepare, exercise, duration = scenarioDuration) {
     longTasks: [...window.__ironfrontsLongTasks],
   }));
   const heapAfter = await readHeap();
+  console.log(`[performance] completed ${name}: frame p95 ${result.timing.frame.p95.toFixed(2)} ms, CPU p95 ${result.timing.mainThread.p95.toFixed(2)} ms`);
   scenarios.push({
     name,
     ...result.timing,
