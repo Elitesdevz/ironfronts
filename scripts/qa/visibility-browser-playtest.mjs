@@ -6,7 +6,7 @@ const { browser, page, errors } = await launchCheckPage({ width: 1280, height: 8
 const cycles = [];
 try {
   await page.goto(url, { waitUntil: 'networkidle' });
-  await page.waitForFunction(() => document.querySelector('#loading')?.hasAttribute('hidden'), { timeout: 60_000 });
+  await page.waitForFunction(() => document.querySelector('#loading')?.hasAttribute('hidden'), null, { timeout: 60_000 });
   const result = await page.evaluate(() => ({
     failed: !document.querySelector('#loading-error')?.hasAttribute('hidden'),
     message: document.querySelector('#loading-error-message')?.textContent,
