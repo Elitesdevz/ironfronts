@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "dependencies": {
+    "@elitedevs-org/auth": "0.1.0",
     "@ironfronts/game-core": "0.1.0",
     "@ironfronts/protocol": "0.1.0",
     "ws": "^8.18.3"
