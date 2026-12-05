@@ -50,9 +50,17 @@ try {
     // slow rendering as a broken visibility listener.
     const resumeStarted = Date.now();
     try {
+      // The first requestAnimationFrame timestamp after a visibility change can
+      // precede the performance.now() value used to reset previousTime.
+      // That produces a legitimate zero-delta frame, especially in software CI.
+      // Require a subsequent completed frame with a genuinely advancing clock.
       await page.waitForFunction(
-        () => window.__ironfrontsRenderer.getPerformanceSnapshot().sampleCount > 0,
-        null, { polling: 100, timeout: 15_000 },
+        (priorElapsed) => {
+          const renderer = window.__ironfrontsRenderer;
+          return renderer.getPerformanceSnapshot().sampleCount >= 2
+            && renderer.unitAnimationTime > priorElapsed;
+        },
+        hiddenAfter.elapsed, { polling: 100, timeout: 20_000 },
       );
     } catch (error) {
       const diagnostic = await page.evaluate(() => ({
@@ -61,7 +69,7 @@ try {
         frames: window.__ironfrontsRenderer.getPerformanceSnapshot().sampleCount,
         elapsed: window.__ironfrontsRenderer.unitAnimationTime,
       }));
-      throw new Error('Renderer failed to finish a frame on resume: '
+      throw new Error('Renderer failed to advance its animation clock after resuming: '
         + JSON.stringify(diagnostic), { cause: error });
     }
     const resumed = await page.evaluate(() => ({
