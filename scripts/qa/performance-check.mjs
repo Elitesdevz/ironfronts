@@ -6,6 +6,15 @@ import { writeJsonReport, writeTextReport } from './reports.mjs';
 const outputDirectory = fileURLToPath(new URL('../../artifacts/', import.meta.url));
 const scenarioDuration = Number(process.env.IRONFRONTS_BENCHMARK_MS ?? 2_200);
 const warmupDuration = Number(process.env.IRONFRONTS_BENCHMARK_WARMUP_MS ?? 600);
+const quick = process.env.IRONFRONTS_BENCHMARK_QUICK === 'true';
+const minimumFrameSamples = Number(process.env.IRONFRONTS_MIN_FRAME_SAMPLES ?? 2);
+const frameSampleTimeoutMs = Number(process.env.IRONFRONTS_FRAME_SAMPLE_TIMEOUT_MS ?? 15_000);
+const quickScenes = new Set([
+  'world overview idle', 'dense urban close idle', 'dense urban rain idle',
+  'Europe regional idle', 'continuous pan', 'zoom in and out',
+  'layer baseline', 'without trees', 'without country labels', 'without terrain surface',
+  'overview layer baseline', 'overview without country labels',
+]);
 const targetUrl = new URL(process.argv[2] ?? 'http://127.0.0.1:5173/');
 
 await mkdir(outputDirectory, { recursive: true });
@@ -79,6 +88,7 @@ async function focus(point, distance, yaw = -0.48, pitch = 0.82) {
 }
 
 async function measure(name, prepare, exercise, duration = scenarioDuration) {
+  if (quick && !quickScenes.has(name)) return;
   // Emit each scenario before running it: a very slow software renderer must
   // be diagnosable even if a single scene exhausts the browser job timeout.
   console.log(`[performance] starting ${name}`);
@@ -93,12 +103,26 @@ async function measure(name, prepare, exercise, duration = scenarioDuration) {
   await exercise(duration);
   const remaining = duration - (Date.now() - started);
   if (remaining > 0) await page.waitForTimeout(remaining);
+  // A headless software renderer can deliver frames seconds apart. A 850ms
+  // measurement window then collects ZERO samples and falsely reports 0ms
+  // frame time. Never interpret an empty or single-frame window as performance.
+  try {
+    await page.waitForFunction(
+      (minimum) => window.__ironfrontsRenderer.getPerformanceSnapshot().sampleCount >= minimum,
+      minimumFrameSamples, { polling: 150, timeout: frameSampleTimeoutMs },
+    );
+  } catch {
+    // Record a real diagnostic in the report below, rather than fabricating FPS.
+  }
   const result = await page.evaluate(() => ({
     timing: window.__ironfrontsRenderer.getPerformanceSnapshot(),
     longTasks: [...window.__ironfrontsLongTasks],
   }));
   const heapAfter = await readHeap();
-  console.log(`[performance] completed ${name}: frame p95 ${result.timing.frame.p95.toFixed(2)} ms, CPU p95 ${result.timing.mainThread.p95.toFixed(2)} ms`);
+  if (result.timing.sampleCount < minimumFrameSamples) {
+    errors.push(`Insufficient rendered samples for ${name}: ${result.timing.sampleCount} / ${minimumFrameSamples}`);
+  }
+  console.log(`[performance] completed ${name}: ${result.timing.sampleCount} samples, frame p95 ${result.timing.frame.p95.toFixed(2)} ms, CPU p95 ${result.timing.mainThread.p95.toFixed(2)} ms`);
   scenarios.push({
     name,
     ...result.timing,
@@ -154,7 +178,7 @@ if (!launchFailed && manifest) {
     const startY = 560;
     await page.mouse.move(startX, startY);
     await page.mouse.down({ button: 'left' });
-    const steps = 90;
+    const steps = quick ? 12 : 90;
     for (let step = 0; step <= steps; step += 1) {
       const progress = step / steps;
       await page.mouse.move(startX - 520 * progress, startY + Math.sin(progress * Math.PI * 4) * 90);
@@ -171,7 +195,7 @@ if (!launchFailed && manifest) {
     const startY = 520;
     await page.mouse.move(startX, startY);
     await page.mouse.down({ button: 'right' });
-    const steps = 90;
+    const steps = quick ? 12 : 90;
     for (let step = 0; step <= steps; step += 1) {
       const progress = step / steps;
       await page.mouse.move(startX + 620 * progress, startY + Math.sin(progress * Math.PI * 2) * 130);
@@ -185,7 +209,7 @@ if (!launchFailed && manifest) {
     await focus(manifest.showcases.europe, 3_200);
     await page.mouse.move(800, 520);
   }, async (duration) => {
-    const steps = 32;
+    const steps = quick ? 8 : 32;
     for (let step = 0; step < steps; step += 1) {
       await page.mouse.wheel(0, step < steps / 2 ? -260 : 260);
       await page.waitForTimeout(duration / steps);
@@ -263,6 +287,8 @@ const report = {
   headless,
   scenarioDuration,
   warmupDuration,
+  quick,
+  minimumFrameSamples,
   system,
   summary: { worstScenarios, cpuHotspots, layerCosts, overviewLayerCosts },
   scenarios,
@@ -300,6 +326,8 @@ function renderMarkdown(report) {
     `Viewport: ${report.system.viewport?.join('x')} CSS pixels; render target: ${report.system.renderResolution?.join('x')}.`,
     '',
     `Renderer backend: ${report.system.backend}. This run uses the CI/browser GPU; power measurements are not available.`,
+    '',
+    `CI quick scenarios: ${report.quick}; required complete frames per scene: ${report.minimumFrameSamples}.`,
     '',
     '## Most demanding scenarios',
     '',
