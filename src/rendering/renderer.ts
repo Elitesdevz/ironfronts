@@ -31,6 +31,7 @@ import { createHoverInfo, gameplayProvinceId, pickTerrainPoint, resolvePrimaryCl
 import { PoliticalCache } from './political-cache';
 import { createRendererLayouts, createRendererPipelines } from './renderer-pipelines';
 import { FrameSubmission } from './renderer-frame';
+import { FramePacer } from './frame-pacer';
 import type { InstanceLayer, PerformanceLayerVisibility } from './renderer-types';
 import { COUNTRY_LABEL_FADE_END_ALTITUDE } from '../shaders/country-labels';
 import type { Mesh } from './scene-meshes';
@@ -185,11 +186,9 @@ export class WorldRenderer {
    *  restarts the loop on return; network and audio run independently. */
   private renderingSuspended = typeof document !== 'undefined' && document.hidden;
   private quality: QualityLevel = DEFAULT_QUALITY;
-  /** 0 = uncapped. Battery-saving opt-in independent of graphics quality.
-   *  A frame skipped for the cap must not advance `previousTime` — the next
-   *  rendered frame's elapsed time needs to reflect the real gap so
-   *  time-of-day/rain/gait animation don't run slow. */
-  private frameRateCap: FrameRateCap = 0;
+  /** Frame pacing is independent of graphics quality, and skipped frames
+   * never advance previousTime (so movement still follows real elapsed time). */
+  private readonly framePacer = new FramePacer();
   private readonly environment = new EnvironmentController();
   private reportedClock = '';
   private performanceMonitor = new PerformanceMonitor(false);
@@ -378,7 +377,7 @@ export class WorldRenderer {
   /** 0 clears the cap (native refresh rate). Does not affect renderScale,
    *  LOD, or any other quality-preset knob — purely a battery-saving throttle. */
   setFrameRateCap(cap: FrameRateCap): void {
-    this.frameRateCap = cap;
+    this.framePacer.setCap(cap);
   }
 
   setQuality(level: QualityLevel): void {
@@ -730,6 +729,7 @@ export class WorldRenderer {
     this.attachRuntimeBindings();
     this.running = true;
     this.previousTime = performance.now();
+    this.framePacer.reset();
     // Hidden tabs need zero rendering callbacks; visibilitychange resumes.
     if (!this.renderingSuspended) this.frameHandle = requestAnimationFrame(this.frame);
   }
@@ -1355,6 +1355,7 @@ export class WorldRenderer {
     // Returning after minutes in the background must not advance animation by
     // the whole hidden interval. The next frame starts from the current time.
     this.previousTime = performance.now();
+    this.framePacer.reset();
     if (this.running && !this.frameHandle) this.frameHandle = requestAnimationFrame(this.frame);
   };
 
@@ -1362,7 +1363,7 @@ export class WorldRenderer {
     if (!this.running) return;
     this.frameHandle = 0;
     if (this.renderingSuspended) return;
-    if (this.frameRateCap > 0 && time - this.previousTime < 1_000 / this.frameRateCap) {
+    if (!this.framePacer.shouldRender(time)) {
       this.frameHandle = requestAnimationFrame(this.frame);
       return;
     }
