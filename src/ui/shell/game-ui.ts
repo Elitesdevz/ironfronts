@@ -130,7 +130,7 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
     sendMessage: actions.sendDiplomaticMessage,
     submitTreaty: actions.submitTreaty,
     now: actions.diplomacyNow,
-    proposeTrade: actions.proposeResourceTrade,
+    resources: () => store.get().resources,
     respondTrade: actions.respondResourceTrade,
   });
 

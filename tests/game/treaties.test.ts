@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { applyCommand } from '../../src/game/commands';
 import { relationOf, setRelation, deserializeGameState } from '../../src/game/game-state';
 import { areHostile, hasPassage, sharesVision } from '../../src/game/diplomacy/treaty-effects';
-import { REAL_DAY_MS, treatyAcceptance, type TreatyKind } from '../../src/game/treaty-rules';
+import { REAL_DAY_MS, packageAcceptance, singleTreatyTerms, treatyKinds, type TreatyKind } from '../../src/game/treaty-rules';
 import { computeArmyVisibility } from '../../src/game/visibility';
 import { stepCombat } from '../../src/game/combat';
 import { stepMovement } from '../../src/game/units/movement';
 import { movementEdgeAllowed } from '../../src/game/movement/policy';
-import { assessDiplomacy, assessTreaty } from '../../src/game/diplomacy/assessment';
+import { assessDiplomacy, assessTreatyPackage } from '../../src/game/diplomacy/assessment';
 import { stepAiTreaties } from '../../src/game/ai/policies/treaties';
 import { army, fixture } from '../helpers/simulation';
 
@@ -115,15 +115,53 @@ describe('bilateral treaties', () => {
   it('uses the preview assessment for AI acceptance and suggests a shorter commitment', () => {
     const sim = campaign();
     sim.state.countries[2].controller = 'ai';
-    const assessment = assessTreaty(sim.state, assessDiplomacy(sim.state, sim.world), 1, 2, 'tradeAccord');
-    expect(treatyAcceptance(assessment, 30)).toBeLessThan(65);
-    expect(treatyAcceptance(assessment, 7)).toBeGreaterThanOrEqual(65);
-    const id = propose(sim, 1, 2, 'tradeAccord', 30).orderId!;
+    const assessment = assessTreatyPackage(sim.state, assessDiplomacy(sim.state, sim.world), 1, 2);
+    expect(packageAcceptance(assessment, singleTreatyTerms('intelligence', 30))).toBeLessThan(65);
+    expect(packageAcceptance(assessment, singleTreatyTerms('intelligence', 2))).toBeGreaterThanOrEqual(65);
+    const id = propose(sim, 1, 2, 'intelligence', 30).orderId!;
     stepAiTreaties(sim, START);
     sim.wallTimeMs += 61_000;
     stepAiTreaties(sim, sim.wallTimeMs);
     expect(sim.state.treaties?.[id].status).toBe('amended');
     expect(Object.values(sim.state.treaties!)).toContainEqual(expect.objectContaining({ status: 'pending', amendedFromId: id,
-      fromCountryId: 2, toCountryId: 1, kind: 'tradeAccord', durationDays: 7 }));
+      fromCountryId: 2, toCountryId: 1, articles: singleTreatyTerms('intelligence', 3).articles, durationDays: 3 }));
+  });
+
+  it('signs a named package with directional commitments and settles all exchanges exactly once', () => {
+    const sim = campaign();
+    const first = sim.state.countries[1], second = sim.state.countries[2];
+    first.stockpile.funds = 1_000;
+    second.stockpile.oil = 200;
+    second.warheads = 1;
+    const proposal = applyCommand(sim, { type: 'proposeTreaty', countryId: 1, targetCountryId: 2,
+      name: 'Baltic Protocol', durationDays: 3, articles: {
+        from: [{ kind: 'rightOfWay' }, { kind: 'transfer', resource: 'funds', amount: 300 }],
+        to: [{ kind: 'intelligence' }, { kind: 'transfer', resource: 'oil', amount: 125 }, { kind: 'transfer', resource: 'warheads', amount: 1 }],
+      } });
+    expect(proposal.ok).toBe(true);
+    const id = proposal.orderId!;
+    expect(first.stockpile.funds).toBe(1_000);
+    first.stockpileCap = { ...first.stockpile, oil: 100 };
+    expect(respond(sim, 2, id, 'accept')).toMatchObject({ ok: false, reason: expect.stringContaining('storage') });
+    expect(second.stockpile.oil).toBe(200);
+    expect(second.warheads).toBe(1);
+    expect(sim.state.treaties?.[id].status).toBe('pending');
+    first.stockpileCap.oil = 200;
+    expect(respond(sim, 2, id, 'accept').ok).toBe(true);
+    expect(sim.state.treaties?.[id]).toMatchObject({ name: 'Baltic Protocol', status: 'active' });
+    expect(treatyKinds(sim.state.treaties![id])).toEqual(['rightOfWay', 'intelligence']);
+    expect(hasPassage(sim.state, 2, 1)).toBe(true);
+    expect(hasPassage(sim.state, 1, 2)).toBe(false);
+    expect(sharesVision(sim.state, 1, 2)).toBe(true);
+    expect(sharesVision(sim.state, 2, 1)).toBe(false);
+    expect(first.stockpile).toMatchObject({ funds: 700, oil: 125 });
+    expect(second.stockpile).toMatchObject({ funds: 300, oil: 75 });
+    expect(first.warheads).toBe(1);
+    expect(second.warheads).toBe(0);
+    expect(respond(sim, 2, id, 'accept').ok).toBe(false);
+    sim.wallTimeMs += REAL_DAY_MS * 3;
+    expect(respond(sim, 1, id, 'cancel').ok).toBe(true);
+    expect(hasPassage(sim.state, 2, 1)).toBe(false);
+    expect(first.stockpile).toMatchObject({ funds: 700, oil: 125 });
   });
 });

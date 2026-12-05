@@ -13,7 +13,7 @@ import type { FrameRateCap, QualityLevel } from '../../graphics/quality';
 import { initialTechnologyLevels, TECHNOLOGY_BRANCHES, type TechnologyBranch, type UnitTechnologyBranch } from '../../game/technology-branches';
 import type { ProvinceBuildings } from '../../game/state/game-state';
 import type { PlayerProjection } from '@ironfronts/protocol';
-import type { Treaty, TreatyAssessment, TreatyKind } from '../../game/treaty-rules';
+import type { Treaty, TreatyKind, TreatyQuotes } from '../../game/treaty-rules';
 
 export type { TechnologyBranch } from '../../game/technology-branches';
 
@@ -222,7 +222,7 @@ export interface DiplomacyView {
   readonly proposals: readonly DiplomacyProposalView[];
   readonly tradeProposals: readonly TradeProposalView[];
   readonly treaties?: readonly Treaty[];
-  readonly treatyQuotes?: Readonly<Record<TreatyKind, TreatyAssessment>>;
+  readonly treatyQuotes?: TreatyQuotes;
   readonly viewerName?: string;
   readonly busy: DiplomacyBusyAction | null;
   readonly feedback: string | null;

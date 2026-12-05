@@ -1,5 +1,5 @@
 import type { RemoteGameSession } from '../client/remote-session';
-import { TREATY_DETAILS } from '../game/treaty-rules';
+import { treatyKinds, treatyTitle } from '../game/treaty-rules';
 import type { DiplomacyBusyAction, DiplomacyRelation, UiStore } from '../ui/ui-state';
 import type { Notify } from './notifications';
 
@@ -43,9 +43,9 @@ export function createDiplomacyPresentation(uiStore: UiStore, pushNotification: 
       if (!bootstrapped || previous === treaty.status) continue;
       const other = treaty.fromCountryId === viewer ? treaty.toCountryId : treaty.fromCountryId;
       const name = projection.countries[other]?.name ?? 'Foreign office';
-      const label = TREATY_DETAILS[treaty.kind].label;
+      const label = treatyTitle(treaty);
       if (!previous && treaty.status === 'pending' && treaty.toCountryId === viewer) {
-        pushNotification('diplomacy', treaty.amendedFromId ? 'Treaty amendment received' : 'Treaty proposal received', `${name} proposed a ${label}.`);
+        pushNotification('diplomacy', treaty.amendedFromId ? 'Treaty amendment received' : 'Treaty proposal received', `${name} sent ${label}.`);
       } else if (previous && ['active', 'rejected', 'cancelled', 'breached'].includes(treaty.status)) {
         pushNotification('diplomacy', `${label} ${treaty.status === 'active' ? 'signed' : treaty.status}`, `Treaty with ${name}.`);
       }
@@ -81,7 +81,8 @@ export function createDiplomacyPresentation(uiStore: UiStore, pushNotification: 
     const countries = publicCountries.map(country => ({
       ...country, relation: diplomacyRelation(session, country.id),
       unreadCount: unread.get(country.id) ?? 0, incomingProposalCount: attention.get(country.id) ?? 0,
-      treatyKinds: treaties.filter(t => t.status === 'active' && (t.fromCountryId === country.id || t.toCountryId === country.id)).map(t => t.kind),
+      treatyKinds: [...new Set(treaties.filter(t => t.status === 'active' && (t.fromCountryId === country.id || t.toCountryId === country.id))
+        .flatMap(treatyKinds).filter(kind => kind !== 'tradeAccord'))],
     })).sort((a, b) => a.name.localeCompare(b.name));
     uiStore.patch({ diplomacy: { ...current, viewerCountryId: viewer, viewerName: projection.countries[viewer]?.name,
       selectedCountryId: selected, countries, messages: messages.filter(withSelected), proposals: [],

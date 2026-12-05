@@ -364,7 +364,7 @@ describe('strategic AI: diplomacy', () => {
     const pending = Object.values(c.state.treaties ?? {}).filter(treaty => treaty.fromCountryId === 1);
     expect(pending).toHaveLength(1);
     expect(pending[0]).toMatchObject({
-      fromCountryId: 1, toCountryId: 2, kind: 'ceasefire', status: 'pending',
+      fromCountryId: 1, toCountryId: 2, articles: { from: [{ kind: 'ceasefire' }], to: [{ kind: 'ceasefire' }] }, status: 'pending',
     });
   });
 

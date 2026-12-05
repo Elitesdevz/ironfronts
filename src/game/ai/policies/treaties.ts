@@ -1,7 +1,8 @@
 import type { SimContext } from '../../sim-context';
 import { relationOf, type TradeLeg } from '../../game-state';
-import { AI_TREATY_ACCEPTANCE, treatyAcceptance, type Treaty, type TreatyKind } from '../../treaty-rules';
-import { assessDiplomacy, assessTreaty, type DiplomacyAssessment } from '../../diplomacy/assessment';
+import { AI_TREATY_ACCEPTANCE, packageAcceptance, singleTreatyTerms, treatyAcceptance, treatyArticles, treatyKinds,
+  type Treaty, type TreatyKind, type TreatyTerms } from '../../treaty-rules';
+import { assessDiplomacy, assessTreaty, assessTreatyPackage, type DiplomacyAssessment } from '../../diplomacy/assessment';
 import { pairTreaties } from '../../diplomacy/treaty-effects';
 import { proposeTreaty, respondTreaty } from '../../diplomacy/treaties';
 import { MARKET_REFERENCE_CENTS } from '../../economy/market-rules';
@@ -9,22 +10,36 @@ import { respondResourceTrade } from '../../trade';
 
 const MINUTE = 60_000;
 const alternative: Partial<Record<TreatyKind, TreatyKind>> = {
-  alliance: 'intelligence', defensivePact: 'intelligence', rightOfWay: 'tradeAccord', peace: 'ceasefire',
+  alliance: 'intelligence', defensivePact: 'intelligence', peace: 'ceasefire',
 };
 
 function decide(ctx: SimContext, intel: DiplomacyAssessment, treaty: Treaty): void {
   const { state } = ctx;
-  const { fromCountryId: from, toCountryId: to, kind, durationDays, id } = treaty;
-  const assessment = assessTreaty(state, intel, from, to, kind, id);
-  const score = treatyAcceptance(assessment, durationDays);
+  const { fromCountryId: from, toCountryId: to, durationDays, id } = treaty;
+  const assessment = assessTreatyPackage(state, intel, from, to, id);
+  const score = packageAcceptance(assessment, treaty);
   if (score >= AI_TREATY_ACCEPTANCE && respondTreaty(ctx, to, id, 'accept').ok) return;
-  if (!treaty.amendedFromId && !assessment.unavailable && score >= 35) {
+  if (!treaty.amendedFromId && score >= 35) {
+    const articles = treatyArticles(treaty);
+    const counter = (terms: TreatyTerms): boolean => {
+      const offered = treatyArticles(terms);
+      return packageAcceptance(assessment, terms) >= AI_TREATY_ACCEPTANCE
+        && proposeTreaty(ctx, to, from, { name: treaty.name, durationDays: terms.durationDays,
+          articles: { from: offered.to, to: offered.from } }, id).ok;
+    };
     for (let days = Math.min(7, durationDays - 1); days >= 1; days--) {
-      if (treatyAcceptance(assessment, days) >= AI_TREATY_ACCEPTANCE && proposeTreaty(ctx, to, from, { kind, durationDays: days }, id).ok) return;
+      if (counter({ durationDays: days, articles })) return;
     }
-    const fallback = alternative[kind];
-    if (fallback && treatyAcceptance(assessTreaty(state, intel, from, to, fallback, id), 2) >= AI_TREATY_ACCEPTANCE
-      && proposeTreaty(ctx, to, from, { kind: fallback, durationDays: 2 }, id).ok) return;
+    const outgoing = articles.to.filter(article => article.kind === 'transfer');
+    for (const fraction of [.75, .5, .25]) {
+      if (!outgoing.length) break;
+      const smaller = articles.to.map(article => article.kind === 'transfer' ? { ...article, amount: Math.max(1, Math.floor(article.amount * fraction)) } : article);
+      if (counter({ durationDays: Math.min(7, durationDays), articles: { from: articles.from, to: smaller } })) return;
+    }
+    const kinds = treatyKinds(treaty);
+    const transfers = [...articles.from, ...articles.to].some(article => article.kind === 'transfer');
+    const fallback = !transfers && kinds.length === 1 && kinds[0] !== 'tradeAccord' ? alternative[kinds[0]] : undefined;
+    if (fallback && counter(singleTreatyTerms(fallback, 2))) return;
   }
   respondTreaty(ctx, to, id, 'reject');
 }
@@ -41,7 +56,7 @@ function initiate(ctx: SimContext, intel: DiplomacyAssessment, from: number, now
     const war = relationOf(state, from, to) === 'war';
     const sharedThreat = [...foes].some(id => intel.enemies.get(to)?.has(id));
     const candidates: TreatyKind[] = war ? ['peace', 'ceasefire']
-      : sharedThreat ? ['defensivePact', 'alliance', 'intelligence'] : ['tradeAccord', 'rightOfWay'];
+      : sharedThreat ? ['defensivePact', 'alliance', 'intelligence'] : ['intelligence', 'rightOfWay'];
     for (const kind of candidates) {
       const days = war ? 1 : 3;
       const interest = treatyAcceptance(assessTreaty(state, intel, to, from, kind), days);
@@ -51,7 +66,7 @@ function initiate(ctx: SimContext, intel: DiplomacyAssessment, from: number, now
       if (!best || priority > best.interest) best = { to, kind, days, interest: priority };
     }
   }
-  if (best) proposeTreaty(ctx, from, best.to, { kind: best.kind, durationDays: best.days });
+  if (best) proposeTreaty(ctx, from, best.to, singleTreatyTerms(best.kind, best.days));
 }
 
 function tradeValue(leg: TradeLeg): number {

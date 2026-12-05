@@ -16,7 +16,7 @@ import { GAME_PACE } from './pacing';
  */
 export const HOURS_PER_WARHEAD = GAME_PACE.strategic.warheadHours;
 /** Hard cap on stockpiled warheads so a runaway leader cannot hoard. */
-const MAX_WARHEADS = 3;
+export const MAX_WARHEADS = 3;
 /**
  * World-space blast radius for stack destruction around the impact point.
  * Median province max-span is ~120 units, so this covers a typical province

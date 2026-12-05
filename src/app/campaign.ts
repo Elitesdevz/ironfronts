@@ -192,9 +192,6 @@ export async function startCampaign(
     },
     submitTreaty: (command) => session.submitTreaty(command),
     diplomacyNow: () => session.serverNow(),
-    proposeResourceTrade: (countryId, offer, request) => {
-      diplomacyCommand(session, 'trade-offer', (done) => session.proposeResourceTrade(countryId, offer, request, done));
-    },
     respondResourceTrade: (proposalId, accept) => {
       diplomacyCommand(session, 'trade-response', (done) => session.respondResourceTrade(proposalId, accept, done));
     },

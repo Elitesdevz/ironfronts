@@ -1,5 +1,5 @@
 import type { CountryRecord, DiplomaticRelation } from './types';
-import { TREATY_DETAILS, TREATY_KINDS, type Treaty, type TreatyKind } from '../game/treaty-rules';
+import { TREATY_DETAILS, TREATY_KINDS, treatyHasArticle, type Treaty, type TreatyKind } from '../game/treaty-rules';
 
 // Neutral land sits well above the ~0.34 luminance of hostile red so "nobody
 // you're fighting" reads as inert pale stone, never as a dim enemy province.
@@ -15,7 +15,7 @@ export function findCountryByName(countries: readonly CountryRecord[], input: st
 export function activeTreatyColors(treaties: readonly Treaty[], viewer: number): Map<number, TreatyKind> {
   const result = new Map<number, TreatyKind>();
   for (const kind of [...TREATY_KINDS].reverse()) for (const treaty of treaties) {
-    if (treaty.status !== 'active' || treaty.kind !== kind) continue;
+    if (treaty.status !== 'active' || !treatyHasArticle(treaty, kind)) continue;
     const other = treaty.fromCountryId === viewer ? treaty.toCountryId : treaty.toCountryId === viewer ? treaty.fromCountryId : 0;
     if (other) result.set(other, kind);
   }

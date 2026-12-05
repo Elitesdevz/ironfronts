@@ -44,9 +44,12 @@ describe('game tickets and command wire schema', () => {
     expect(commandPayloadSchema.parse({
       type: 'sendDiplomaticMessage', targetCountryId: 2, body: 'Hello', countryId: 999,
     })).toEqual({ type: 'sendDiplomaticMessage', targetCountryId: 2, body: 'Hello' });
+    const articles = { from: [{ kind: 'rightOfWay' }], to: [{ kind: 'transfer', resource: 'funds', amount: 50 }] };
     expect(commandPayloadSchema.parse({
-      type: 'proposeTreaty', targetCountryId: 2, kind: 'alliance', durationDays: 3, countryId: 999,
-    })).toEqual({ type: 'proposeTreaty', targetCountryId: 2, kind: 'alliance', durationDays: 3 });
+      type: 'proposeTreaty', targetCountryId: 2, name: 'Harbor convention', articles, durationDays: 3, countryId: 999,
+    })).toEqual({ type: 'proposeTreaty', targetCountryId: 2, name: 'Harbor convention', articles, durationDays: 3 });
+    expect(commandPayloadSchema.safeParse({ type: 'proposeTreaty', targetCountryId: 2, durationDays: 3,
+      articles: { from: [], to: [{ kind: 'transfer', resource: 'manpower', amount: 5 }] } }).success).toBe(false);
     expect(commandPayloadSchema.parse({
       type: 'respondTreaty', treatyId: 'treaty-1', action: 'accept', countryId: 999,
     })).toEqual({ type: 'respondTreaty', treatyId: 'treaty-1', action: 'accept' });
@@ -58,7 +61,7 @@ describe('game tickets and command wire schema', () => {
       type: 'sendDiplomaticMessage', targetCountryId: 2, body: 'x'.repeat(501),
     })).toThrow();
     expect(() => commandPayloadSchema.parse({
-      type: 'proposeTreaty', targetCountryId: 2, kind: 'ceasefire', durationDays: 0,
+      type: 'proposeTreaty', targetCountryId: 2, articles, durationDays: 0,
     })).toThrow();
   });
 

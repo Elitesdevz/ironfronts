@@ -7,10 +7,6 @@ import { treatyIdSchema, treatyTermsSchema } from '../../../src/game/treaty-sche
 import { marketAmountSchema, marketOrderIdSchema, marketPriceSchema, marketResourceSchema, marketSideSchema } from '../../../src/game/economy/market-schema';
 
 const confirmedWars = z.array(z.number().int().positive()).optional();
-const tradeLegSchema = z.object({
-  resource: z.enum(['funds', 'manpower', 'food', 'stone', 'metal', 'oil']),
-  amount: z.number().int().nonnegative().max(100_000),
-});
 const attackTargetSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('province'), provinceId: z.number().int().nonnegative(),
@@ -64,10 +60,6 @@ export const commandPayloadSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('marketFillOrder'), orderId: marketOrderIdSchema, amount: marketAmountSchema }),
   z.object({ type: z.literal('marketCancelOrder'), orderId: marketOrderIdSchema }),
-  z.object({
-    type: z.literal('proposeResourceTrade'), targetCountryId: z.number().int().positive(),
-    offer: tradeLegSchema, request: tradeLegSchema,
-  }),
   z.object({
     type: z.literal('respondResourceTrade'), proposalId: z.string().min(1).max(100), accept: z.boolean(),
   }),

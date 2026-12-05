@@ -172,7 +172,7 @@ function applyImmediateCommand(ctx: SimContext, command: GameCommand): CommandRe
       return issueStrike(ctx, command);
     case 'proposeTreaty':
       return proposeTreaty(ctx, command.countryId, command.targetCountryId,
-        { kind: command.kind, durationDays: command.durationDays }, command.amendId);
+        { name: command.name, articles: command.articles, kind: command.kind, durationDays: command.durationDays }, command.amendId);
     case 'respondTreaty':
       return respondTreaty(ctx, command.countryId, command.treatyId, command.action);
     case 'marketPlaceOrder':

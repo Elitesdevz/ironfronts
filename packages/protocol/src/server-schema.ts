@@ -4,7 +4,7 @@ import { TECHNOLOGY_BRANCHES, UNIT_TECHNOLOGY_BRANCHES } from '../../../src/game
 import { BUILDING_IDS } from '../../../src/game/building-ids';
 import { marketFillSchema, marketOrderSchema, marketPricesSchema } from '../../../src/game/economy/market-schema';
 import { MARKET_HISTORY_SIZE } from '../../../src/game/economy/market-rules';
-import { treatyAssessmentSchema, treatyKindSchema, treatySchema } from '../../../src/game/treaty-schema';
+import { treatyQuotesSchema, treatySchema } from '../../../src/game/treaty-schema';
 import { z } from 'zod';
 import type { ServerMessage } from './server-messages';
 
@@ -109,7 +109,7 @@ export const projectionSchema = z.object({ simulationTick: integer, timeline: ti
   ownCountry: ownCountry.nullable(), relations: record(z.enum(['peace', 'allied', 'war'])),
   weather: weather.optional(),
   diplomacy: z.object({ messages: z.array(diplomacyMessage), proposals: z.array(diplomacyProposal), tradeProposals: z.array(resourceTradeProposal),
-    treaties: z.array(treatySchema).optional(), treatyQuotes: record(z.record(treatyKindSchema, treatyAssessmentSchema)).optional() }).optional(),
+    treaties: z.array(treatySchema).optional(), treatyQuotes: record(treatyQuotesSchema).optional() }).optional(),
   marketOrders: record(marketOrderSchema.extend({ fillable: integer })).optional(),
   marketSummary: z.object({ prices: marketPricesSchema, history: z.array(marketFillSchema).max(MARKET_HISTORY_SIZE) }).optional() });
 const collectionSchemas = projectionSchema.pick({ countries: true, provinceOwners: true, provinceBuildings: true, provinceActions: true,

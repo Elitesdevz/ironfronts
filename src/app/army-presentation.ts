@@ -17,6 +17,7 @@ import { createCombatFeedback } from './combat-feedback';
 import { diplomacyRelation } from './diplomacy-presentation';
 import { SpatialIndex } from '../game/spatial-index';
 import { relationKey } from '../game/game-state';
+import { treatyHasArticle } from '../game/treaty-rules';
 import { battleLineSlot, stoppedColumnOffset } from '../rendering/land-contact-formation';
 
 export function createArmyPresentation(
@@ -262,7 +263,7 @@ export function createArmyPresentation(
     landCombatVisuals.clear();
     const armies = Object.values(session.state.armies);
     const ceasefirePairs = new Set((session.state.diplomacy?.treaties ?? [])
-      .filter(treaty => treaty.status === 'active' && treaty.kind === 'ceasefire')
+      .filter(treaty => treaty.status === 'active' && treatyHasArticle(treaty, 'ceasefire'))
       .map(treaty => relationKey(treaty.fromCountryId, treaty.toCountryId)));
     const landPositions = new SpatialIndex(armies.filter((army) => army.composition?.domain !== 'naval'
       && !['atSea', 'embarking', 'disembarking'].includes(army.status)), worldWidth);

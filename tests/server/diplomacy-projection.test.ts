@@ -35,14 +35,15 @@ describe('private diplomacy projection', () => {
   it('sends treaties only to signatories and validates their live wire updates', () => {
     const runtime = new GameRuntime(tinyWorld());
     const before = projectionSchema.parse(runtime.projection(1));
-    const result = runtime.command(1, { type: 'proposeTreaty', targetCountryId: 2, kind: 'rightOfWay', durationDays: 3 });
+    const articles = { from: [{ kind: 'rightOfWay' as const }], to: [{ kind: 'transfer' as const, resource: 'oil' as const, amount: 8 }] };
+    const result = runtime.command(1, { type: 'proposeTreaty', targetCountryId: 2, name: 'Harbor convention', articles, durationDays: 3 });
     expect(result.ok).toBe(true);
     const sender = projectionSchema.parse(runtime.projection(1));
     const recipient = projectionSchema.parse(runtime.projection(2));
     expect(sender.diplomacy?.treaties).toEqual(recipient.diplomacy?.treaties);
-    expect(sender.diplomacy?.treaties?.[0]).toMatchObject({ id: result.orderId, status: 'pending', kind: 'rightOfWay' });
+    expect(sender.diplomacy?.treaties?.[0]).toMatchObject({ id: result.orderId, status: 'pending', name: 'Harbor convention', articles });
     expect(runtime.projection(3).diplomacy?.treaties).toEqual([]);
-    expect(sender.diplomacy?.treatyQuotes?.[2].tradeAccord.base).toBeGreaterThan(0);
+    expect(sender.diplomacy?.treatyQuotes?.[2].articles.rightOfWay.base).toBeGreaterThan(0);
     expect(serverMessageSchema.safeParse({ type: 'delta', fromRevision: 0, revision: 1,
       delta: diffProjection(before, sender), events: [] }).success).toBe(true);
   });
@@ -63,7 +64,7 @@ describe('private diplomacy projection', () => {
       type: 'sendDiplomaticMessage', targetCountryId: 3, body: 'private from alpha',
     }).ok).toBe(true);
     expect(runtime.command(1, {
-      type: 'proposeTreaty', targetCountryId: 2, kind: 'alliance', durationDays: 2,
+      type: 'proposeTreaty', targetCountryId: 2, articles: { from: [{ kind: 'alliance' }], to: [{ kind: 'alliance' }] }, durationDays: 2,
     }).ok).toBe(true);
 
     const alpha = runtime.projection(1);

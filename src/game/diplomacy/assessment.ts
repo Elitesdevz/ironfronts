@@ -1,9 +1,9 @@
 import { relationKey, relationOf, type GameState } from '../game-state';
 import { stackUnitCount } from '../units/army';
 import type { WorldData } from '../world-data';
-import { TREATY_KINDS, type TreatyAssessment, type TreatyKind } from '../treaty-rules';
+import { isMutualArticle, TREATY_KINDS, treatyHasArticle, type TreatyAssessment, type TreatyKind, type TreatyQuotes } from '../treaty-rules';
 import { areHostile, pairTreaties } from './treaty-effects';
-import { treatyProposalIssue } from './treaties';
+import { treatyArticleIssue } from './treaties';
 
 export function assessDiplomacy(state: GameState, world: WorldData) {
   const strength = new Map<number, number>();
@@ -38,9 +38,9 @@ export type DiplomacyAssessment = ReturnType<typeof assessDiplomacy>;
 export function assessTreaty(
   state: GameState, intel: DiplomacyAssessment, from: number, to: number, kind: TreatyKind, replacingId?: string,
 ): TreatyAssessment {
-  const unavailable = !intel.live.has(from) || !intel.live.has(to) ? 'A country no longer holds territory.'
-    : treatyProposalIssue(state, from, to, { kind, durationDays: 1 }, replacingId);
-  if (unavailable) return { base: 0, penaltyPerDay: 0, unavailable };
+  if (!intel.live.has(from) || !intel.live.has(to)) return { base: 0, penaltyPerDay: 0, unavailable: 'A country no longer holds territory.' };
+  let unavailable = treatyArticleIssue(state, from, to, kind, replacingId);
+  if (!isMutualArticle(kind) && unavailable === 'A treaty of this type is already pending or active.') unavailable = undefined;
   const ours = intel.strength.get(to) ?? 0, theirs = intel.strength.get(from) ?? 0;
   const strength = Math.max(-1, Math.min(1, Math.log2((theirs + 8) / (ours + 8)) / 2));
   const ourWars = intel.enemies.get(to) ?? new Set<number>();
@@ -59,19 +59,24 @@ export function assessTreaty(
     rightOfWay: [58 + commonEnemies * 9 + neighbor * 6 + trust - Math.max(0, strength) * (neighbor ? 9 : 3), .9],
     ceasefire: [61 + strength * 19 + strain * 5 + overseasWar + trust, .65],
     intelligence: [66 + commonEnemies * 9 + trust + neighbor * 3 + strength * 3, .65],
-    tradeAccord: [75 + trust + neighbor * 4 - strain * 2, .5],
     peace: [51 + strength * 23 + strain * 7 + overseasWar + trust, .8],
   };
   const [base, penaltyPerDay] = values[kind];
-  return { base, penaltyPerDay };
+  return { base, penaltyPerDay, unavailable };
+}
+
+export function assessTreatyPackage(state: GameState, intel: DiplomacyAssessment, from: number, to: number, replacingId?: string): TreatyQuotes {
+  const articles = Object.fromEntries(TREATY_KINDS.map(kind => {
+    const incoming = pairTreaties(state, from, to).find(t => treatyHasArticle(t, kind) && t.status === 'pending' && t.toCountryId === from);
+    return [kind, assessTreaty(state, intel, from, to, kind, replacingId ?? incoming?.id)];
+  })) as TreatyQuotes['articles'];
+  const nationalOutput = state.countries[to]?.income.funds ?? 0;
+  const transferScale = 2 ** Math.round(Math.log2(Math.max(2_500, nationalOutput * 40)));
+  return { articles, transferScale };
 }
 
 export function treatyQuotesFor(state: GameState, world: WorldData, viewer: number) {
   const intel = assessDiplomacy(state, world);
-  return Object.fromEntries([...intel.live].filter(id => id > 0 && id !== viewer).map(countryId => [countryId,
-    Object.fromEntries(TREATY_KINDS.map(kind => {
-      const incoming = pairTreaties(state, viewer, countryId).find(t => t.kind === kind && t.status === 'pending' && t.toCountryId === viewer);
-      return [kind, assessTreaty(state, intel, viewer, countryId, kind, incoming?.id)];
-    })) as Record<TreatyKind, TreatyAssessment>,
-  ]));
+  return Object.fromEntries([...intel.live].filter(id => id > 0 && id !== viewer)
+    .map(countryId => [countryId, assessTreatyPackage(state, intel, viewer, countryId)]));
 }

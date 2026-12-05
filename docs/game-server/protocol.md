@@ -1,12 +1,12 @@
-# Gameplay protocol v9
+# Gameplay protocol v10
 
-The game server accepts WebSocket upgrades at `/v2/game`. Tickets and messages use protocol version 9. The server sends `hello`, a filtered `baseline`, and debug-capability state after authentication.
+The game server accepts WebSocket upgrades at `/v2/game`. Tickets and messages use protocol version 10. The server sends `hello`, a filtered `baseline`, and debug-capability state after authentication.
 
 Clients send authenticated command envelopes with a unique command ID. Commands cover move, attack, retreat, split, stop, produce, build, research, rally, diplomacy, and strategic strikes. The server validates ownership and all game rules. A successful command is published before its acknowledgement; the acknowledgement carries the applied projection revision. Duplicate command IDs return the cached acknowledgement.
 
 Market commands are `marketPlaceOrder` with side, resource, amount and price in hundredths of a fund, `marketFillOrder` with an order ID and amount, and `marketCancelOrder` with an order ID. The projection lists public offers with currently fillable quantities and includes the viewer’s own fills in `marketSummary`.
 
-Treaty offers use `proposeTreaty` with a target, treaty type, and minimum duration in real days. An optional `amendId` replaces an incoming pending offer with a counterproposal. `respondTreaty` accepts, rejects, withdraws, or cancels an offer by ID. The diplomacy projection exposes treaty history only to the two parties. The AI assessment projected for each treaty type supplies the acceptance score shown in the composer.
+Treaty offers use `proposeTreaty` with a target, an optional name, a minimum duration in real days, and separate `from` and `to` article lists. An optional `amendId` replaces an incoming pending offer with an edited counterproposal. `respondTreaty` accepts, rejects, withdraws, or cancels an offer by ID. The diplomacy projection exposes treaty history only to the two parties. The AI assessment supplies the acceptance score for the full set of articles in the composer.
 
 The client treats commands as pending intent. It does not change factual projection fields. Pending intent clears once the acknowledged revision is installed. If the acknowledgement is lost or late, the client requests a baseline because the outcome is unknown.
 

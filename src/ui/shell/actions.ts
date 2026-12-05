@@ -1,6 +1,6 @@
 import type { FrameRateCap, QualityLevel } from '../../graphics/quality';
 import type { ArmyPanelCommand } from '../army';
-import type { MapMode, NavId, TechnologyBranch, TradeLegView } from '../ui-state';
+import type { MapMode, NavId, TechnologyBranch } from '../ui-state';
 import type { MarketCommandPayload, ProvinceQueueKind, TreatyCommandPayload } from '@ironfronts/protocol';
 
 export interface GameUiActions {
@@ -13,7 +13,6 @@ export interface GameUiActions {
   sendDiplomaticMessage(countryId: number, body: string): void;
   submitTreaty(command: TreatyCommandPayload): Promise<{ ok: boolean; reason?: string }>;
   diplomacyNow(): number;
-  proposeResourceTrade(countryId: number, offer: TradeLegView, request: TradeLegView): void;
   respondResourceTrade(proposalId: string, accept: boolean): void;
   marketOrder(command: MarketCommandPayload): Promise<{ ok: boolean; reason?: string }>;
   dismissNotification(id: string): void;

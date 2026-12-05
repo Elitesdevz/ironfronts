@@ -11,7 +11,6 @@ import type { MarketResource } from '../game/economy/market-rules';
 type PhysicalResource = 'food' | 'stone' | 'metal' | 'oil';
 type ArmyStance = 'attack' | 'attack-defend' | 'defend' | 'defend-retreat' | 'retreat';
 export type ResourceKey = 'funds' | MarketResource;
-export interface TradeLeg { resource: ResourceKey; amount: number; }
 
 function isConnectionFailure(reason: string): boolean {
   return /connection (?:unavailable|lost|closed)|command outcome unknown/i.test(reason);
@@ -247,12 +246,6 @@ export class RemoteGameSession extends EventTarget {
 
   submitTreaty(command: TreatyCommandPayload): Promise<{ ok: boolean; reason?: string }> {
     return new Promise((resolve) => this.connection.command(command, (ok, reason) => resolve({ ok, reason })));
-  }
-
-  proposeResourceTrade(
-    targetCountryId: number, offer: TradeLeg, request: TradeLeg, onResult?: (ok: boolean) => void,
-  ) {
-    return this.sendDiplomacyCommand({ type: 'proposeResourceTrade', targetCountryId, offer, request }, onResult);
   }
 
   respondResourceTrade(proposalId: string, accept: boolean, onResult?: (ok: boolean) => void) {

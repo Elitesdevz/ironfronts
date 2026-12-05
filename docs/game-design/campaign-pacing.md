@@ -14,7 +14,9 @@ AI land forces can invade a player's starting provinces along a shared land bord
 
 Treaties have a minimum commitment of 1–30 real days from acceptance. Either party can cancel after that point. A ceasefire leaves the war in place and suspends combat and capture. A force entering the other signatory's territory breaks the ceasefire immediately. An encounter in neutral territory leaves it active.
 
-An Alliance grants passage and shared intelligence. Right of Way and Intelligence Sharing grant those permissions independently. A Defensive Pact calls only the attacked country's direct partners into the war. A Trade Accord enables direct resource offers. A Peace Treaty ends the war and blocks new declarations between the signatories while it remains active.
+Each named treaty can contain multiple articles. An Alliance grants mutual passage and shared intelligence. Each side can grant Right of Way or Intelligence Sharing independently. A Defensive Pact calls only the attacked country's direct guarantors into the war. A Peace Treaty ends the war and blocks new declarations between the signatories while it remains active.
+
+Either side can commit funds, food, stone, metal, oil, or warheads as one-time transfers. The game checks every payment and receiving stockpile on acceptance, then settles the entire exchange together. Transfers settle once and cancelling the treaty leaves those balances settled.
 
 Automated countries review incoming treaties on staggered real-time schedules. The composer shows their acceptance assessment based on relations, relative strength, threats, and the proposed commitment. Automated governments can respond, counter, or initiate their own proposals.
 

@@ -1,5 +1,5 @@
 import { relationKey, relationOf, type GameState } from '../game-state';
-import type { Treaty, TreatyKind } from '../treaty-rules';
+import { treatyHasArticle, type Treaty, type LegacyTreatyKind } from '../treaty-rules';
 
 interface TreatyIndex { pairs: Map<string, Treaty[]>; ceasefireCountries: Set<number> }
 const indexes = new WeakMap<Record<string, Treaty>, TreatyIndex>();
@@ -14,7 +14,7 @@ function indexFor(treaties: Record<string, Treaty>): TreatyIndex {
     const pair = pairs.get(key) ?? [];
     pair.push(treaty);
     pairs.set(key, pair);
-    if (treaty.status === 'active' && treaty.kind === 'ceasefire') {
+    if (treaty.status === 'active' && treatyHasArticle(treaty, 'ceasefire')) {
       ceasefireCountries.add(treaty.fromCountryId);
       ceasefireCountries.add(treaty.toCountryId);
     }
@@ -32,8 +32,8 @@ export function saveTreaty(state: GameState, treaty: Treaty): void {
   state.treaties = { ...state.treaties, [treaty.id]: treaty };
 }
 
-export function activeTreaty(state: GameState, a: number, b: number, kind: TreatyKind): Treaty | undefined {
-  return pairTreaties(state, a, b).find(treaty => treaty.status === 'active' && treaty.kind === kind);
+export function activeTreaty(state: GameState, a: number, b: number, kind: LegacyTreatyKind, committingCountry?: number): Treaty | undefined {
+  return pairTreaties(state, a, b).find(treaty => treaty.status === 'active' && treatyHasArticle(treaty, kind, committingCountry));
 }
 
 export function hasCeasefire(state: GameState, countryId: number): boolean {
@@ -45,15 +45,15 @@ export function areHostile(state: GameState, a: number, b: number): boolean {
 }
 
 export function hasPassage(state: GameState, a: number, b: number): boolean {
-  return a === b || relationOf(state, a, b) === 'allied' || Boolean(activeTreaty(state, a, b, 'rightOfWay'));
+  return a === b || relationOf(state, a, b) === 'allied' || Boolean(activeTreaty(state, a, b, 'rightOfWay', b));
 }
 
 export function sharesVision(state: GameState, a: number, b: number): boolean {
-  return a === b || relationOf(state, a, b) === 'allied' || Boolean(activeTreaty(state, a, b, 'intelligence'));
+  return a === b || relationOf(state, a, b) === 'allied' || Boolean(activeTreaty(state, a, b, 'intelligence', b));
 }
 
 export function permitsDirectTrade(state: GameState, a: number, b: number): boolean {
-  return relationOf(state, a, b) === 'allied' || Boolean(activeTreaty(state, a, b, 'tradeAccord'));
+  return relationOf(state, a, b) === 'allied';
 }
 
 export function withdrawDirectTrades(state: GameState, a: number, b: number): void {

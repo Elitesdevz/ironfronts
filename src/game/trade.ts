@@ -4,7 +4,7 @@ import {
 } from './game-state';
 import type { CommandResult } from './commands/types';
 import { fitsStockpile } from './economy/stockpile-cap';
-import { activeTreaty, permitsDirectTrade } from './diplomacy/treaty-effects';
+import { permitsDirectTrade } from './diplomacy/treaty-effects';
 import {
   nextRecordId, samePair, validateCountries, validatePlayerRecipient,
 } from './diplomacy';
@@ -36,11 +36,10 @@ function trimTradeProposalHistory(state: GameState, fromCountryId: number, toCou
 export function proposeResourceTrade(
   state: GameState, fromCountryId: number, toCountryId: number, offer: TradeLeg, request: TradeLeg,
 ): CommandResult {
-  const invalid = activeTreaty(state, fromCountryId, toCountryId, 'tradeAccord')
-    ? validateCountries(state, fromCountryId, toCountryId) : validatePlayerRecipient(state, fromCountryId, toCountryId);
+  const invalid = validatePlayerRecipient(state, fromCountryId, toCountryId);
   if (invalid) return invalid;
   if (!permitsDirectTrade(state, fromCountryId, toCountryId)) {
-    return { ok: false, reason: 'Direct resource trades require an alliance or trade accord.' };
+    return { ok: false, reason: 'Direct resource trades require an alliance.' };
   }
   if (!validTradeLeg(offer) || !validTradeLeg(request)) return { ok: false, reason: 'Invalid trade amount.' };
   if (offer.amount + request.amount <= 0) return { ok: false, reason: 'Offer at least one resource.' };

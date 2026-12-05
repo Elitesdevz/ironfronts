@@ -2,7 +2,7 @@ import type { SimulationSpeeds } from '../../../src/game/session/simulation-spee
 import type { BuildingId } from '../../../src/game/building-ids';
 import type { ProvinceBuildings } from '../../../src/game/state/game-state';
 import type { MarketFill, MarketOrder, MarketResource } from '../../../src/game/economy/market-rules';
-import type { Treaty, TreatyAssessment, TreatyKind } from '../../../src/game/treaty-rules';
+import type { Treaty, TreatyQuotes } from '../../../src/game/treaty-rules';
 
 export interface PublicCountry {
   id: number;
@@ -220,7 +220,7 @@ export interface PlayerProjection {
     proposals: DiplomacyProposal[];
     tradeProposals: ResourceTradeProposal[];
     treaties?: Treaty[];
-    treatyQuotes?: Record<number, Record<TreatyKind, TreatyAssessment>>;
+    treatyQuotes?: Record<number, TreatyQuotes>;
   };
   marketOrders?: Record<string, MarketOfferView>;
   marketSummary?: { prices: Partial<Record<MarketResource, number>>; history: MarketFill[] };
