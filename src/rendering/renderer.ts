@@ -21,6 +21,7 @@ import { activeTreatyColors, buildDiplomacyColorData, findCountryByName } from '
 import type { Treaty, TreatyKind } from '../game/treaty-rules';
 import { EnvironmentController, type TimeOfDayState } from './environment-controller';
 import { safeEdgeFogWidth } from './edge-fog';
+import { CampaignFog, type VisionCircle } from './campaign-fog';
 import { FRAME_UNIFORM_BYTES, packFrameUniforms } from './frame-uniforms';
 import { uploadMipmappedTexture, uploadTexture } from './gpu-utils';
 import { createMaterialTexture, createTreeMaterialTexture } from './material-texture';
@@ -169,6 +170,8 @@ export class WorldRenderer {
   private provinceCenterById = new Map<number, readonly [number, number]>();
   private waterwayMask!: Uint8Array;
   private provinceOwners!: Uint32Array;
+  private campaignFog!: CampaignFog;
+  private campaignFogTexture?: GPUTexture;
   private provinceById = new Map<number, ProvinceRecord>();
   private countryById = new Map<number, CountryRecord>();
   private playerCountryId = 0;
@@ -522,6 +525,9 @@ export class WorldRenderer {
       this.manifest.fields.navigation.width * this.manifest.fields.navigation.height,
     );
     this.provinceOwners = new Uint32Array(provinceOwnerData);
+    this.campaignFog = new CampaignFog(
+      this.manifest.world, this.manifest.fields.provinceIds, this.provinceData, this.provinceOwners,
+    );
     this.countryColors = buildCountryColorBuffer(this.manifest.politics.countries);
     const { width, height, wrapX } = this.manifest.world;
     this.edgeFogWidth = wrapX ? 0 : safeEdgeFogWidth(width, height, this.provinceCenterById.values());
@@ -672,6 +678,12 @@ export class WorldRenderer {
     if (!this.manifest.world.wrapX && this.provinceCenterById.size === 0) {
       throw new Error('Europe edge fog requires province centers.');
     }
+    this.campaignFogTexture = this.device.createTexture({
+      label: 'campaign vision shading',
+      size: [this.campaignFog.width, this.campaignFog.height],
+      format: 'rgba8unorm',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
+    });
     this.commonBindGroup = this.device.createBindGroup({
       label: 'world resources',
       layout: this.commonLayout,
@@ -696,6 +708,7 @@ export class WorldRenderer {
         }) },
         { binding: 16, resource: this.armyUnitSilhouettesTexture.createView() },
         { binding: 17, resource: this.armyRosterPlateTexture.createView() },
+        { binding: 18, resource: this.campaignFogTexture.createView() },
       ],
     });
 
@@ -764,6 +777,8 @@ export class WorldRenderer {
     this.device.removeEventListener('uncapturederror', this.onUncapturedError);
     if (this.contextConfigured) this.context.unconfigure();
     this.depthTexture?.destroy();
+    this.campaignFogTexture?.destroy();
+    this.campaignFogTexture = undefined;
     this.frameSubmission?.dispose();
     this.device.destroy();
     this.contextConfigured = false;
@@ -890,6 +905,7 @@ export class WorldRenderer {
       ownershipChanges.push({ provinceId: encodedId, previousCountryId, countryId: change.countryId });
     }
     if (!ownershipChanges.length) return;
+    this.campaignFog.ownershipChanged(ownershipChanges);
     const encodedIds = ownershipChanges.map((change) => change.provinceId);
     if (this.canvas2d) this.canvas2d.updateOwnership(encodedIds, this.playerCountryId);
     else if (this.deviceReady) {
@@ -897,6 +913,10 @@ export class WorldRenderer {
     }
     this.countryLabels?.refreshOwnership(ownershipChanges);
     if (this.hoveredId) this.updateHover(this.hoveredId, true);
+  }
+
+  setCampaignVision(countryIds: readonly number[] | null | undefined, circles: readonly VisionCircle[]): void {
+    this.campaignFog?.setCoverage(countryIds, circles);
   }
 
   setPropsVisible(enabled: boolean): void { this.showProps = enabled; }
@@ -1472,6 +1492,13 @@ export class WorldRenderer {
   }
 
   private render(visibleLabels: number, visibleLabelGlyphs: number): void {
+    const fogChanged = this.campaignFog.flush();
+    const fogImage = this.campaignFog.image;
+    if (fogChanged && fogImage && this.campaignFogTexture && this.deviceReady) {
+      this.device.queue.copyExternalImageToTexture(
+        { source: fogImage }, { texture: this.campaignFogTexture }, [fogImage.width, fogImage.height],
+      );
+    }
     if (this.canvas2d) {
       this.frameWorkload = this.canvas2d.render({
         quality: this.qualityPreset, layers: this.performanceLayers, mapMode: this.mapMode,
@@ -1480,7 +1507,7 @@ export class WorldRenderer {
         connections: this.showConnections, waterwayNetwork: this.showWaterwayNetwork,
         wireframe: this.showWireframe, debugView: this.debugView, hovered: this.hoveredId,
         selected: this.selectedId, elapsed: this.elapsed,
-      }, this.environment, this.countryLabels);
+      }, this.environment, this.countryLabels, this.campaignFog.active ? fogImage : undefined);
       return;
     }
     if (!this.depthTexture || !this.frameSubmission || this.deviceLost) return;

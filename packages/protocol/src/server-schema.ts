@@ -36,6 +36,7 @@ const army = point.extend({ queuedOrders: z.array(z.discriminatedUnion('kind', [
   upgrade: z.object({remainingHours:nonnegative,totalHours:finite.positive()}).nullable().optional(),
   id: z.string(), name: z.string(), ownerCountryId: integer, ownerName: z.string(), ownerColor: z.string(), own: z.boolean(),
   contact: z.enum(['contact', 'visible']), status: z.enum(['idle', 'moving', 'engaged', 'retreating', 'embarking', 'atSea', 'disembarking', 'unknown']),
+  vision: z.object({ inner: nonnegative, outer: nonnegative }).optional(),
   graphNodeId: integer.optional(),
   composition: z.object({ unitCount: integer, health: nonnegative.max(1),
     hp: nonnegative, maxHp: nonnegative,
@@ -96,6 +97,7 @@ const resourceTradeProposal = z.object({ id: z.string(), fromCountryId: integer,
 const weather = z.object({ mode: z.enum(['automatic', 'forced-clear', 'forced-rain']), raining: z.boolean(),
   scheduleDay: z.string(), rainStartMinute: integer.max(1439), rainDurationMinutes: integer.min(60).max(120) });
 export const projectionSchema = z.object({ simulationTick: integer, timeline: timeline.optional(), viewerCountryId: integer,
+  visionCountryIds: z.array(integer).nullable().optional(),
   startCamera: point.extend({ distance: finite.positive() }), countries: record(country), provinceOwners: record(integer),
   provinceBuildings: record(buildings), provinceActions: record(z.object({
     production: z.array(z.object({ unitTypeId: z.string(), available: z.boolean(), affordable: z.boolean(), reason: z.string().optional() })),
@@ -114,7 +116,7 @@ export const projectionSchema = z.object({ simulationTick: integer, timeline: ti
   marketSummary: z.object({ prices: marketPricesSchema, history: z.array(marketFillSchema).max(MARKET_HISTORY_SIZE) }).optional() });
 const collectionSchemas = projectionSchema.pick({ countries: true, provinceOwners: true, provinceBuildings: true, provinceActions: true,
   productionQueues: true, constructionQueues: true, rallyPoints: true, armies: true, provinceEconomies: true, relations: true, marketOrders: true });
-const delta = z.object({ changed: projectionSchema.pick({ simulationTick: true, timeline: true, viewerCountryId: true, startCamera: true, ownCountry: true, weather: true, diplomacy: true, marketSummary: true }).partial(),
+const delta = z.object({ changed: projectionSchema.pick({ simulationTick: true, timeline: true, viewerCountryId: true, visionCountryIds: true, startCamera: true, ownCountry: true, weather: true, diplomacy: true, marketSummary: true }).partial(),
   upserts: collectionSchemas.partial(), removals: z.object(Object.fromEntries(Object.keys(collectionSchemas.shape).map((key) => [key, z.array(z.string()).optional()]))),
   redactions: z.array(z.string()) });
 const profile = z.object({ soft: nonnegative, light: nonnegative, heavy: nonnegative, ship: nonnegative.optional(), submarine: nonnegative.optional() });

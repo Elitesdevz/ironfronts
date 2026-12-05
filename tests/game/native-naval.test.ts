@@ -48,7 +48,7 @@ describe('native fleet and stealth rules', () => {
     c.state.armies.r.x=1000;
     expect(computeArmyVisibility(c.state,c.world,1).get('m')).toBe('hidden');
     c.state.armies.m.revealedUntilHours=1;
-    expect(computeArmyVisibility(c.state,c.world,1).get('m')).toBe('contact');
+    expect(computeArmyVisibility(c.state,c.world,1).get('m')).toBe('visible');
     c.state.clock.gameTimeHours=1;
     expect(computeArmyVisibility(c.state,c.world,1).get('m')).toBe('hidden');
   });

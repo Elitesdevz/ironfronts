@@ -32,6 +32,27 @@ function tinyWorld(): WorldData {
 }
 
 describe('private diplomacy projection', () => {
+  it('projects vision sources and territorial coverage only to the country receiving intelligence', () => {
+    const runtime = new GameRuntime(tinyWorld());
+    const before = projectionSchema.parse(runtime.projection(1));
+    expect(before.visionCountryIds).toEqual([1]);
+    const proposal = runtime.command(1, {
+      type: 'proposeTreaty', targetCountryId: 2, name: 'Intelligence sharing', durationDays: 2,
+      articles: { from: [], to: [{ kind: 'intelligence' }] },
+    });
+    expect(proposal.ok).toBe(true);
+    expect(runtime.command(2, { type: 'respondTreaty', treatyId: proposal.orderId!, action: 'accept' }).ok).toBe(true);
+    const after = projectionSchema.parse(runtime.projection(1));
+    expect(after.visionCountryIds).toEqual([1, 2]);
+    expect(runtime.projection(2).visionCountryIds).toEqual([2]);
+    expect(Object.values(after.armies).some(army => army.ownerCountryId === 2 && army.vision)).toBe(true);
+    expect(Object.values(after.armies).every(army => army.ownerCountryId !== 3 || !army.vision)).toBe(true);
+    const delta = serverMessageSchema.parse({
+      type: 'delta', fromRevision: 0, revision: 1, delta: diffProjection(before, after), events: [],
+    });
+    expect(delta.type === 'delta' && delta.delta.changed.visionCountryIds).toEqual([1, 2]);
+  });
+
   it('sends treaties only to signatories and validates their live wire updates', () => {
     const runtime = new GameRuntime(tinyWorld());
     const before = projectionSchema.parse(runtime.projection(1));

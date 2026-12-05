@@ -299,7 +299,8 @@ fn propFragment(input: PropVertexOutput) -> @location(0) vec4f {
     let nightAmount = 1.0 - uniforms.lighting.x;
     shade = max(litShade, mix(vec3f(0.0), vec3f(0.34, 0.40, 0.47), nightAmount));
   }
-  let color = mix(mix(albedo * shade + emission + wetSheen, distanceFogColor(), fog * 0.39), worldFogColor(), worldFog);
+  let distanceFogged = mix(albedo * shade + emission + wetSheen, distanceFogColor(), fog * 0.39);
+  let color = mix(applyCampaignFog(distanceFogged, input.worldPosition.xz), worldFogColor(), worldFog);
   return vec4f(color, input.visibility * input.opacity * (1.0 - worldFog));
 }
 `;

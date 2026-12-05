@@ -19,6 +19,7 @@ export function diffProjection(previous: PlayerProjection, next: PlayerProjectio
   }
   if (!same(previous.ownCountry, next.ownCountry)) delta.changed.ownCountry = next.ownCountry;
   if (!same(previous.weather, next.weather)) delta.changed.weather = next.weather;
+  if (!same(previous.visionCountryIds, next.visionCountryIds)) delta.changed.visionCountryIds = next.visionCountryIds ?? null;
   if (!same(previous.diplomacy, next.diplomacy)) delta.changed.diplomacy = next.diplomacy;
   if (!same(previous.marketSummary, next.marketSummary)) delta.changed.marketSummary = next.marketSummary;
   for (const key of COLLECTIONS) {

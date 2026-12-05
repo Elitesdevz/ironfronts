@@ -143,7 +143,7 @@ export class UnitMap {
           const z = this.markers[i + 1] + (this.markers[i + 25] - this.markers[i + 1]) * travel;
           if (!view.visible(x, z, ring ? this.markers[i + 4] : 42 / view.scale)) continue;
           if (ring) {
-            this.drawRange(ctx, view, x, z, this.markers[i + 4], color(this.markers[i + 2]));
+            this.drawRange(ctx, view, x, z, this.markers[i + 4], color(this.markers[i + 2]), this.markers[i + 5] > 0.5);
           } else {
             const [px, py] = view.point(x, z);
             this.drawCounter(ctx, px, py, i, state, flags, distance, elapsed);
@@ -235,7 +235,9 @@ export class UnitMap {
     ctx.restore();
   }
 
-  private drawRange(ctx: CanvasRenderingContext2D, view: MapView, x: number, z: number, radius: number, accent: string): void {
+  private drawRange(
+    ctx: CanvasRenderingContext2D, view: MapView, x: number, z: number, radius: number, accent: string, dotted: boolean,
+  ): void {
     ctx.save();
     view.apply(ctx);
     ctx.beginPath();
@@ -246,7 +248,7 @@ export class UnitMap {
     ctx.globalAlpha = 0.78;
     ctx.strokeStyle = accent;
     ctx.lineWidth = 1.5 / view.scale;
-    ctx.setLineDash([6 / view.scale, 5 / view.scale]);
+    if (dotted) ctx.setLineDash([6 / view.scale, 5 / view.scale]);
     ctx.stroke();
     ctx.restore();
   }

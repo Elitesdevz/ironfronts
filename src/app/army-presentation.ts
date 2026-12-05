@@ -10,6 +10,8 @@ import { buildArmyCompositionRows, buildArmyFormation, canPresentArtilleryFire, 
 import { ArmyMotionInterpolator, type ArmyMotionSample, type ArmyPickEntry } from '../rendering/army-motion';
 import { buildBattleAnchors, combatHuddleOffset, groupEngagedByFront } from '../rendering/combat-huddle';
 import { MISSILE_RANGE } from '../game/strike';
+import { NAVAL_CONTACT_RADIUS } from '../game/combat/constants';
+import type { VisionCircle } from '../rendering/campaign-fog';
 import { wrapX, wrappedDeltaX, wrappedDistance } from '../game/geometry';
 import type { Notify } from './notifications';
 import type { Selection } from './selection';
@@ -276,7 +278,11 @@ export function createArmyPresentation(
       armies.unshift(selectedArmy);
     }
     const displayedPositions = new Map<string, { x: number; z: number }>();
+    const visionCountries = session.state.visionCountryIds;
+    const visionCircles: VisionCircle[] = [];
     for (const army of armies) {
+      const vision = visionCountries && army.vision ? { x: army.x, z: army.z, ...army.vision } : undefined;
+      if (vision) visionCircles.push(vision);
       const identified = army.contact === 'visible';
       const markerColor = army.own ? army.ownerColor
         : relationTintedColor(army.ownerColor, diplomacyRelation(session, army.ownerCountryId));
@@ -295,6 +301,10 @@ export function createArmyPresentation(
         renderer.manifest?.world.width ?? 0,
         session.state.timeline,
       );
+      if (vision) {
+        vision.x = armyMotionRaw.x;
+        vision.z = armyMotionRaw.z;
+      }
       if (army.id === selectedArmyId) selectedCenter = armyMotionRaw;
       const battleAnchor = army.status === 'engaged' ? battleAnchors.get(army.id) : undefined;
       const huddle = battleAnchor ? combatHuddleOffset({ x: army.x, z: army.z }, battleAnchor, undefined, undefined, worldWidth) : null;
@@ -398,7 +408,8 @@ export function createArmyPresentation(
         remainingMs: armyMotion.remainingMs,
       });
 
-      if (identified && selected && army.artillery) {
+      if (identified && selected && army.artillery
+        && (army.composition?.domain !== 'naval' || army.artillery.range > NAVAL_CONTACT_RADIUS)) {
         writeRangeRing(armyMotion.x, armyMotion.z, army.artillery.range, armyMotion, false);
         if (army.moveOrder) {
           writeRangeRing(army.moveOrder.x, army.moveOrder.z, army.artillery.range, undefined, true);
@@ -656,6 +667,7 @@ export function createArmyPresentation(
         writeRangeRing(center[0], center[1], MISSILE_RANGE, undefined, true);
       }
     }
+    renderer.setCampaignVision(visionCountries, visionCircles);
     renderer.setArmyMarkers(armyMarkerScratch, count, armyPickScratch, armyModelScratch, modelCount);
     renderer.setSelectedArmyCenter(selectedCenter);
     renderer.setOrderRoutes(routeScratch, routeCount);

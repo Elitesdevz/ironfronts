@@ -85,6 +85,8 @@ export interface ProjectedArmy {
   z: number;
   own: boolean;
   contact: 'contact' | 'visible';
+  /** Detection radii projected only for forces that share the viewer's vision. */
+  vision?: { inner: number; outer: number };
   status: string;
   /** Current road-graph node. Own armies only (server projection fills it);
    *  the client needs it to tell whether the stack is actually on a deposit's
@@ -187,6 +189,8 @@ export interface ProvinceDailyProduction {
 }
 
 export interface PlayerProjection {
+  /** Countries providing full territorial vision. Null means fog is disabled. */
+  visionCountryIds?: number[] | null;
   simulationTick: number;
   timeline?: { elapsedSeconds: number; speed: number; speeds?: SimulationSpeeds; sampledAtEpochMs: number; generation: number };
   viewerCountryId: number;

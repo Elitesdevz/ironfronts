@@ -1,5 +1,5 @@
 import {
-  armyUpgradeQuote, computeArmyVisibility, projectArmyView,
+  armyUpgradeQuote, computeArmyVisibility, friendlyVisionSources, projectArmyView, sharesVision,
   currentMovementLeg, remainingOrderTravelHours, legalRetreatPaths, UNIT_TYPES, BUILDINGS, buildOptions, producibleUnits,
   provinceHourlyOutput, marketFillableAmount, treatyQuotesFor,
   unitProductionWorkRate,
@@ -35,7 +35,11 @@ export function projectFor(
   const privateMap = <T>(source: Record<number, T>): Record<number, T> => Object.fromEntries(
     Object.entries(source).filter(([id]) => ownProvince(id)),
   ) as Record<number, T>;
-  const visibility = computeArmyVisibility(state, world, viewerCountryId);
+  const sources = state.fogOfWar ? friendlyVisionSources(state, world, viewerCountryId) : [];
+  const visibility = computeArmyVisibility(state, world, viewerCountryId, sources);
+  const armyVision = new Map(sources.filter(source => source.armyId !== undefined).map(source =>
+    [source.armyId, { inner: Math.sqrt(source.innerSq), outer: Math.sqrt(source.outerSq) }] as const,
+  ));
   const armies = Object.fromEntries(Object.keys(state.armies).flatMap((armyId) => {
     const army = projectArmyView(
       state, world, viewerCountryId, armyId, visibility, combatRate,
@@ -131,7 +135,8 @@ export function projectFor(
         };
       }
     }
-    return [[army.id, projected]];
+    const vision = armyVision.get(armyId);
+    return [[army.id, vision ? { ...projected, vision } : projected]];
   }));
   const own = state.countries[viewerCountryId];
   const owned = world.provinces.filter((province) => state.provinceOwners[province.id] === viewerCountryId);
@@ -196,6 +201,9 @@ export function projectFor(
       sampledAtEpochMs, generation: state.clock.generation ?? 0, speeds },
     simulationTick: state.simulationTick,
     viewerCountryId,
+    visionCountryIds: state.fogOfWar
+      ? Object.values(state.countries).filter(country => sharesVision(state, viewerCountryId, country.id)).map(country => country.id)
+      : null,
     startCamera: homelandCamera(
       owned.map((province) => province.center),
       capital?.center ?? null,
