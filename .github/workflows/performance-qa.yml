@@ -5,6 +5,11 @@ on:
     paths:
       - ".github/workflows/performance-qa.yml"
       - "src/rendering/**"
+      - "src/client/replica-store.ts"
+      - "src/app/province-owner-patches.ts"
+      - "tests/client/**"
+      - "tests/integration/lobby-startup.test.ts"
+      - "scripts/qa/replica-benchmark.mjs"
       - "perf-harness.html"
       - "tests/performance/**"
       - "scripts/qa/browser.mjs"
@@ -43,10 +48,23 @@ jobs:
             tests/rendering/renderer-background-tab.test.ts \
             tests/rendering/army-overlay-idle-gpu.test.ts \
             tests/rendering/renderer-canvas-reuse.test.ts \
+            tests/rendering/frame-pacer.test.ts \
+            tests/rendering/gpu-device.test.ts \
+            tests/client/replica-store.test.ts \
+            tests/client/province-owner-patches.test.ts \
+            tests/integration/lobby-startup.test.ts \
             tests/rendering/graphics-quality.test.ts \
             tests/rendering/performance-monitor.test.ts \
             tests/integration/menu-interaction-stability.test.ts \
             --reporter=verbose
+
+      - name: Benchmark synthetic 3303-province replica updates
+        run: node --import tsx scripts/qa/replica-benchmark.mjs
+      - name: Upload replica benchmark
+        uses: actions/upload-artifact@v4
+        with:
+          name: ironfronts-replica-benchmark
+          path: artifacts/replica-delta-benchmark.json
 
   real-browser-playtest:
     runs-on: ubuntu-latest
@@ -58,8 +76,10 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
-      - name: Generate the actual World at War map
-        run: npm run build:world
+      - name: Generate both World and Europe assets for the Vite static server
+        run: |
+          npm run build:world
+          npm run build:europe
       - name: Install Chromium and Linux graphics dependencies
         run: node node_modules/playwright-core/cli.js install --with-deps chromium
       - name: Start real Vite dev server and rendering harness
