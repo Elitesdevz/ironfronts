@@ -8,6 +8,8 @@ on:
       - "packages/protocol/**"
       - "src/game/**"
       - "src/client/**"
+      - "src/ui/**"
+      - "tests/**"
       - "tests/game/authoritative-order-queue.test.ts"
       - "tests/server/game-runtime.test.ts"
       - "tests/integration/live-multiplayer-sessions.test.ts"
