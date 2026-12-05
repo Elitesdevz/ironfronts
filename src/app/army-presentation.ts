@@ -156,7 +156,7 @@ export function createArmyPresentation(
   function syncArmyMarkers(
     session: RemoteGameSession, renderer: WorldRenderer,
   ): void {
-    const { selectedArmyId, selectedProvinceId, targetingMode } = selection;
+    const { selectedArmyIds, selectedProvinceId, targetingMode } = selection;
     let cursor = 0;
     let count = 0;
     let modelCursor = 0;
@@ -240,7 +240,7 @@ export function createArmyPresentation(
         }
       }
       for (const ids of groupsByRep.values()) {
-        if (ids.length < 2 || (selectedArmyId !== null && ids.includes(selectedArmyId))) continue;
+        if (ids.length < 2 || ids.some(id => selectedArmyIds.has(id))) continue;
         let repId = ids[0];
         let repCount = -1;
         let sum = 0;
@@ -265,22 +265,23 @@ export function createArmyPresentation(
     ));
 
     landCombatVisuals.clear();
-    const armies = Object.values(session.state.armies);
+    const allArmies = Object.values(session.state.armies);
+    const armies = selectedArmyIds.size === 0 ? allArmies : [
+      ...[...selectedArmyIds].flatMap(id => session.state.armies[id] ? [session.state.armies[id]] : []),
+      ...allArmies.filter(army => !selectedArmyIds.has(army.id)),
+    ];
     const ceasefirePairs = new Set((session.state.diplomacy?.treaties ?? [])
       .filter(treaty => treaty.status === 'active' && treatyHasArticle(treaty, 'ceasefire'))
       .map(treaty => relationKey(treaty.fromCountryId, treaty.toCountryId)));
     const landPositions = new SpatialIndex(armies.filter((army) => army.composition?.domain !== 'naval'
       && !['atSea', 'embarking', 'disembarking'].includes(army.status)), worldWidth);
-    const selectedArmy = selectedArmyId ? session.state.armies[selectedArmyId] : undefined;
-    if (selectedArmy) {
-      // The selected route and marker get first use of the shared buffers.
-      armies.splice(armies.indexOf(selectedArmy), 1);
-      armies.unshift(selectedArmy);
-    }
     const displayedPositions = new Map<string, { x: number; z: number }>();
     const visionCountries = session.state.visionCountryIds;
     const visionCircles: VisionCircle[] = [];
+    let remainingSelected = selectedArmyIds.size;
     for (const army of armies) {
+      const selected = selectedArmyIds.has(army.id);
+      if (selected) remainingSelected -= 1;
       const vision = visionCountries && army.vision ? { x: army.x, z: army.z, ...army.vision } : undefined;
       if (vision) visionCircles.push(vision);
       const identified = army.contact === 'visible';
@@ -305,7 +306,7 @@ export function createArmyPresentation(
         vision.x = armyMotionRaw.x;
         vision.z = armyMotionRaw.z;
       }
-      if (army.id === selectedArmyId) selectedCenter = armyMotionRaw;
+      if (selected && selectedArmyIds.size === 1) selectedCenter = armyMotionRaw;
       const battleAnchor = army.status === 'engaged' ? battleAnchors.get(army.id) : undefined;
       const huddle = battleAnchor ? combatHuddleOffset({ x: army.x, z: army.z }, battleAnchor, undefined, undefined, worldWidth) : null;
       // Nudge the displayed x/z (and the in-flight motion target, so a stack
@@ -323,7 +324,6 @@ export function createArmyPresentation(
       displayedPositions.set(army.id, armyMotion);
 
       const destination = army.moveOrder ?? army.suspendedOrder;
-      const selected = army.id === selectedArmyId;
       if (army.own && destination && routeCount < 4_096) {
         const color = (army.moveIntent ?? army.suspendedOrder?.intent) === 'attack' ? 1 : 0;
         const retreat = army.status === 'retreating' ? 1 : 0;
@@ -385,7 +385,7 @@ export function createArmyPresentation(
       armyMarkerScratch[cursor + 4] = clusterSum ?? (identified ? army.composition?.unitCount ?? 0 : 0);
       armyMarkerScratch[cursor + 5] = identified ? army.composition?.health ?? 0 : 0;
       // Marker flags: bit 0 selected, bit 1 engaged / under fire, bit 2 cluster.
-      armyMarkerScratch[cursor + 6] = (army.id === selectedArmyId ? 1 : 0)
+      armyMarkerScratch[cursor + 6] = (selected ? 1 : 0)
         | (army.status === 'engaged' ? 2 : 0)
         | (clusterSum !== undefined ? 4 : 0);
       armyMarkerScratch[cursor + 7] = Math.min(6, compositionRows.length);
@@ -408,10 +408,10 @@ export function createArmyPresentation(
         remainingMs: armyMotion.remainingMs,
       });
 
-      if (identified && selected && army.artillery
+      if (identified && selected && count + remainingSelected < 1_024 && army.artillery
         && (army.composition?.domain !== 'naval' || army.artillery.range > NAVAL_CONTACT_RADIUS)) {
         writeRangeRing(armyMotion.x, armyMotion.z, army.artillery.range, armyMotion, false);
-        if (army.moveOrder) {
+        if (army.moveOrder && count + remainingSelected < 1_024) {
           writeRangeRing(army.moveOrder.x, army.moveOrder.z, army.artillery.range, undefined, true);
         }
       }
@@ -535,7 +535,7 @@ export function createArmyPresentation(
           armyModelScratch[modelCursor + 4] = group.count;
           armyModelScratch[modelCursor + 5] = group.health;
           // Flags: selected, moving, retreating, firing; renderer adds transition state.
-          armyModelScratch[modelCursor + 6] = (army.id === selectedArmyId ? 1 : 0)
+          armyModelScratch[modelCursor + 6] = (selected ? 1 : 0)
             | (modelMarching ? 2 : 0)
             | (army.status === 'retreating' ? 4 : 0)
             | (army.status === 'engaged' || (opponent && !marching) ? 8 : 0);
@@ -698,7 +698,7 @@ export function createArmyPresentation(
       const dx = routeWidth ? wrappedDeltaX(fromX, wrapX(to.x, routeWidth), routeWidth) : to.x - fromX;
       if (Math.hypot(dx, to.z - from.z) < 0.1) continue;
       artilleryTargetScratch.set([
-        fromX, from.z, fromX + dx, to.z, army.id === selectedArmyId ? 1 : 0, 0, 0, 0,
+        fromX, from.z, fromX + dx, to.z, selectedArmyIds.has(army.id) ? 1 : 0, 0, 0, 0,
       ], targetCount * 8);
       targetCount += 1;
     }

@@ -224,7 +224,11 @@ export async function startCampaign(
     focusWorld: (x, z) => renderer.focus(x, z, 900),
     zoomMap: (factor) => renderer.zoomMap(factor),
     armyCommand: selection.handleArmyCommand,
-    renameArmy: (armyId, name) => { if (session.ownsArmy(armyId)) session.renameArmy(armyId, name); },
+    renameArmy: (armyId, name) => {
+      if (selection.selectedArmyIds.size === 1 && selection.selectedArmyIds.has(armyId) && session.ownsArmy(armyId)) {
+        session.renameArmy(armyId, name);
+      }
+    },
     produceUnit: (provinceId, unitTypeId) => selection.handleProduce(provinceId, unitTypeId),
     buildStructure: (provinceId, buildingId) => selection.handleBuild(provinceId, buildingId),
     cancelProvinceOrder: (provinceId, queue, orderId) => selection.handleCancelProvinceOrder(provinceId, queue, orderId),

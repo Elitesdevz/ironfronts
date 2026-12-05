@@ -1,7 +1,8 @@
 import type { ArmyUpgradeQuote } from '@ironfronts/protocol';
 import { realSecondsForHours } from '../game/session/simulation-speeds';
 import { unitType } from '../game/units/unit-catalog';
-import { canAffordArmyUpgrade, priceArmyUpgrade, type ArmyUpgradeSelection } from '../game/units/upgrades';
+import { canAffordArmyUpgrade, type ArmyUpgradeSelection } from '../game/units/upgrades';
+import { priceSelectedRefits } from '../game/units/group-upgrade-pricing';
 import type { ResourceCost } from '../game/units/unit-types';
 import { createIcon, RESOURCE_ICON } from './icons';
 import { el, formatEta } from './shell/dom';
@@ -10,26 +11,35 @@ import { bindWindowDrag } from './window-drag';
 import './styles/split-army-dialog.css';
 import './styles/army-upgrade-dialog.css';
 
-interface UpgradeDialogOptions {
+export interface UpgradeArmyOption {
+  armyId: string;
   armyName: string;
   quote: ArmyUpgradeQuote;
   healthByType: ReadonlyMap<string, number>;
+}
+
+interface UpgradeDialogOptions {
+  armies: readonly UpgradeArmyOption[];
+  selectionCount: number;
   stockpile: ResourceCost;
   trainingSpeed: number;
   signal: AbortSignal;
 }
 
-export function chooseArmyUpgrade(options: UpgradeDialogOptions): Promise<ArmyUpgradeSelection[] | null> {
-  const { armyName, quote, healthByType, stockpile, trainingSpeed, signal } = options;
-  if (signal.aborted || !quote.canStart || !quote.entries.length) return Promise.resolve(null);
+export function chooseArmyUpgrade(options: UpgradeDialogOptions): Promise<Map<string, ArmyUpgradeSelection[]> | null> {
+  const { selectionCount, stockpile, trainingSpeed, signal } = options;
+  const armies = options.armies.filter(army => army.quote.canStart && army.quote.entries.length);
+  if (signal.aborted || !armies.length) return Promise.resolve(null);
+  const multiple = selectionCount > 1;
 
   return new Promise((resolve) => {
     const dialog = el('dialog', 'ifg-split-dialog ifg-upgrade-dialog');
-    dialog.setAttribute('aria-label', 'Upgrade army');
+    const titleText = multiple ? 'Upgrade armies' : 'Upgrade army';
+    dialog.setAttribute('aria-label', titleText);
     const header = el('header', 'ifg-split-dialog__header');
-    const title = el('h2', '', 'Upgrade army');
+    const title = el('h2', '', titleText);
     const name = el('small');
-    name.textContent = armyName;
+    name.textContent = multiple ? `${armies.length} of ${selectionCount} armies eligible` : armies[0].armyName;
     const close = el('button', 'ifg-split-dialog__close');
     close.type = 'button';
     close.setAttribute('aria-label', 'Close upgrade dialog');
@@ -52,36 +62,44 @@ export function chooseArmyUpgrade(options: UpgradeDialogOptions): Promise<ArmyUp
     const strengthStat = el('span');
     strengthStat.append(createIcon('stat-health'), el('small', '', 'Strength'), strength);
     const timeStat = el('span');
-    timeStat.append(createIcon('stat-speed'), el('small', '', 'Refit time'), time);
+    timeStat.append(createIcon('stat-speed'), el('small', '', multiple ? 'Longest refit' : 'Refit time'), time);
     preview.append(heading, roster, stats);
     stats.append(strengthStat, timeStat);
 
     const list = el('ul', 'ifg-split-dialog__units');
-    const rows = quote.entries.map((entry) => {
-      const current = unitType(entry.typeId), target = unitType(entry.targetTypeId);
-      const row = el('li', 'ifg-split-dialog__unit');
-      const identity = el('div', 'ifg-split-dialog__unit-identity');
-      const levels = el('span', 'ifg-split-dialog__unit-name');
-      levels.append(el('span', '', unitType(current.baseId).name),
-        el('small', 'ifg-upgrade-dialog__levels', `Level ${current.level} → ${target.level}`));
-      identity.append(troopAllocationPortrait(current.id, current.name,
-        el('b', 'ifg-split-dialog__count', String(entry.count))), levels);
+    const rows = armies.flatMap(({ armyId, armyName, quote, healthByType }) => {
+      if (multiple) {
+        const label = el('li', 'ifg-upgrade-dialog__army');
+        label.textContent = armyName;
+        list.append(label);
+      }
+      return quote.entries.map((entry) => {
+        const current = unitType(entry.typeId), target = unitType(entry.targetTypeId);
+        const row = el('li', 'ifg-split-dialog__unit');
+        const identity = el('div', 'ifg-split-dialog__unit-identity');
+        const levels = el('span', 'ifg-split-dialog__unit-name');
+        levels.append(el('span', '', unitType(current.baseId).name),
+          el('small', 'ifg-upgrade-dialog__levels', `Level ${current.level} → ${target.level}`));
+        identity.append(troopAllocationPortrait(current.id, current.name,
+          el('b', 'ifg-split-dialog__count', String(entry.count))), levels);
 
-      const count = el('b', 'ifg-split-dialog__count');
-      const card = troopAllocationPortrait(target.id, target.name, count);
-      card.append(el('span', 'ifg-upgrade-dialog__level', `L${target.level}`));
-      card.hidden = true;
-      roster.append(card);
-      const state = { ...entry, selected: 0 };
-      const allocation = createTroopAllocation(current.name, entry.count, (amount) => {
-        state.selected = amount;
-        count.textContent = String(amount);
-        card.hidden = amount === 0;
-        refresh();
+        const count = el('b', 'ifg-split-dialog__count');
+        const card = troopAllocationPortrait(target.id, target.name, count);
+        card.append(el('span', 'ifg-upgrade-dialog__level', `L${target.level}`));
+        card.hidden = true;
+        roster.append(card);
+        const state = { ...entry, selected: 0 };
+        const label = multiple ? `${armyName} ${current.name}` : current.name;
+        const allocation = createTroopAllocation(label, entry.count, (amount) => {
+          state.selected = amount;
+          count.textContent = String(amount);
+          card.hidden = amount === 0;
+          refresh();
+        });
+        row.append(identity, allocation.element);
+        list.append(row);
+        return { armyId, state, allocation, hpPerUnit: target.maxHp * (healthByType.get(entry.typeId) ?? 1) };
       });
-      row.append(identity, allocation.element);
-      list.append(row);
-      return { state, allocation, hpPerUnit: target.maxHp * (healthByType.get(entry.typeId) ?? 1) };
     });
 
     const footer = el('footer', 'ifg-split-dialog__footer');
@@ -96,17 +114,26 @@ export function chooseArmyUpgrade(options: UpgradeDialogOptions): Promise<ArmyUp
     confirm.type = 'button';
     confirm.prepend(createIcon('cmd-upgrade'));
     footer.append(costLine, status, all, confirm);
-    const total = quote.entries.reduce((sum, entry) => sum + entry.count, 0);
-    let selected: ArmyUpgradeSelection[] = [];
+    const total = rows.reduce((sum, row) => sum + row.state.count, 0);
+    let selected = new Map<string, ArmyUpgradeSelection[]>();
 
     function refresh(): void {
-      const entries = rows.filter(({ state }) => state.selected > 0).map(({ state }) => ({
-        typeId: state.typeId, targetTypeId: state.targetTypeId, count: state.selected,
-      }));
-      selected = entries.map(({ typeId, count }) => ({ typeId, count }));
-      const units = entries.reduce((sum, entry) => sum + entry.count, 0);
+      selected = new Map();
+      const refits = new Map<string, ArmyUpgradeQuote['entries']>();
+      let units = 0;
+      for (const { armyId, state } of rows) {
+        if (!state.selected) continue;
+        const entry = { typeId: state.typeId, count: state.selected };
+        const groups = selected.get(armyId) ?? [];
+        groups.push(entry);
+        selected.set(armyId, groups);
+        const priced = refits.get(armyId) ?? [];
+        priced.push({ ...entry, targetTypeId: state.targetTypeId });
+        refits.set(armyId, priced);
+        units += state.selected;
+      }
       const hp = rows.reduce((sum, { state, hpPerUnit }) => sum + state.selected * hpPerUnit, 0);
-      const { cost, totalHours } = priceArmyUpgrade(entries);
+      const { cost, totalHours } = priceSelectedRefits(refits.values());
       const affordable = canAffordArmyUpgrade(cost, stockpile);
       empty.hidden = units !== 0;
       selectedCount.textContent = `${units} / ${total}`;
@@ -129,7 +156,7 @@ export function chooseArmyUpgrade(options: UpgradeDialogOptions): Promise<ArmyUp
       if (!costValues.childElementCount) costValues.textContent = units ? 'Free' : '—';
     }
 
-    function finish(value: ArmyUpgradeSelection[] | null): void {
+    function finish(value: Map<string, ArmyUpgradeSelection[]> | null): void {
       signal.removeEventListener('abort', abort);
       dialog.close();
       dialog.remove();
@@ -138,7 +165,7 @@ export function chooseArmyUpgrade(options: UpgradeDialogOptions): Promise<ArmyUp
     const abort = (): void => finish(null);
     close.addEventListener('click', abort);
     all.addEventListener('click', () => {
-      const clear = selected.reduce((sum, entry) => sum + entry.count, 0) === total;
+      const clear = rows.every(({ state }) => state.selected === state.count);
       for (const { state, allocation } of rows) allocation.setCount(clear ? 0 : state.count);
     });
     confirm.addEventListener('click', () => finish(selected));

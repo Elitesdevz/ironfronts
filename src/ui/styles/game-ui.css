@@ -1153,6 +1153,8 @@
 .ifg-army-panel__stat-meta small { color: var(--ifg-dim); font-size: 9px; letter-spacing: .07em; text-transform: uppercase; }
 .ifg-army-panel__stat-meta b { font-size: 12px; font-variant-numeric: tabular-nums; }
 .ifg-army-panel__stances { display: flex; gap: 4px; margin-top: 6px; }
+.ifg-army-panel__mixed-stance { align-self: center; color: var(--ifg-dim); white-space: nowrap; font-size: 10px; }
+.ifg-army-panel__stance:disabled { opacity: .48; }
 .ifg-army-panel__header .ifg-army-panel__stances { margin: 0; }
 .ifg-army-panel__stance {
   flex: 1 1 0;

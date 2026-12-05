@@ -325,6 +325,7 @@ export interface ArmyStackView {
   readonly combatSpeed?: number;
   readonly resourceSpeed?: number;
   readonly upgrading?: boolean;
+  readonly canUpgrade?: boolean;
   readonly canMove?: boolean;
   /** Specific explanation shown when movement is unavailable. */
   readonly moveDisabledReason?: string;
@@ -368,6 +369,18 @@ export interface ArmyStackView {
   } | null;
 }
 
+export interface CombinedArmyView extends Omit<ArmyStackView, 'id'> {
+  readonly kind: 'group';
+  readonly armyIds: readonly string[];
+  readonly troopCount: number;
+  readonly shipCount: number;
+  readonly mixedStance: boolean;
+  readonly canSetStance: boolean;
+  readonly canUpgrade: boolean;
+}
+
+export type ArmySelectionView = ArmyStackView | CombinedArmyView;
+
 export interface StrategicUiState {
   readonly phase: UiPhase;
   readonly playerCountry: PlayerCountry | null;
@@ -376,7 +389,7 @@ export interface StrategicUiState {
   readonly weather: WeatherState;
   readonly resources: readonly ResourceLine[];
   readonly selectedProvince: SelectedProvince | null;
-  readonly selectedArmy: ArmyStackView | null;
+  readonly selectedArmy: ArmySelectionView | null;
   readonly notifications: readonly GameNotification[];
   /** One non-modal command drawer at a time; the map remains visible behind it. */
   readonly activeSidePanel: SidePanelId | null;

@@ -48,13 +48,13 @@ export function bindSessionPresentation(
   renderer.onMapClick = selection.mapClick;
   session.addEventListener('war-confirmation', (event) => {
     const detail = (event as CustomEvent<{
-      countryIds: number[]; respond: (confirmed: boolean) => void;
+      countryIds: number[]; respond: (confirmed: boolean) => void; signal?: AbortSignal;
     }>).detail;
     const names = detail.countryIds.map((id) => session.state.countries[id]?.name ?? `Country ${id}`);
     void showGameConfirmation(
       'Declare war?',
       `This order requires war with ${names.join(', ')}. Declaration and order will be committed together.`,
-      attempt.signal,
+      detail.signal ? AbortSignal.any([attempt.signal, detail.signal]) : attempt.signal,
     ).then(detail.respond);
   }, attemptListener);
   let presentationGeneration = session.baselineGeneration;
@@ -64,6 +64,7 @@ export function bindSessionPresentation(
     pendingOwnerFrames.clear();
   };
   const syncDiplomaticRelations = (): void => {
+    selection.pruneArmies();
     renderer.setDiplomaticRelations(session.state.relations, session.state.diplomacy?.treaties);
     const owners = session.state.provinceOwners;
     if (presentationGeneration !== session.baselineGeneration) {

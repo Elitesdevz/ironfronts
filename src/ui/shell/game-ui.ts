@@ -361,6 +361,8 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
     provincePanel.render(state);
     const province = state.selectedProvince;
     const army = state.selectedArmy;
+    const armyId = army && 'id' in army ? army.id : undefined;
+    const group = army && 'armyIds' in army ? army : undefined;
 
     // Army card — shown whenever a stack is selected (province takes priority).
     const showArmy = Boolean(army) && !province;
@@ -369,7 +371,9 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
     // patches the store every in-game minute; a full JSON.stringify(army) here
     // rebuilt the whole panel (portraits included) on every one of those.
     const nextArmyKey = showArmy && army ? [
-      army.id, army.name, army.identified, army.combat, army.targetingMode ?? '', army.activity,
+      armyId, group && JSON.stringify(group.armyIds), army.name, army.identified, army.combat, army.targetingMode ?? '', army.activity,
+      army.stance, army.canUpgrade, group?.mixedStance, group?.canSetStance, group?.shipCount, group?.troopCount,
+      group && JSON.stringify([group.attack, group.defense]),
       army.ownerUsername,
       army.activityKind ?? '', Math.floor((army.activityProgress ?? 0) * 20),
       Math.round(army.activityDurationSeconds ?? 0),
@@ -387,11 +391,11 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
       (army.battleFronts ?? []).map((front) =>
         `${front.id}:${Math.round(front.friendlyHp)}:${Math.round(front.enemyHp)}:${Math.round(front.estimatedRealSeconds ?? 0)}`).join(','),
     ].join('|') : '';
-    if (nextArmyKey !== armyKey && !(army && armyCard.querySelector('.ifg-army-panel__name-input') && armyCard.dataset.armyId === army.id)) {
+    if (nextArmyKey !== armyKey && !(armyId && armyCard.querySelector('.ifg-army-panel__name-input') && armyCard.dataset.armyId === armyId)) {
       armyKey = nextArmyKey;
       if (showArmy && army) {
         renderSelectedArmyPanel(armyCard, army, (command) => actions.armyCommand(command),
-          (typeId) => dossier.openUnit(typeId), (name) => actions.renameArmy(army.id, name));
+          (typeId) => dossier.openUnit(typeId), armyId ? (name) => actions.renameArmy(armyId, name) : undefined);
       }
     }
 

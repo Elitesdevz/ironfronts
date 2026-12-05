@@ -1,4 +1,5 @@
 import type { RemoteGameSession } from '../client/remote-session';
+import type { ProjectedArmy } from '@ironfronts/protocol';
 import { aggregateTroopStat, armyActivityLabel, summarizeBattleFronts } from '../ui/army-presentation';
 import type { ArmyStackView, SelectedProvince } from '../ui/ui-state';
 import { formatEta } from '../ui/shell/dom';
@@ -9,6 +10,23 @@ const NAVAL_TRANSIT_STATUSES = new Set(['embarking', 'atSea', 'disembarking']);
 
 export type TargetingMode = 'move' | 'attack' | 'retreat' | 'split' | 'strike' | null;
 
+export function armyCommandAvailability(view: ProjectedArmy, fresh: boolean, targetingMode: TargetingMode) {
+  const inCloseCombat = view.status === 'engaged' && Boolean(view.battleFronts?.length);
+  const nativeFleet = view.composition?.domain === 'naval' && !view.composition.transport;
+  const inTransit = NAVAL_TRANSIT_STATUSES.has(view.status) && !nativeFleet;
+  const anchoredAtSea = view.status === 'atSea' && !view.moveOrder;
+  const ready = fresh && view.own && !view.upgrade;
+  const canAct = ready && view.status !== 'engaged' && view.status !== 'retreating' && !inTransit;
+  return {
+    canMove: ready && !inCloseCombat && view.status !== 'retreating' && (!inTransit || anchoredAtSea),
+    canAttack: canAct, canSplit: canAct,
+    canRetreat: ready && view.status === 'engaged' && Boolean(view.legalRetreatExits?.length),
+    canStop: canAct && Boolean(view.moveOrder || view.artillery?.targetArmyId || view.queuedOrders?.length || targetingMode),
+    canUpgrade: ready && view.upgradeQuote?.canStart === true,
+    canSetStance: fresh && view.own,
+  };
+}
+
 /** Builds HUD views from the fog-filtered session and local selection details. */
 export function createSelectionViews(session: RemoteGameSession) {
   const { gameUnit, gameUnitLabel, unitCostItems, buildingLabel, buildingCostItems, orderPercent, orderEtaSeconds } =
@@ -18,6 +36,7 @@ export function createSelectionViews(session: RemoteGameSession) {
     view: NonNullable<ReturnType<RemoteGameSession['army']>>,
     awaitingMoveTarget: boolean,
     targetingMode: TargetingMode,
+    showQueueCount = true,
   ): ArmyStackView {
     const comp = view.composition;
     const artillery = view.artillery;
@@ -45,7 +64,8 @@ export function createSelectionViews(session: RemoteGameSession) {
         submarine: (profile.submarine ?? 0) * (comp?.unitCount ?? 0),
       } : undefined;
     const baseActivity = [armyActivityLabel(view.status, awaitingMoveTarget, view.own),
-      view.queuedOrders?.length ? `${view.queuedOrders.length} orders queued` : null].filter(Boolean).join(' · ');
+      showQueueCount && view.queuedOrders?.length
+        ? `${view.queuedOrders.length} ${view.queuedOrders.length === 1 ? 'order' : 'orders'} queued` : null].filter(Boolean).join(' · ');
     const activity = !session.fresh ? 'Reconnecting ? state may be stale'
       : session.pendingForArmy(view.id) ? 'Order pending confirmation'
         : view.queuedOrderError ? `Queue stopped: ${view.queuedOrderError}`
@@ -147,17 +167,8 @@ export function createSelectionViews(session: RemoteGameSession) {
       // 'strike' is a nation-level order, not an army targeting mode — the army
       // card never reflects it.
       targetingMode: view.own && targetingMode !== 'strike' ? targetingMode : null,
-      canMove: !view.upgrade && session.fresh && view.own && !inCloseCombat && view.status !== 'retreating'
-        && (!NAVAL_TRANSIT_STATUSES.has(view.status) || anchoredAtSea || nativeFleet),
+      ...armyCommandAvailability(view, session.fresh, targetingMode),
       moveDisabledReason: view.upgrade ? 'This army is upgrading and cannot move yet.' : moveDisabledReason,
-      canAttack: !view.upgrade && session.fresh && view.own && view.status !== 'engaged' && view.status !== 'retreating'
-        && (!NAVAL_TRANSIT_STATUSES.has(view.status) || nativeFleet),
-      canRetreat: !view.upgrade && session.fresh && view.own && view.status === 'engaged' && Boolean(view.legalRetreatExits?.length),
-      canSplit: !view.upgrade && session.fresh && view.own && view.status !== 'engaged' && view.status !== 'retreating'
-        && (!NAVAL_TRANSIT_STATUSES.has(view.status) || nativeFleet),
-      canStop: !view.upgrade && session.fresh && view.own && view.status !== 'engaged' && view.status !== 'retreating'
-        && (!NAVAL_TRANSIT_STATUSES.has(view.status) || nativeFleet)
-        && (Boolean(view.moveOrder) || Boolean(view.artillery?.targetArmyId) || targetingMode !== null),
       supply: view.supply,
       legalRetreatExits: view.legalRetreatExits,
       battleFronts: view.battleFronts,

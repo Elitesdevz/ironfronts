@@ -12,6 +12,21 @@ type PhysicalResource = 'food' | 'stone' | 'metal' | 'oil';
 type ArmyStance = 'attack' | 'attack-defend' | 'defend' | 'defend-retreat' | 'retreat';
 export type ResourceKey = 'funds' | MarketResource;
 
+export type GroupArmyCommand = Extract<CommandPayload, {
+  type: 'moveArmy' | 'attackArmy' | 'stopArmy' | 'setStance' | 'upgradeArmy';
+}>;
+
+interface GroupCommandContext {
+  confirmWar(countryIds: readonly number[]): Promise<boolean>;
+}
+
+export function armyMapOrderCommand(armyId: string, order: QueuedArmyOrder, enqueue: boolean): GroupArmyCommand {
+  if (order.kind === 'move') return { type: 'moveArmy', armyId, x: order.x, z: order.z, enqueue };
+  return { type: 'attackArmy', armyId, enqueue, target: order.kind === 'attackArmy'
+    ? { kind: 'army', armyId: order.targetArmyId }
+    : { kind: 'province', provinceId: order.provinceId, x: order.x, z: order.z } };
+}
+
 function isConnectionFailure(reason: string): boolean {
   return /connection (?:unavailable|lost|closed)|command outcome unknown/i.test(reason);
 }
@@ -168,21 +183,36 @@ export class RemoteGameSession extends EventTarget {
     this.dispatchEvent(new Event('change'));
   }
 
+  private groupRebuildPending = false;
+
+  private rebuildAfterCommand(group?: GroupCommandContext): void {
+    if (!group) {
+      this.rebuild();
+    } else if (!this.groupRebuildPending) {
+      this.groupRebuildPending = true;
+      queueMicrotask(() => {
+        this.groupRebuildPending = false;
+        this.rebuild();
+      });
+    }
+  }
+
   private send(
     command: CommandPayload, onAccepted?: (armyId?: string) => void, onRejected?: (reason: string) => void,
+    group?: GroupCommandContext,
   ): { ok: boolean; reason?: string } {
     let id = '';
     id = this.connection.command(command, (ok, reason, requiredWarCountryIds, appliedRevision, armyId) => {
       if (ok) {
         const pending = this.pendingCommands.get(id);
         if (pending) pending.appliedRevision = appliedRevision ?? this.connection.revision;
-        this.rebuild();
+        this.rebuildAfterCommand(group);
         // Server has accepted the order (after any war confirmation) but combat
         // has not started — the right moment to acknowledge the click.
         onAccepted?.(armyId);
       } else if (requiredWarCountryIds?.length) {
         this.pendingCommands.delete(id);
-        this.rebuild();
+        this.rebuildAfterCommand(group);
         let answered = false;
         const respond = (confirmed: boolean): void => {
           if (answered) return;
@@ -194,25 +224,61 @@ export class RemoteGameSession extends EventTarget {
           const confirmedCommand = {
             ...command, confirmedWarCountryIds: [...new Set([...('confirmedWarCountryIds' in command ? command.confirmedWarCountryIds ?? [] : []), ...requiredWarCountryIds])],
           } as CommandPayload;
-          if (onRejected) this.send(confirmedCommand, onAccepted, onRejected);
+          if (group) this.send(confirmedCommand, onAccepted, onRejected, group);
+          else if (onRejected) this.send(confirmedCommand, onAccepted, onRejected);
           else this.send(confirmedCommand, onAccepted);
         };
-        this.dispatchEvent(new CustomEvent('war-confirmation', {
+        if (group) void group.confirmWar(requiredWarCountryIds).then(respond);
+        else this.dispatchEvent(new CustomEvent('war-confirmation', {
           detail: { countryIds: [...requiredWarCountryIds], respond },
         }));
       } else {
         this.pendingCommands.delete(id);
-        this.rebuild();
+        this.rebuildAfterCommand(group);
         const failure = reason ?? 'Command failed.';
         onRejected?.(failure);
         // Connection status is surfaced once per outage by the lifecycle UI;
         // do not turn every click while reconnecting into another warning.
-        if (!isConnectionFailure(failure)) this.commandFailed(failure);
+        if (!group && !isConnectionFailure(failure)) this.commandFailed(failure);
       }
     });
     this.pendingCommands.set(id, { command });
-    this.rebuild();
+    this.rebuildAfterCommand(group);
     return { ok: true };
+  }
+
+  /** One batch of individual commands with shared, cancellable declarations. */
+  submitArmyCommands(commands: readonly GroupArmyCommand[], signal: AbortSignal) {
+    const decisions = new Map<number, Promise<boolean>>();
+    let prompt = Promise.resolve(false);
+    const group: GroupCommandContext = {
+      confirmWar: async countryIds => {
+        const missing = [...new Set(countryIds)].filter(id => !decisions.has(id));
+        if (missing.length) {
+          prompt = prompt.then(() => {
+            if (signal.aborted || !this.fresh) return false;
+            const atWar = missing.every(id => {
+              const from = Math.min(this.playerCountryId, id), to = Math.max(this.playerCountryId, id);
+              return this.state.relations[`${from}:${to}`] === 'war';
+            });
+            if (atWar) return true;
+            return new Promise<boolean>(respond => this.dispatchEvent(new CustomEvent('war-confirmation', {
+              detail: { countryIds: missing, respond, signal },
+            })));
+          });
+          for (const id of missing) decisions.set(id, prompt);
+        }
+        const agreed = await Promise.all(countryIds.map(id => decisions.get(id)));
+        return !signal.aborted && this.fresh && agreed.every(value => value === true);
+      },
+    };
+    return Promise.all(commands.map(command => new Promise<{ ok: boolean; reason?: string }>(resolve => {
+      if (signal.aborted || !this.fresh || !this.ownsArmy(command.armyId)) {
+        resolve({ ok: false, reason: 'Army is no longer available for this order.' });
+        return;
+      }
+      this.send(command, () => resolve({ ok: true }), reason => resolve({ ok: false, reason }), group);
+    })));
   }
 
   /**
@@ -274,11 +340,7 @@ export class RemoteGameSession extends EventTarget {
 
   queueArmyOrder(armyId: string, order: QueuedArmyOrder) {
     if (!this.connection.authoritativeOrderQueues) return {ok:false,reason:'Reconnect to the updated server before queuing orders.'};
-    return order.kind === 'move'
-      ? this.send({type:'moveArmy', armyId, x:order.x, z:order.z, enqueue:true})
-      : this.send({type:'attackArmy', armyId, enqueue:true, target: order.kind === 'attackArmy'
-        ? {kind:'army',armyId:order.targetArmyId}
-        : {kind:'province',provinceId:order.provinceId,x:order.x,z:order.z}});
+    return this.send(armyMapOrderCommand(armyId, order, true));
   }
 
   orderMove(

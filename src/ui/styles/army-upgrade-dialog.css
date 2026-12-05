@@ -45,3 +45,10 @@
 .ifg-upgrade-dialog__cost-chip.is-short { color: #f2a28a; }
 .ifg-upgrade-dialog__cost-chip .ifg-icon { width: 17px; height: 17px; }
 .ifg-upgrade-dialog .ifg-upgrade-dialog__select { color: var(--split-muted); }
+.ifg-upgrade-dialog__army {
+  padding: 5px 0 2px;
+  color: #e8c988;
+  font-weight: 700;
+  border-bottom: 1px solid var(--split-rule);
+}
+.ifg-upgrade-dialog__army:not(:first-child) { margin-top: 5px; }
