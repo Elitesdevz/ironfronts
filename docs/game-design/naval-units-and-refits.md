@@ -1,6 +1,6 @@
 # Naval units, concealment, and refits
 
-Battleships, destroyers and submarines are native sea units, built at coastal Ordnance Works. Available level is the lower of Naval Logistics and the facility tier. They launch into navigable water and route around land. They cannot capture provinces or merge with land troops.
+Battleships, destroyers and submarines are native sea units built at coastal Ordnance Works. Battleships and Destroyers each have a research line. Naval Logistics governs submarines and the transports that carry embarked land armies. The tier of a new warship is the lower of its research level and the facility tier. Warships launch into navigable water, route around land, and cannot capture provinces or merge with land troops.
 
 | Vessel | Role | Hull at I | Surface damage/h at I | Submarine damage/h at I | Range |
 |---|---|---:|---:|---:|---:|

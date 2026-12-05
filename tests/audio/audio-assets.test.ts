@@ -30,7 +30,7 @@ describe('audio asset bundle', () => {
     expect(credits).toContain('Kenney UI Audio');
     expect(credits).toContain('Rain (loopable)');
     expect(credits).toContain('Opening and Closing a Map Sounds');
-    expect(credits).toContain('wind whoosh loop');
+    expect(credits).toMatch(/wind whoosh loop/i);
     expect(credits).toContain('Beach Ocean Waves');
     expect(credits).toContain('100 CC0 SFX #2');
     for (const asset of assets) {

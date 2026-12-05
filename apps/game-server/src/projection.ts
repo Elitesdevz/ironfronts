@@ -3,12 +3,12 @@ import {
   currentMovementLeg, remainingOrderTravelHours, legalRetreatPaths, UNIT_TYPES, BUILDINGS, buildOptions, producibleUnits,
   provinceHourlyOutput,
   unitProductionWorkRate,
-  GAME_PACE,
-  type GameState, type LandGraph, type WorldData
+  GAME_PACE, initialTechnologyLevels,
+  type GameState, type LandGraph, type SimulationSpeeds, type WorldData
 } from '@ironfronts/game-core';
 import type { PlayerProjection, PublicCountry } from '@ironfronts/protocol';
 
-import { orderRouteForClient, rallyRouteForClient, retreatExitsForClient, roadRouteForClient } from './projection-routes';
+import { compactOrderPolyline, orderRouteForClient, rallyRouteForClient, retreatExitsForClient, roadRouteForClient } from './projection-routes';
 
 export { bearingLabel, orderRouteForClient, rallyRouteForClient, retreatExitsForClient, roadRouteForClient } from './projection-routes';
 export { diffProjection } from './projection-delta';
@@ -16,8 +16,10 @@ export { diffProjection } from './projection-delta';
 export function projectFor(
   state: GameState, world: WorldData, graph: LandGraph, viewerCountryId: number,
   gameHoursPerRealSecond = 1 / 3_600, sampledAtEpochMs = Date.now(),
-  debugProduction = false,
+  debugProduction = false, speeds?: SimulationSpeeds,
 ): PlayerProjection {
+  const movementRate = speeds ? GAME_PACE.clock.simulationHoursPerRealSecond * speeds.movement : gameHoursPerRealSecond;
+  const combatRate = speeds ? GAME_PACE.clock.simulationHoursPerRealSecond * speeds.combat : gameHoursPerRealSecond;
   const aliveCountries = new Set(Object.values(state.provinceOwners));
   const countries: Record<number, PublicCountry> = {};
   for (const country of Object.values(state.countries)) {
@@ -36,7 +38,7 @@ export function projectFor(
   const visibility = computeArmyVisibility(state, world, viewerCountryId);
   const armies = Object.fromEntries(Object.keys(state.armies).flatMap((armyId) => {
     const army = projectArmyView(
-      state, world, viewerCountryId, armyId, visibility, gameHoursPerRealSecond,
+      state, world, viewerCountryId, armyId, visibility, combatRate,
     );
     if (!army) return [];
     const queue = army.own ? state.armies[army.id]?.queuedOrders : undefined;
@@ -53,23 +55,27 @@ export function projectFor(
         ),
       };
     }
-    // Full routes travel as stable edge references; the verified client world
-    // package expands them without bloating every projection snapshot.
+    // Own orders carry their remaining world-space route, including roads and
+    // water waypoints outside the viewer's current vision.
     if (graph && army.own) {
-      const order = state.armies[army.id]?.order;
       const source = state.armies[army.id];
-      const returnAnchor = source?.navalCrossing?.returningToAnchor
+      const order = source.order ?? source.suspendedOrder;
+      const returnAnchor = source.navalCrossing?.returningToAnchor
         ? { x: graph.nodeX[source.graphNodeId], z: graph.nodeZ[source.graphNodeId] } : undefined;
-      const roadRoute = order && !source?.navalRoute?.length && !order.seaDestination && !returnAnchor
-        ? roadRouteForClient(order, graph, source?.graphNodeId ?? -1, source?.edge) : null;
-      const route = order && source?.navalRoute?.length ? [{x:army.x,z:army.z}, ...source.navalRoute.map(point=>({...point}))] : order && !roadRoute
-        ? orderRouteForClient(order, graph, army.x, army.z, source?.edge, returnAnchor) : null;
-      if (roadRoute || route) projected = {
-        ...projected, ...(roadRoute ? { moveRoadRoute: roadRoute } : { moveRoute: route! }),
-        moveIntent: order!.intent,
-      };
+      if (order) {
+        const roadRoute = !source.navalRoute?.length && !order.seaDestination && !returnAnchor
+          ? roadRouteForClient(order, graph, source.graphNodeId, source.edge) : null;
+        const route = source.navalRoute?.length ? [{ x: army.x, z: army.z }, ...source.navalRoute]
+          : orderRouteForClient(order, graph, army.x, army.z, source.edge, returnAnchor, source.graphNodeId);
+        projected = {
+          ...projected,
+          ...(roadRoute ? { moveRoadRoute: roadRoute } : {}),
+          ...(route ? { moveRoute: compactOrderPolyline(route, world.width) } : {}),
+          moveIntent: order.intent,
+        };
+      }
     }
-    if (graph && army.status !== 'unknown' && gameHoursPerRealSecond > 0) {
+    if (graph && army.status !== 'unknown' && movementRate > 0) {
       const source = state.armies[army.id];
       const remainingTravelHours = source?.order && army.own
         ? remainingOrderTravelHours({ state, world, graph }, source) : null;
@@ -77,7 +83,7 @@ export function projectFor(
         projected = {
           ...projected,
           arrival: {
-            remainingMs: Math.max(0, remainingTravelHours / gameHoursPerRealSecond * 1_000),
+            remainingMs: Math.max(0, remainingTravelHours / movementRate * 1_000),
             sampledAtEpochMs,
           },
         };
@@ -88,8 +94,8 @@ export function projectFor(
           ...projected,
           navalPhase: {
             kind: source.status,
-            durationMs: GAME_PACE.movement.navalDwellHours / gameHoursPerRealSecond * 1_000,
-            remainingMs: Math.max(0, source.navalCrossing.hoursRemaining / gameHoursPerRealSecond * 1_000),
+            durationMs: GAME_PACE.movement.navalDwellHours / movementRate * 1_000,
+            remainingMs: Math.max(0, source.navalCrossing.hoursRemaining / movementRate * 1_000),
             sampledAtEpochMs,
           },
         };
@@ -106,7 +112,7 @@ export function projectFor(
                 ? { seaDestination: source!.order.seaDestination } : {}),
               ...(source!.order.path.length === 1 && source!.order.roadDestination
                 ? { roadDestination: source!.order.roadDestination } : {}) },
-            graph, source!.x, source!.z, source!.edge,
+            graph, source!.x, source!.z, source!.edge, undefined, source!.graphNodeId,
           ) ?? undefined;
         projected = {
           ...projected,
@@ -119,7 +125,7 @@ export function projectFor(
                 (source!.order?.edgeProgress ?? 0) / ((source!.order?.edgeProgress ?? 0) + leg.distance),
               )) : 1,
             route,
-            durationMs: leg.distance / (leg.worldUnitsPerGameHour * gameHoursPerRealSecond) * 1_000,
+            durationMs: leg.distance / (leg.worldUnitsPerGameHour * movementRate) * 1_000,
           },
         };
       }
@@ -179,9 +185,12 @@ export function projectFor(
     return [provinceId, queue.map((order) => ({ ...order,
       workRate: unitProductionWorkRate({ state, world, graph }, provinceId, order.unitTypeId) }))];
   }));
+  const constructionQueues = Object.fromEntries(Object.entries(privateMap(state.constructionQueues)).map(([id, queue]) => [
+    id, queue.map((order) => ({ ...order, workRate: state.provinceEconomies?.[Number(id)]?.constructionCapacity ?? 1 })),
+  ]));
   return structuredClone({
     timeline: { elapsedSeconds: state.clock.gameTimeHours * 3_600, speed: gameHoursPerRealSecond * 3_600,
-      sampledAtEpochMs, generation: state.clock.generation ?? 0 },
+      sampledAtEpochMs, generation: state.clock.generation ?? 0, speeds },
     simulationTick: state.simulationTick,
     viewerCountryId,
     startCamera: homelandCamera(
@@ -195,7 +204,7 @@ export function projectFor(
     provinceEconomies,
     provinceActions,
     productionQueues,
-    constructionQueues: privateMap(state.constructionQueues),
+    constructionQueues,
     rallyPoints: graph
       ? Object.fromEntries(Object.entries(privateMap(state.rallyPoints)).map(([id, point]) => [
         id, { ...point, route: rallyRouteForClient(world, graph, Number(id), point, state, viewerCountryId) ?? undefined },
@@ -205,12 +214,13 @@ export function projectFor(
     ownCountry: own ? {
       id: own.id, name: own.name, color: own.color, controller: own.controller,
       stockpile: { ...own.stockpile }, income: { ...own.income }, industryCapacity: own.industryCapacity,
+      stockpileCap: own.stockpileCap ? { ...own.stockpileCap } : undefined,
       upkeep: { ...(own.upkeep ?? {}) }, netIncome: { ...(own.netIncome ?? {}) },
       coverage: { ...(own.coverage ?? {}) }, reserveHours: { ...(own.reserveHours ?? {}) },
       shortages: structuredClone(own.shortages ?? {}),
       warheads: Math.floor(own.warheads ?? 0),
       phase: own.phase ?? 1,
-      technologies: { infantry: 1, training: 1, hybrid: 1, armored: 1, navy: 1, ...(own.technologies ?? {}) },
+      technologies: own.technologies ?? initialTechnologyLevels(),
       researchSlots: (own.researchSlots ?? [own.research ?? null, null]).map((research) =>
         research ? { ...research } : null),
     } : null,

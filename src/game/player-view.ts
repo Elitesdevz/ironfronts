@@ -32,6 +32,7 @@ import { unitType } from './units/unit-catalog';
 import { calculateFrontDamageRates, type CombatRateModifiers } from './combat';
 import { armySupplyPlan, supplyEffectiveness, supplyRefillMultiplier, supplyShortfalls } from './combat/supply';
 import { armyParticipatesInFront } from './combat/membership';
+import { activeLandArtilleryFire } from './combat/artillery';
 import {
   activeTransportStats, combatDomain, transportHealthFraction, transportHp,
   transportMaxHp, transportShipCount,
@@ -137,6 +138,7 @@ export interface PlayerArmyView {
     range: number;
     targetArmyId: string | null;
     manualTarget: boolean;
+    outgoingDamagePerGameHour?: number;
   } | null;
 }
 
@@ -252,6 +254,9 @@ export function projectArmyView(
   const artilleryGroups = fullyVisible && !army.transport
     ? army.units.filter((group) => unitType(group.typeId).engagementRange > 0) : [];
   const artilleryRange = Math.max(fullyVisible && combatDomain(army) === 'naval' && !army.transport ? 26 : 0, ...artilleryGroups.map((group) => unitType(group.typeId).engagementRange));
+  const rangedFire = own ? activeLandArtilleryFire(state, army) : undefined;
+  const targetContact = rangedFire
+    ? (visibility ?? computeArmyVisibility(state, world, viewerCountryId)).get(rangedFire.targetArmyId) : undefined;
   const supplyPlan = own ? armySupplyPlan(army) : null;
   return {
     id: army.id,
@@ -288,6 +293,8 @@ export function projectArmyView(
       range: artilleryRange,
       targetArmyId: own ? army.navalCombatTargetArmyId ?? army.artillery?.targetArmyId ?? null : null,
       manualTarget: own ? army.artillery?.manualTarget ?? false : false,
+      ...(rangedFire && (targetContact === 'contact' || targetContact === 'visible')
+        ? { outgoingDamagePerGameHour: rangedFire.outgoingDamagePerGameHour } : {}),
     } : null,
   };
 }

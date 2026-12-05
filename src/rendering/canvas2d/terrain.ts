@@ -1,0 +1,290 @@
+import type { BinaryField, WorldManifest } from '../types';
+import type { WorldAssetBuffers } from '../world-assets';
+import { TERRAIN_CLASS } from '../../game/world-data';
+import { createRaster, type MapView } from './map-view';
+
+const TILE_SIZE = 256;
+const TERRAIN_CLASSES = [[102, 173, 82], [171, 148, 79], [148, 145, 140], [31, 107, 51], [135, 122, 110]];
+const OCEAN = [14, 24, 28];
+const NAVIGATION_BG = [8, 13, 14];
+
+type TerrainBuffers = Pick<WorldAssetBuffers, 'heightBuffer' | 'surfaceBuffer' | 'terrainNormalBuffer'
+  | 'terrainAlbedoBuffer' | 'navigationBuffer' | 'coastBuffer'>;
+
+interface Tile {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  terrain?: HTMLCanvasElement;
+  ocean?: HTMLCanvasElement;
+  waterways?: HTMLCanvasElement;
+  political?: HTMLCanvasElement;
+  diplomacy?: HTMLCanvasElement;
+  diagnostic?: HTMLCanvasElement;
+}
+
+function fieldSampler(field: BinaryField, width: number, height: number): (x: number, y: number) => number {
+  const columns = Uint16Array.from({ length: width }, (_, x) => Math.floor((x + 0.5) * field.width / width));
+  const rows = Uint32Array.from({ length: height }, (_, y) => Math.floor((y + 0.5) * field.height / height) * field.width);
+  return (x, y) => rows[y] + columns[x];
+}
+
+export class TerrainMap {
+  private readonly width: number;
+  private readonly height: number;
+  private readonly tiles: Tile[] = [];
+  private readonly tileColumns: number;
+  private readonly provinceTiles = new Map<number, Set<Tile>>();
+  private readonly provinceAt: (x: number, y: number) => number;
+  private readonly heightAt: (x: number, y: number) => number;
+  private readonly surfaceAt: (x: number, y: number) => number;
+  private readonly normalAt: (x: number, y: number) => number;
+  private readonly navigationAt: (x: number, y: number) => number;
+  private readonly coastAt: (x: number, y: number) => number;
+  private readonly heights: Float32Array;
+  private readonly surface: Uint8Array;
+  private readonly normals: Int8Array;
+  private readonly albedo: Uint8Array;
+  private readonly navigation: Uint8Array;
+  private readonly coast: Uint8Array;
+  private diplomacyColors: Uint8Array = new Uint8Array();
+  private diagnosticMode = 0;
+
+  constructor(
+    private readonly manifest: WorldManifest,
+    buffers: TerrainBuffers,
+    private readonly provinces: Uint16Array,
+    private readonly owners: Uint32Array,
+    private readonly countryColors: Float32Array,
+  ) {
+    const { terrainAlbedo, height, surface, terrainNormal, navigation, coast, provinceIds } = manifest.fields;
+    this.width = terrainAlbedo.width;
+    this.height = terrainAlbedo.height;
+    const sampler = (field: BinaryField) => fieldSampler(field, this.width, this.height);
+    this.provinceAt = sampler(provinceIds);
+    this.heightAt = sampler(height);
+    this.surfaceAt = sampler(surface);
+    this.normalAt = sampler(terrainNormal);
+    this.navigationAt = sampler(navigation);
+    this.coastAt = sampler(coast);
+    this.heights = new Float32Array(buffers.heightBuffer);
+    this.surface = new Uint8Array(buffers.surfaceBuffer);
+    this.normals = new Int8Array(buffers.terrainNormalBuffer);
+    this.albedo = new Uint8Array(buffers.terrainAlbedoBuffer);
+    this.navigation = new Uint8Array(buffers.navigationBuffer);
+    this.coast = new Uint8Array(buffers.coastBuffer);
+    this.tileColumns = Math.ceil(this.width / TILE_SIZE);
+
+    for (let y = 0; y < this.height; y += TILE_SIZE) {
+      for (let x = 0; x < this.width; x += TILE_SIZE) {
+        this.tiles.push({ x, y, width: Math.min(TILE_SIZE, this.width - x), height: Math.min(TILE_SIZE, this.height - y) });
+      }
+    }
+  }
+
+  updateOwnership(encodedIds: readonly number[]): void {
+    for (const id of encodedIds) {
+      for (const tile of this.provinceTiles.get(id) ?? []) {
+        tile.political = undefined;
+        tile.diplomacy = undefined;
+      }
+    }
+  }
+
+  updateDiplomacy(colors: Uint8Array): void {
+    this.diplomacyColors = colors;
+    for (const tile of this.tiles) tile.diplomacy = undefined;
+  }
+
+  draw(
+    ctx: CanvasRenderingContext2D,
+    view: MapView,
+    options: { terrain: boolean; ocean: boolean; waterways: boolean; tint: 'none' | 'political' | 'diplomacy'; tintAlpha: number; debug: number },
+  ): number {
+    if (options.debug !== this.diagnosticMode) {
+      this.diagnosticMode = options.debug;
+      for (const tile of this.tiles) tile.diagnostic = undefined;
+    }
+    const { width, height } = this.manifest.world;
+    const unitX = width / this.width, unitZ = height / this.height;
+    const tileX = unitX * TILE_SIZE, tileZ = unitZ * TILE_SIZE;
+    const firstRow = Math.max(0, Math.floor(view.bounds.top / tileZ));
+    const lastRow = Math.min(Math.ceil(this.height / TILE_SIZE) - 1, Math.floor(view.bounds.bottom / tileZ));
+    let visibleTiles = 0;
+    for (const offset of view.copies) {
+      const firstCol = Math.max(0, Math.floor((view.bounds.left - offset) / tileX));
+      const lastCol = Math.min(this.tileColumns - 1, Math.floor((view.bounds.right - offset) / tileX));
+      ctx.save();
+      view.apply(ctx, offset);
+      for (let row = firstRow; row <= lastRow; row++) {
+        for (let col = firstCol; col <= lastCol; col++) {
+          const tile = this.tiles[row * this.tileColumns + col];
+          const dx = tile.x * unitX, dz = tile.y * unitZ;
+          const dw = tile.width * unitX, dh = tile.height * unitZ;
+          visibleTiles++;
+          if (options.debug) {
+            tile.diagnostic ??= this.paint(tile, 'diagnostic');
+            ctx.drawImage(tile.diagnostic, dx, dz, dw, dh);
+            continue;
+          }
+          if (options.ocean) {
+            tile.ocean ??= this.paint(tile, 'ocean');
+            ctx.drawImage(tile.ocean, dx, dz, dw, dh);
+          }
+          if (options.terrain) {
+            tile.terrain ??= this.paint(tile, 'terrain');
+            ctx.drawImage(tile.terrain, dx, dz, dw, dh);
+          }
+          if (options.tint !== 'none') {
+            const overlay = tile[options.tint] ??= this.paint(tile, options.tint);
+            ctx.globalAlpha = options.tintAlpha;
+            ctx.drawImage(overlay, dx, dz, dw, dh);
+            ctx.globalAlpha = 1;
+          }
+          if (options.waterways) {
+            tile.waterways ??= this.paintWaterways(tile);
+            ctx.drawImage(tile.waterways, dx, dz, dw, dh);
+          }
+        }
+      }
+      ctx.restore();
+    }
+    return visibleTiles;
+  }
+
+  private paint(tile: Tile, layer: 'terrain' | 'ocean' | 'political' | 'diplomacy' | 'diagnostic'): HTMLCanvasElement {
+    const ctx = createRaster(tile.width, tile.height);
+    const image = ctx.createImageData(tile.width, tile.height);
+    const pixels = image.data;
+    const tint = layer === 'political' || layer === 'diplomacy';
+    const ids = tint ? new Set<number>() : undefined;
+    let offset = 0;
+    for (let y = tile.y; y < tile.y + tile.height; y++) {
+      for (let x = tile.x; x < tile.x + tile.width; x++, offset += 4) {
+        const coast = this.coast[this.coastAt(x, y) * 2];
+        if (layer === 'diagnostic') {
+          this.diagnosticPixel(pixels, offset, x, y, coast);
+        } else if (tint) {
+          if (coast < 128) continue;
+          const province = this.provinces[this.provinceAt(x, y)];
+          const owner = this.owners[province];
+          if (!owner) continue;
+          ids?.add(province);
+          const colors = layer === 'diplomacy' ? this.diplomacyColors : this.countryColors;
+          const scale = layer === 'diplomacy' ? 1 : 255;
+          const color = owner * 4;
+          for (let channel = 0; channel < 3; channel++) {
+            pixels[offset + channel] = 26 + colors[color + channel] * scale * 0.59;
+          }
+          pixels[offset + 3] = 255;
+        } else if (layer === 'ocean') {
+          const depth = this.surface[this.surfaceAt(x, y) * 4 + 2] / 255;
+          const shelf = (1 - depth) ** 2 * 17;
+          pixels[offset] = OCEAN[0] + shelf * 0.45;
+          pixels[offset + 1] = OCEAN[1] + shelf;
+          pixels[offset + 2] = OCEAN[2] + shelf * 1.24;
+          pixels[offset + 3] = 255;
+        } else if (coast >= 128) {
+          const index = (y * this.width + x) * 4;
+          const normal = this.normalAt(x, y) * 2;
+          const shade = this.normals[normal] * 0.35 + this.normals[normal + 1] * 0.23;
+          const fog = Math.max(0, this.heights[this.heightAt(x, y)] - 29) * 0.36;
+          const coastEdge = Math.max(0, 174 - coast) * 0.22;
+          const contour = this.heights[this.heightAt(x, y)] % 8 < 0.75 ? -4 : 0;
+          const grey = this.albedo[index] * 0.28 + this.albedo[index + 1] * 0.59 + this.albedo[index + 2] * 0.13;
+          const relief = grey * 0.50 + shade + coastEdge + fog + contour;
+          const urban = this.surface[this.surfaceAt(x, y) * 4] === TERRAIN_CLASS.urban;
+          pixels[offset] = (urban ? 27 : 17) + relief + (this.albedo[index] - grey) * 0.30;
+          pixels[offset + 1] = (urban ? 28 : 22) + relief + (this.albedo[index + 1] - grey) * 0.41;
+          pixels[offset + 2] = (urban ? 29 : 17) + relief + (this.albedo[index + 2] - grey) * 0.27;
+          pixels[offset + 3] = Math.min(255, (coast - 119) * 20);
+        }
+      }
+    }
+    for (const id of ids ?? []) {
+      let tiles = this.provinceTiles.get(id);
+      if (!tiles) this.provinceTiles.set(id, tiles = new Set());
+      tiles.add(tile);
+    }
+    ctx.putImageData(image, 0, 0);
+    return ctx.canvas;
+  }
+
+  private paintWaterways(tile: Tile): HTMLCanvasElement {
+    const field = this.manifest.fields.navigation;
+    const rx = field.width / this.width, rz = field.height / this.height;
+    const x0 = Math.floor(tile.x * rx), z0 = Math.floor(tile.y * rz);
+    const width = Math.floor((tile.x + tile.width) * rx) - x0;
+    const height = Math.floor((tile.y + tile.height) * rz) - z0;
+    const ctx = createRaster(width, height);
+    const image = ctx.createImageData(width, height);
+    let offset = 0;
+    for (let z = z0; z < z0 + height; z++) {
+      for (let x = x0; x < x0 + width; x++, offset += 4) {
+        const index = (z * field.width + x) * 4;
+        const signal = Math.max(this.navigation[index + 2], this.navigation[index + 3]);
+        if (signal < 30) continue;
+        image.data[offset] = 26;
+        image.data[offset + 1] = 58;
+        image.data[offset + 2] = 65;
+        image.data[offset + 3] = signal;
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+    return ctx.canvas;
+  }
+
+  private diagnosticPixel(pixels: Uint8ClampedArray, offset: number, x: number, y: number, coast: number): void {
+    const mode = this.diagnosticMode;
+    const normal = this.normalAt(x, y) * 2;
+    const nx = this.normals[normal] / 127, nz = this.normals[normal + 1] / 127;
+    const ny = Math.sqrt(Math.max(0, 1 - nx * nx - nz * nz));
+    const nav = this.navigationAt(x, y) * 4;
+    const road = Math.max(this.navigation[nav], this.navigation[nav + 1] * 0.62) / 255;
+    const river = Math.max(this.navigation[nav + 2], this.navigation[nav + 3] * 0.9) / 255;
+    let rgb: readonly number[];
+    switch (mode) {
+      case 1: {
+        const elevation = this.heights[this.heightAt(x, y)] * 255 / Math.max(1, this.manifest.terrain.maxHeight);
+        rgb = [elevation, elevation, elevation];
+        break;
+      }
+      case 2:
+        rgb = coast >= 128 ? TERRAIN_CLASSES[Math.min(4, this.surface[this.surfaceAt(x, y) * 4])] : OCEAN;
+        break;
+      case 3: {
+        const id = this.provinces[this.provinceAt(x, y)];
+        const hash = Math.imul(id, 0x9e3779b1) >>> 0;
+        rgb = id ? [64 + (hash & 127), 64 + ((hash >>> 8) & 127), 64 + ((hash >>> 16) & 127)] : OCEAN;
+        break;
+      }
+      case 4:
+        rgb = [(nx + 1) * 127.5, (ny + 1) * 127.5, (nz + 1) * 127.5];
+        break;
+      case 5: {
+        const slope = Math.min(1, (1 - ny) * 7.5);
+        rgb = [20 + 225 * slope, 79 - 23 * slope, 56 - 35 * slope];
+        break;
+      }
+      case 6:
+        rgb = [8 + 5 * river, 13 + 210 * river, 14 + 234 * river];
+        break;
+      case 7:
+        rgb = coast >= 128 ? [44, 80 + coast * 0.32, 68] : [190, 108, 40];
+        break;
+      case 8:
+        rgb = [7 + 235 * road, 8 + 124 * road, 9 + 17 * road];
+        break;
+      case 9:
+        rgb = [33 + 210 * road * (1 - river), 40 + 111 * road + 135 * river, 37 + 213 * river];
+        break;
+      default:
+        rgb = NAVIGATION_BG;
+    }
+    pixels[offset] = rgb[0];
+    pixels[offset + 1] = rgb[1];
+    pixels[offset + 2] = rgb[2];
+    pixels[offset + 3] = 255;
+  }
+}

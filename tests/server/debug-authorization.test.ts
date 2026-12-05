@@ -32,7 +32,7 @@ function projection() {
 function setup(deploymentEnabled = true, diagnosticsEnabled = true) {
   const server = createServer();
   let speed: number = NORMAL_GAME_SPEED;
-  const setSpeed = vi.fn((multiplier: number) => { speed = multiplier; });
+  const setSpeed = vi.fn((multiplier: number, track?: string) => { if (!track) speed = multiplier; });
   const beforeDebugChange = vi.fn(() => speed);
   const publishNow = vi.fn(() => speed);
   const saveGameInBackground = vi.fn();
@@ -100,7 +100,7 @@ describe('account + password gated debug authorization', () => {
     socket.close();
   });
 
-  it('lets the admin switch the shared campaign between 1x and 100x without changing real-time systems', () => {
+  it('lets the admin switch the shared campaign between 1x and the default without changing real-time systems', () => {
     const { connect, setSpeed, beforeDebugChange, publishNow, saveGameInBackground, runtime } = setup(true);
     const socket = connect('admin', true);
     const player = connect('player');
@@ -117,6 +117,12 @@ describe('account + password gated debug authorization', () => {
     }
     expect(beforeDebugChange).toHaveNthReturnedWith(1, NORMAL_GAME_SPEED);
     expect(beforeDebugChange).toHaveNthReturnedWith(2, 1);
+    socket.message({ type: 'devSetSimSpeed', multiplier: 10, track: 'research' });
+    expect(setSpeed).toHaveBeenLastCalledWith(10, 'research');
+    expect(publishNow).toHaveLastReturnedWith(NORMAL_GAME_SPEED);
+    player.message({ type: 'devSetSimSpeed', multiplier: 20, track: 'movement' });
+    expect(player.sent.at(-1)).toMatchObject({ type: 'error', code: 'unauthorized_debug' });
+    expect(setSpeed).toHaveBeenCalledTimes(3);
     expect(saveGameInBackground).not.toHaveBeenCalled();
     expect(runtime.setWeatherMode).not.toHaveBeenCalled();
     socket.close();

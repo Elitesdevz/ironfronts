@@ -63,7 +63,8 @@ export function createAuthenticatedDispatch(options: GameplayGatewayOptions, tra
       }
       options.beforeDebugChange();
       if (message.type === 'devSetSimSpeed') {
-        options.devSimSpeed.set(message.multiplier);
+        if (message.track) options.devSimSpeed.set(message.multiplier, message.track);
+        else options.devSimSpeed.set(message.multiplier);
         options.publishNow();
         transport.broadcastDebugState();
         return;
@@ -133,6 +134,7 @@ export function createAuthenticatedDispatch(options: GameplayGatewayOptions, tra
     const acknowledgement: ServerMessage = {
       type: 'commandAck', commandId: message.commandId, ok: result.ok,
       ...(result.ok ? { appliedRevision: connection.revision } : {}),
+      ...(result.ok && result.armyId ? { armyId: result.armyId } : {}),
       ...(result.reason ? { reason: result.reason } : {}),
       ...(result.requiredWarCountryIds?.length
         ? { requiredWarCountryIds: result.requiredWarCountryIds } : {}),

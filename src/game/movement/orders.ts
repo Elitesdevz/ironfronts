@@ -6,7 +6,8 @@ import { ensureArmyRuntimeState } from '../units/army';
 import { occupiedEdge, routeFromArmy } from './position';
 import { nearestNode, nearestRoadPosition, type LandGraph, type RoadPosition } from './graph';
 import { relationOf, setRelation } from '../game-state';
-import { movementEdgeAllowed, warsRequiredForPath } from './policy';
+import { invasionEdgeAllowed, movementEdgeAllowed, warsRequiredForPath } from './policy';
+import { canAiEnterProvince, canAiTakeSeaRoute } from '../ai/invasion-policy';
 import { combinedGraph, isNavalStatus } from './naval';
 import { armyParticipatesInFront } from '../combat/membership';
 import { movementEdgeTravelCost } from './speed';
@@ -86,6 +87,11 @@ export function issueMoveOrder(
     return { ok: false, reason: 'Army is mid sea crossing.' };
   }
 
+  const provinceId = target?.kind === 'province' ? target.provinceId : session.world.provinceAt(destX, destZ);
+  if (!canAiEnterProvince(session, army.ownerCountryId, provinceId)) {
+    return { ok: false, reason: 'Invasion beyond the core border is restricted.' };
+  }
+  const allowSea = canAiTakeSeaRoute(session, army.ownerCountryId, provinceId, target);
   const merged = combinedGraph(session.graph);
   type Candidate = { graph: LandGraph; goal?: number; road?: RoadPosition; sea?: boolean };
   const nodeTarget = target?.kind === 'army';
@@ -152,6 +158,7 @@ export function issueMoveOrder(
     prospectiveWars: ReadonlySet<number>,
   ): Planned | null => {
     for (const candidate of candidates) {
+      if (candidate.sea && !allowSea) continue;
       const cost = movementEdgeTravelCost(session, army, candidate.graph, prospectiveWars);
       if (candidate.road) {
         const route = routeToRoadPosition(session, army, candidate.graph, candidate.road, allowed, prospectiveWars);
@@ -179,12 +186,12 @@ export function issueMoveOrder(
   // priority. A neutral shortcut is considered only when neither a land route
   // nor a naval route works without opening an additional war.
   const preferred = plan(
-    movementEdgeAllowed(session, army.ownerCountryId, false, forced), forced,
+    movementEdgeAllowed(session, army.ownerCountryId, false, forced, allowSea), forced,
   );
   const everyPotentialEnemy = new Set(Object.keys(session.state.countries)
     .map(Number).filter((countryId) => countryId !== army.ownerCountryId
       && relationOf(session.state, army.ownerCountryId, countryId) !== 'allied'));
-  const fallback = preferred ?? plan(undefined, everyPotentialEnemy);
+  const fallback = preferred ?? plan(invasionEdgeAllowed(session, army.ownerCountryId, allowSea), everyPotentialEnemy);
   if (!fallback) {
     if (exactGoal) return { ok: false, reason: 'No legal route to that location.' };
     if (session.world.provinceAt(destX, destZ) < 0) return {
@@ -202,7 +209,7 @@ export function issueMoveOrder(
   const required = new Set(forced);
   if (!preferred) {
     for (const countryId of warsRequiredForPath(
-      session, army.ownerCountryId, fallback.path,
+      session, army, fallback.path, fallback.roadDestination,
     )) required.add(countryId);
   }
   const confirmed = new Set(confirmedWarCountryIds);
@@ -211,7 +218,7 @@ export function issueMoveOrder(
     return { ok: false, reason: 'War declaration required.', requiredWarCountryIds: missing };
   }
   const legal = plan(
-    movementEdgeAllowed(session, army.ownerCountryId, false, required), required,
+    movementEdgeAllowed(session, army.ownerCountryId, false, required, allowSea), required,
   );
   if (!legal || (!alreadyThere && legal.path.length < 2 && !legal.seaDestination && !anchoredOffshore)) {
     return { ok: false, reason: 'No legal route to that location.' };

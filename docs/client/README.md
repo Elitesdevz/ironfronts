@@ -1,10 +1,10 @@
 # Browser Client
 
-The client is a Vite application with two HTML entries: `login.html` and the main dossier/game page in `index.html`. It authenticates through the auth server, maintains a filtered replica of the game server, and renders the generated world through WebGPU.
+The client is a Vite application with two HTML entries: `login.html` and the main dossier/game page in `index.html`. It authenticates through the auth server, maintains a filtered replica of the game server, and renders the generated world through WebGPU or Canvas 2D.
 
 ## Requirements and development
 
-- Current desktop Chrome or Edge with WebGPU and hardware acceleration
+- A current browser with Canvas 2D. WebGPU is optional and enables the 3D map.
 - Client, auth server, and game server configured with matching origins/endpoints
 - A built `public/world` package
 
@@ -35,7 +35,7 @@ On load, the page calls `GET /v1/auth/session`. An already authenticated browser
 
 The main entry checks the session before mounting the menu. An unauthenticated browser is redirected to `/login.html` and bootstrap is halted. It then fetches the v2 lobby and mounts the country-selection menu.
 
-The expensive renderer module graph, WebGPU device, and world assets are deliberately deferred until the player begins/continues an operation. Launch performs:
+The renderer modules, device negotiation, and world assets are deferred until the player begins/continues an operation. Launch performs:
 
 1. Claim the selected country if the account has no assignment.
 2. Switch music to the opening state.
@@ -47,7 +47,7 @@ The expensive renderer module graph, WebGPU device, and world assets are deliber
 8. Adapt the connection to `RemoteGameSession` and mount the HUD.
 9. Focus the authoritative start camera and upload visible armies/resources.
 
-If WebGPU or renderer initialization fails, the unsupported/error panel replaces the canvas.
+If WebGPU is unavailable or fails to initialize, campaign launch continues with Canvas 2D. If the alternate renderer or the world package fails to load, the loader offers Retry and Return to Command.
 
 ## HTTP client
 
@@ -120,7 +120,7 @@ An army formation uses at most four 3D model slots. Visual categories are infant
 
 ## Clock and environment
 
-The HUD time and sunlight follow the visual clock, which defaults to the server's real time and timezone. The campaign day counter uses elapsed gameplay time at 100×. The client interpolates visual clock samples at 1×, corrects drift gradually, and freezes when the connection goes stale. Inspector changes to the visual clock apply immediately.
+The HUD time and sunlight follow the visual clock, which defaults to the server's real time and timezone. The campaign day counter uses elapsed gameplay time, which advances at 50× by default. The client interpolates visual clock samples at 1×, corrects drift gradually, and freezes when the connection goes stale. Inspector changes to the visual clock apply immediately.
 
 The client freezes the renderer's independent demo time cycle and drives lighting from the interpolated server clock. Rain is currently a presentation/debug control rather than an authoritative gameplay system.
 
@@ -158,7 +158,7 @@ Debug controls are available to the authenticated admin account on a deployment
 with `IRONFRONTS_DEBUG_CONTROLS_ENABLED=true`.
 
 - Press **Ctrl+D**, then **E**, to toggle the World Inspector. The System menu also offers inspector access when available.
-- In the **World** tab, **Campaign Speed** offers **1× Original pace**, **100× Campaign default**, and custom speeds. The chosen value applies to the live campaign for every player. Daylight, weather, periodic saves, and downtime catch-up use real time.
+- In the **World** tab, **Campaign Speed** offers **All 1×**, **All 50×**, and individual controls for the six gameplay systems. The chosen speeds apply to the live campaign for every player. Daylight, weather, periodic saves, and downtime catch-up use real time.
 - `[` and `]` cycle renderer debug views while it is open.
 - Inspector tabs cover world layers and graphs, the visual clock and
   persistent weather, server health, explicit cheats, and renderer/audio diagnostics.
@@ -167,11 +167,11 @@ URL parameters and development mode do not grant debug access.
 
 ## Teardown and failure behavior
 
-On non-bfcache `pagehide`, the client stops music/audio, destroys UI, clears presentation timers/listeners, closes the game connection, and disposes renderer resources. A lost WebGPU device logs the reason and reloads when the renderer was running. Uncaptured GPU validation errors are reported to the console.
+On non-bfcache `pagehide`, the client stops music/audio, destroys UI, clears presentation timers/listeners, closes the game connection, and disposes renderer resources. A lost WebGPU device switches the running map to Canvas 2D while the gameplay connection stays open. Uncaptured GPU validation errors are reported to the console.
 
 ## Current limitations
 
-- Desktop WebGPU is required; there is no WebGL renderer.
+- Canvas 2D presents a flat operations map with tactical counters and uses the same server projection and HUD.
 - The main orchestration file remains large and is a future refactor target.
 - Some debug controls represent renderer-local experimentation rather than server rules.
 - Optimistic queue entries use client timestamps only as temporary display IDs.

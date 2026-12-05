@@ -50,14 +50,14 @@ export interface UnitType {
   /** Visual/gameplay family shared by all levels of this unit. */
   readonly baseId: string;
   readonly level: number;
-  readonly technology: 'infantry' | 'hybrid' | 'armored' | 'navy';
+  readonly technology: Exclude<import('../technology-branches').TechnologyBranch, 'training'>;
   readonly domain?: 'land' | 'naval';
   readonly camouflageLevel?: number;
   readonly revealLevel?: number;
   readonly name: string;
   readonly category: UnitCategory;
   readonly armorClass: ArmorClass;
-  /** Icon atlas key (resolved to art in the UI layer; see CREDITS.md). */
+  /** Icon atlas key resolved in the UI layer. */
   readonly icon: string;
   readonly maxHp: number;
   /** World units per game-hour on open plains with no road bonus. */

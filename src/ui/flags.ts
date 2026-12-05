@@ -11,10 +11,11 @@
  *    sovereign or administering power. They are not presented as independent
  *    national flags, but they always have a recognisable flag chit.
  *
- * Provenance and licensing for every vendored file: CREDITS.md.
+ * See CREDITS.md and the notices in assets/flags/ for third-party attribution.
  */
 
 import { COUNTRY_FLAG } from '../../scripts/assets/flag-registry.mjs';
+import { bindTooltip } from './tooltip';
 
 const flagUrls = import.meta.glob('./assets/flags/*.svg', {
   eager: true, query: '?url', import: 'default',
@@ -24,8 +25,8 @@ const flagUrls = import.meta.glob('./assets/flags/*.svg', {
  * In-game country name -> flag asset stem in ./assets/flags/<stem>.svg.
  *
  * A bare ISO code is a locally vendored flag-icons file (MIT). A dated /
- * descriptive stem is a period flag vendored from Wikimedia Commons (all
- * PD-old) specifically for this scenario; see CREDITS.md.
+ * descriptive stem is a period flag for this scenario. The source and license
+ * for each Commons file are recorded in the corresponding SVG.
  */
 export { COUNTRY_FLAG } from '../../scripts/assets/flag-registry.mjs';
 
@@ -67,4 +68,17 @@ export function createFlag(
     el.style.setProperty('--standard', color || '#8a8f88');
   }
   return el;
+}
+
+export function createCountryFlag(
+  country: string | null, color: string, variant: 'command' | 'inline', username?: string,
+): HTMLElement {
+  const flag = createFlag(country, color, variant);
+  if (!country) return flag;
+  flag.removeAttribute('aria-hidden');
+  flag.setAttribute('role', 'img');
+  flag.setAttribute('aria-label', username ? `${country}, player ${username}` : country);
+  flag.tabIndex = 0;
+  bindTooltip(flag, { title: country, description: username });
+  return flag;
 }

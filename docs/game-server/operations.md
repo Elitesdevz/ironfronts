@@ -36,7 +36,7 @@ The root `npm run check` covers every workspace, architecture checks, script lin
 | `TICKET_SECRET` | local development value | HMAC secret used to verify gameplay tickets. Required to differ from the fallback in production. Must match the issuer. |
 | `INTERNAL_SERVICE_SECRET` | local development value | Bearer secret protecting `/internal/v2/*`. Required to differ from the fallback in production. Must match callers. |
 | `IRONFRONTS_DEBUG_CONTROLS_ENABLED` | `false` | Deployment gate for debug controls. Access additionally requires the signed `admin` account entitlement after password authentication. |
-| `IRONFRONTS_DEV_SIM_SPEED` | `100` | Absolute live campaign speed on debug deployments, clamped to 1–10,000×. Standard deployments use 100×. |
+| `IRONFRONTS_DEV_SIM_SPEED` | `50` | Starting multiplier for the campaign timeline and all six systems on debug deployments, clamped to 1–10,000×. Standard deployments use 50×. |
 | `IRONFRONTS_DEBUG_PASSWORD` | none | Server-side compatibility unlock secret. Use the admin account for automatic QA access. |
 | `NODE_ENV` | unset | When equal to `production`, startup rejects either fallback secret. |
 
@@ -105,7 +105,7 @@ Transport validation failures are sent to the relevant socket and are not curren
 
 The process is single-threaded. Simulation, projection construction, JSON serialization, HTTP, and WebSocket callbacks share the Node event loop. Projection work is deduplicated by country per publish pass, but all connected sockets and all visible state still affect cost.
 
-The live campaign runs at 100×. Restore applies one simulation hour for each hour of downtime and clears queued presentation events after catch-up. The day and night cycle follows the server's wall clock by default. An inspector clock override persists in the save.
+The live campaign runs at 50× by default. Restore applies one simulation hour for each hour of downtime and clears queued presentation events after catch-up. The day and night cycle follows the server's wall clock by default. An inspector clock override persists in the save.
 
 ## Graceful shutdown
 

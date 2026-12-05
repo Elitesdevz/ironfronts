@@ -11,6 +11,7 @@ import { buildLandGraph, nearestNode, type LandGraph } from '../../src/game/move
 import type { SimContext } from '../../src/game/sim-context';
 import type { WorldData } from '../../src/game/world-data';
 import { issueAttack } from '../../src/game/commands/attack';
+import { applyCommand } from '../../src/game/commands';
 import type { ArmyStack } from '../../src/game/units/army';
 import { stepCapture } from '../../src/game/combat';
 
@@ -66,6 +67,26 @@ function ctx(
 }
 
 describe('attack target validation', () => {
+  it('creates an attacking detachment only after the required war is confirmed', () => {
+    const parent = army('p', 1, 100, 100, 0);
+    const c = ctx([parent, army('e', 2, 500, 100, 2)], { 10: 1, 20: 2 });
+    const split = {
+      type: 'splitArmy', countryId: 1, armyId: parent.id,
+      groups: [{ typeId: 'infantry', count: 1 }], attackTarget: { kind: 'army', armyId: 'e' },
+    } as const;
+    expect(applyCommand(c, split)).toMatchObject({ ok: false, requiredWarCountryIds: [2] });
+    expect(parent.units[0].count).toBe(3);
+    expect(Object.keys(c.state.armies)).toEqual(['p', 'e']);
+    expect(c.state.relations).toEqual({});
+
+    const resolved = applyCommand(c, { ...split, confirmedWarCountryIds: [2] });
+    expect(resolved).toMatchObject({ ok: true, armyId: 'army-99' });
+    expect(parent.units[0].count).toBe(2);
+    expect(c.state.armies[resolved.armyId!].order).toMatchObject({
+      intent: 'attack', target: { kind: 'army', armyId: 'e' },
+    });
+  });
+
   it('rejects a strike on one of your own armies', () => {
     const c = ctx([army('p', 1, 100, 100, 0), army('mine', 1, 500, 100, 2)]);
     const result = issueAttack(c, { type: 'attackArmy', countryId: 1, armyId: 'p', target: { kind: 'army', armyId: 'mine' } });

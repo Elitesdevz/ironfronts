@@ -7,7 +7,9 @@ import { connectGame } from './auth-api';
 import { applyDelta } from './replica-store';
 import { InterpolatedGameClock, type GameClockReading } from './game-clock';
 
-type ResultCallback = (ok: boolean, reason?: string, wars?: readonly number[], appliedRevision?: number) => void;
+type ResultCallback = (
+  ok: boolean, reason?: string, wars?: readonly number[], appliedRevision?: number, armyId?: string,
+) => void;
 interface PendingCommand { timer: number; settle: ResultCallback; startedAt: number; commandType: string }
 type DiagnosticFields = Record<string, string | number | boolean | null>;
 export type ConnectionStatus = 'connecting' | 'ready' | 'resyncing' | 'disconnected' | 'closed' | 'incompatible';
@@ -219,7 +221,7 @@ export class GameConnection extends EventTarget {
               milliseconds: performance.now() - pending.startedAt,
               appliedRevision: message.appliedRevision ?? null, reason: message.reason ?? null,
             });
-            pending.settle(message.ok, message.reason, message.requiredWarCountryIds, message.appliedRevision);
+            pending.settle(message.ok, message.reason, message.requiredWarCountryIds, message.appliedRevision, message.armyId);
           }
         } else if (message.type === 'event') this.emitEvent(message.event);
         else if (message.type === 'clockSync') {
@@ -389,7 +391,9 @@ export class GameConnection extends EventTarget {
   readEpochMs(): number { return this.gameClock.readEpochMs(); }
   readClock(): GameClockReading { return this.gameClock.read(); }
   unlockDebug(password: string): void { this.send({ type: 'devUnlockDebug', password }); }
-  setDevSimSpeed(multiplier: number): void { this.send({ type: 'devSetSimSpeed', multiplier }); }
+  setDevSimSpeed(multiplier: number, track?: import('../game/session/simulation-speeds').SimulationSpeedTrack): void {
+    this.send({ type: 'devSetSimSpeed', multiplier, track });
+  }
   setDevClock(epochMs: number): void { this.send({ type: 'devSetClock', epochMs }); }
   linkDevClockToTimezone(timeZone: string): void {
     this.send({ type: 'devLinkClockTimezone', timeZone });

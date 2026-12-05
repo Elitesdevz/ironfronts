@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fixture, army } from '../helpers/simulation';
-import { initialTechnologyLevels } from '../../src/game/technology';
+import { initialTechnologyLevels, stepTechnology } from '../../src/game/technology';
 import { unitType, UNIT_TYPES } from '../../src/game/units/unit-catalog';
 import { computeArmyVisibility } from '../../src/game/visibility';
 import { stepCombat } from '../../src/game/combat';
@@ -164,5 +164,20 @@ describe('native fleet and stealth rules', () => {
     const done=stepProduction(c,4);expect(done).toHaveLength(1);
     const fleet=c.state.armies[done[0].armyId];expect(fleet.status).toBe('atSea');expect(c.world.provinceAt(fleet.x,fleet.z)).toBeLessThan(0);
     Object.assign(c.state,parseGameState(c.state));validateWorldState(c);
+  });
+
+  it('advances battleship and destroyer unlocks through separate research branches', () => {
+    const c = setup();
+    c.state.provinceBuildings[10].ordnance = 2;
+    Object.assign(c.state.countries[1].stockpile, { funds: 20_000, food: 20_000, metal: 20_000, oil: 20_000 });
+    expect(applyCommand(c, { type: 'research', countryId: 1, branch: 'battleship' }).ok).toBe(true);
+    stepTechnology(c.state.countries, 6);
+    const ships = () => producibleUnits(c, 10, 1).filter(id => /^(battleship|destroyer|submarine)/.test(id));
+    expect(ships()).toEqual(['battleship-l2', 'destroyer', 'submarine']);
+    expect(applyCommand(c, { type: 'research', countryId: 1, branch: 'destroyer' }).ok).toBe(true);
+    stepTechnology(c.state.countries, 6);
+    expect(ships()).toEqual(['battleship-l2', 'destroyer-l2', 'submarine']);
+    c.state.provinceBuildings[10].ordnance = 1;
+    expect(ships()).toEqual(['battleship', 'destroyer', 'submarine']);
   });
 });

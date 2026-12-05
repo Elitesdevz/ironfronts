@@ -1,26 +1,29 @@
 import { createIcon, RESOURCE_ICON, type IconName } from './icons';
 import { createRankInsignia, catalogueLevel } from './rank-insignia';
 import { createUnitPortrait, unitFamilyId, UNIT_ROLE_NOTE } from './unit-portraits';
+import { realSecondsForHours, type SimulationSpeedTrack } from '../game/session/simulation-speeds';
+import { formatEta } from './shell/dom';
+import { transportType } from '../game/naval/transport';
 
 type CatalogRecord = Record<string, unknown>;
 type BuildingId = 'barracks' | 'tankPlant' | 'ordnance' | 'missileSite' | 'industry';
 
 export const BUILDING_ICON: Record<BuildingId, IconName> = {
   barracks: 'structure-barracks', tankPlant: 'structure-plant', ordnance: 'structure-ordnance',
-  missileSite: 'structure-missile', industry: 'industry',
+  missileSite: 'structure-missile', industry: 'structure-industry',
 };
 
 const BUILDING_DESCRIPTION: Record<BuildingId, string> = {
   barracks: 'Trains infantry and militia. Higher tiers support the matching unit level.',
   tankPlant: 'Produces reconnaissance vehicles and tanks. Higher tiers support more advanced vehicles.',
-  ordnance: 'Produces artillery and contributes to strategic ordnance capacity.',
+  ordnance: 'Produces artillery. Coastal workshops can also launch battleships, destroyers and submarines.',
   missileSite: 'Stores strategic warheads and enables long-range strikes.',
   industry: 'Increases local funds and resource production. Available in any owned province, up to level 5.',
 };
 const BUILDING_UNLOCKS: Partial<Record<BuildingId, readonly [string, string][]>> = {
   barracks: [['infantry', 'Infantry'], ['militia', 'Militia']],
   tankPlant: [['armored-car', 'Armored car'], ['light-tank', 'Light tank'], ['medium-tank', 'Medium tank']],
-  ordnance: [['artillery', 'Artillery']],
+  ordnance: [['artillery', 'Artillery'], ['battleship', 'Battleship'], ['destroyer', 'Destroyer'], ['submarine', 'Submarine']],
 };
 
 function n(record: CatalogRecord, key: string): number { return Number(record[key] ?? 0); }
@@ -38,12 +41,12 @@ function stat(label: string, value: string): HTMLElement {
   row.append(Object.assign(document.createElement('small'), { textContent: label }), Object.assign(document.createElement('b'), { textContent: value }));
   return row;
 }
-function costs(value: Record<string, number>): HTMLElement {
+function costs(value: Record<string, number>, multiplier = 1): HTMLElement {
   const row = document.createElement('div'); row.className = 'ifg-dossier__costs';
   for (const [resource, amount] of Object.entries(value)) {
     const icon = RESOURCE_ICON[resource as keyof typeof RESOURCE_ICON];
     if (!icon || amount <= 0) continue;
-    const item = document.createElement('span'); item.append(createIcon(icon), Object.assign(document.createElement('b'), { textContent: amount.toLocaleString() })); row.append(item);
+    const item = document.createElement('span'); item.append(createIcon(icon), Object.assign(document.createElement('b'), { textContent: (amount * multiplier).toLocaleString() })); row.append(item);
   }
   if (!row.childElementCount) row.textContent = 'No resource cost';
   return row;
@@ -54,12 +57,14 @@ export interface CatalogDossier {
   readonly isOpen: () => boolean;
   openUnit(typeId: string): void;
   openBuilding(id: string, level?: number): void;
+  refreshSpeed(): void;
   close(): void;
 }
 
 export function createCatalogDossier(
   unit: (id: string) => CatalogRecord | undefined,
   building: (id: string) => CatalogRecord | undefined,
+  speedFor: (track: SimulationSpeedTrack) => number = () => 1,
 ): CatalogDossier {
   const overlay = document.createElement('div'); overlay.className = 'ifg-dossier'; overlay.hidden = true;
   overlay.setAttribute('role', 'dialog'); overlay.setAttribute('aria-modal', 'true');
@@ -70,6 +75,9 @@ export function createCatalogDossier(
   head.append(title, close); const body = document.createElement('div'); body.className = 'ifg-dossier__body'; card.append(head, body); overlay.append(card);
   const shut = (): void => { overlay.hidden = true; };
   close.onclick = shut; overlay.onclick = (event) => { if (event.target === overlay) shut(); };
+  const speedKey = (): string => [speedFor('movement'), speedFor('training'), speedFor('construction'), speedFor('combat'), speedFor('resources')].join('|');
+  let presentedSpeeds = '';
+  let reopen: (() => void) | undefined;
 
   const hero = (visual: HTMLElement, name: string, subtitle: string, level: number): HTMLElement => {
     const result = document.createElement('div'); result.className = 'ifg-dossier__hero';
@@ -77,25 +85,59 @@ export function createCatalogDossier(
     const copy = document.createElement('span'); copy.append(Object.assign(document.createElement('strong'), { textContent: name }), Object.assign(document.createElement('small'), { textContent: subtitle }));
     result.append(art, copy); return result;
   };
+  const openTransport = (typeId: string): void => {
+    const level = catalogueLevel(typeId);
+    const transport = transportType(level);
+    title.textContent = 'Transport information';
+    overlay.setAttribute('aria-label', 'Transport information');
+    const overview = document.createElement('div'); overview.className = 'ifg-dossier__stats';
+    overview.append(
+      stat('Hitpoints per ship', String(transport.maxHp)),
+      stat('Speed per hour', (transport.speed * speedFor('movement')).toLocaleString()),
+      stat('View range', `${transport.visionInner} / ${transport.visionOuter}`),
+    );
+    const description = document.createElement('p');
+    description.textContent = `${UNIT_ROLE_NOTE.transport} Transports form automatically when a land army embarks.`;
+    body.replaceChildren(hero(createUnitPortrait(typeId, 'Transport'), 'Transport', `Convoy · Level ${level}`, level),
+      section('Transport overview', overview), section('Description', description));
+    overlay.hidden = false;
+    presentedSpeeds = speedKey();
+    reopen = () => openTransport(typeId);
+  };
   const openUnit = (typeId: string): void => {
+    if (unitFamilyId(typeId) === 'transport') return openTransport(typeId);
     const data = unit(typeId); if (!data) return;
     const level = catalogueLevel(typeId, n(data, 'level')); const name = String(data.name ?? typeId); const family = String(data.baseId ?? unitFamilyId(typeId));
     title.textContent = 'Unit information'; overlay.setAttribute('aria-label', `${name} information`);
     const attack = object(data, 'attack'); const defense = object(data, 'defense');
     const overview = document.createElement('div'); overview.className = 'ifg-dossier__stats';
-    overview.append(stat('Hitpoints', String(n(data, 'maxHp'))), stat('Speed', String(n(data, 'speed'))), stat('View range', `${n(data, 'visionInner')} / ${n(data, 'visionOuter')}`), stat('Attack range', String(n(data, 'engagementRange'))), stat('Production work', `${n(data, 'buildWork')} h`), stat('Armor', String(data.armorClass ?? 'soft')), stat('Camouflage level', String(n(data, 'camouflageLevel'))), stat('Reveal level', String(n(data, 'revealLevel'))));
+    overview.append(
+      stat('Hitpoints', String(n(data, 'maxHp'))),
+      stat('Speed per hour', (n(data, 'speed') * speedFor('movement')).toLocaleString()),
+      stat('View range', `${n(data, 'visionInner')} / ${n(data, 'visionOuter')}`),
+      stat('Attack range', String(n(data, 'engagementRange'))),
+      stat('Base training time', formatEta(realSecondsForHours(n(data, 'buildWork'), speedFor('training')))),
+      stat('Armor', String(data.armorClass ?? 'soft')),
+      stat('Camouflage level', String(n(data, 'camouflageLevel'))),
+      stat('Reveal level', String(n(data, 'revealLevel'))),
+    );
     const combat = document.createElement('table'); combat.className = 'ifg-dossier__combat';
-    combat.innerHTML = '<thead><tr><th>Target</th><th>Attack</th><th>Defence</th></tr></thead>';
+    combat.innerHTML = '<thead><tr><th>Target</th><th>Attack /h</th><th>Defence /h</th></tr></thead>';
     const tbody = document.createElement('tbody');
+    const combatSpeed = speedFor('combat');
     for (const [key, label] of [['soft', 'Unarmored'], ['light', 'Light armor'], ['heavy', 'Heavy armor'], ['ship', 'Surface ship'], ['submarine', 'Submarine']] as const) {
-      const tr = document.createElement('tr'); tr.innerHTML = `<th>${label}</th><td>${Number(attack[key] ?? 0).toFixed(1)}</td><td>${Number(defense[key] ?? 0).toFixed(1)}</td>`; tbody.append(tr);
+      const tr = document.createElement('tr'); tr.innerHTML = `<th>${label}</th><td>${((attack[key] ?? 0) * combatSpeed).toFixed(1)}</td><td>${((defense[key] ?? 0) * combatSpeed).toFixed(1)}</td>`; tbody.append(tr);
     }
     combat.append(tbody);
-    const upkeep = costs(object(data, 'upkeep')); upkeep.prepend(Object.assign(document.createElement('small'), { textContent: 'Hourly upkeep' }));
+    const hourlyUpkeep = Object.fromEntries(Object.entries(object(data, 'upkeep')).map(([key, amount]) => [key.replace(/PerHour$/, ''), amount]));
+    const upkeep = costs(hourlyUpkeep, speedFor('resources'));
+    upkeep.prepend(Object.assign(document.createElement('small'), { textContent: 'Hourly upkeep' }));
     body.replaceChildren(hero(createUnitPortrait(typeId, name), name, `${String(data.category ?? 'Unit')} · Level ${level}`, level),
       section('Unit overview', overview), section('Description', Object.assign(document.createElement('p'), { textContent: UNIT_ROLE_NOTE[family] ?? 'A field unit in the national order of battle.' })),
       section('Combat statistics', combat), section('Production cost', costs(object(data, 'buildCost')), upkeep));
     overlay.hidden = false;
+    presentedSpeeds = speedKey();
+    reopen = () => openUnit(typeId);
   };
   const openBuilding = (rawId: string, explicitLevel?: number): void => {
     const id = rawId as BuildingId; const data = building(id); if (!data) return;
@@ -103,7 +145,10 @@ export function createCatalogDossier(
     const tiers = (data.tiers ?? []) as Array<{ cost?: Record<string, number>; work?: number }>; const tier = tiers[level - 1] ?? tiers[0] ?? {};
     title.textContent = 'Building information'; overlay.setAttribute('aria-label', `${name} information`);
     const overview = document.createElement('div'); overview.className = 'ifg-dossier__stats';
-    overview.append(stat('Type', String(data.kind ?? 'structure')), stat('Level', String(level)), stat('Construction work', `${Number(tier.work ?? data.buildWork ?? 0)} h`), stat('Status', 'Functional when complete'));
+    const buildHours = Number(tier.work ?? data.buildWork ?? 0);
+    overview.append(stat('Type', String(data.kind ?? 'structure')), stat('Level', String(level)),
+      stat('Construction time', formatEta(realSecondsForHours(buildHours, speedFor('construction')))),
+      stat('Status', 'Functional when complete'));
     const unlockGrid = document.createElement('div'); unlockGrid.className = 'ifg-dossier__unlocks';
     for (const [family, label] of BUILDING_UNLOCKS[id] ?? []) {
       const typeId = level === 1 ? family : `${family}-l${level}`; const tile = document.createElement('button'); tile.type = 'button';
@@ -115,6 +160,16 @@ export function createCatalogDossier(
       section('Description', Object.assign(document.createElement('p'), { textContent: BUILDING_DESCRIPTION[id] ?? 'A strategic provincial structure.' })),
       section('Attributes', overview), section('Unlocks', unlockGrid), section('Construction cost', costs(tier.cost ?? object(data, 'cost'))));
     overlay.hidden = false;
+    presentedSpeeds = speedKey();
+    reopen = () => openBuilding(rawId, explicitLevel);
   };
-  return { element: overlay, isOpen: () => !overlay.hidden, openUnit, openBuilding, close: shut };
+  return {
+    element: overlay, isOpen: () => !overlay.hidden, openUnit, openBuilding, close: shut,
+    refreshSpeed() {
+      if (overlay.hidden || speedKey() === presentedSpeeds) return;
+      const scrollTop = body.scrollTop;
+      reopen?.();
+      body.scrollTop = scrollTop;
+    },
+  };
 }

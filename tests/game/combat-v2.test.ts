@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { stepCombat } from '../../src/game/combat';
+import { issueAttack } from '../../src/game/commands/attack';
 import { COMBAT_DAMAGE_SCALE } from '../../src/game/combat/constants';
 import { GAME_STATE_VERSION, emptyStockpile, type GameState } from '../../src/game/game-state';
 import { buildLandGraph } from '../../src/game/movement/graph';
@@ -108,5 +109,25 @@ describe('v2 continuous combat', () => {
     expect(events.some((event) => event.kind === 'bombardment')).toBe(true);
     stepCombat(ctx, 2);
     expect(ctx.state.armies.target).toBeUndefined();
+  });
+
+  it('automatically targets the nearest enemy and can explicitly bombard a unit in a battle', () => {
+    const battery = army('battery', 1, 'artillery', 1, 100, 0);
+    const engaged = army('engaged', 2, 'infantry', 4, 200, 1);
+    const ally = army('ally', 1, 'infantry', 4, 200, 1);
+    const nearer = army('nearer', 2, 'infantry', 4, 160, 1);
+    const ctx = context({ battery, engaged, ally, nearer }, { '1:2': 'war' });
+    stepCombat(ctx, 0.01);
+    expect(engaged.status).toBe('engaged');
+    expect(battery.artillery?.targetArmyId).toBe('nearer');
+
+    expect(issueAttack(ctx, {
+      type: 'attackArmy', countryId: 1, armyId: battery.id, target: { kind: 'army', armyId: engaged.id },
+    })).toMatchObject({ ok: true });
+    const events = stepCombat(ctx, 0.01);
+    expect(events).toContainEqual(expect.objectContaining({
+      kind: 'bombardment', armyId: battery.id, targetArmyId: engaged.id,
+    }));
+    expect(battery.artillery).toMatchObject({ targetArmyId: engaged.id, manualTarget: true });
   });
 });

@@ -12,6 +12,9 @@
 
 import { parseGameState } from './state-schema';
 import type { ArmyStack } from '../units/army';
+import type { TechnologyBranch, TechnologyLevels } from '../technology-branches';
+
+export type { TechnologyBranch, TechnologyLevels } from '../technology-branches';
 
 export const GAME_STATE_VERSION = 4;
 
@@ -25,14 +28,14 @@ export type Stockpile = Record<ResourceKey, number>;
 export type PhysicalResource = 'food' | 'stone' | 'metal' | 'oil';
 export type UpkeepResource = 'funds' | 'food' | 'metal' | 'oil';
 export type ResourcePotential = Record<PhysicalResource, number>;
-export type TechnologyBranch = 'infantry' | 'training' | 'hybrid' | 'armored' | 'navy';
-export type TechnologyLevels = Record<TechnologyBranch, number>;
 
 export interface ResearchState {
   branch: TechnologyBranch;
   targetLevel: number;
   progressHours: number;
   totalHours: number;
+  /** Navy research purchased before Battleships and Destroyers became separate branches. */
+  legacyFleetUnlock?: boolean;
 }
 
 export interface ResourceShortageState {
@@ -64,6 +67,7 @@ export interface CountryState {
   readonly color: string;
   controller: ControllerType;
   stockpile: Stockpile;
+  stockpileCap?: Stockpile;
   /** Passive per-game-hour income, recomputed by the economy system. */
   income: Stockpile;
   upkeep?: Stockpile;
@@ -219,9 +223,11 @@ export interface GameClock {
   generation?: number;
   pendingHours?: number;
   /** Persisted cadence debt keeps slow systems stable across saves/restarts. */
-  cadence?: { incomeHours: number; supplyHours: number; aiHours: number };
+  cadence?: { incomeHours: number; supplyHours: number; phaseHours?: number };
   /** Monotonic simulation time in hours since scenario start. Drives gameplay. */
   gameTimeHours: number;
+  combatHours?: number;
+  researchHours?: number;
   readonly startDate: string;
   /** Visual world clock anchor. It advances at real 1x even while servers are down. */
   visualEpochMs?: number;
@@ -273,8 +279,13 @@ export interface GameState {
   battleFronts: Record<string, BattleFrontState>;
   /** Permanent provincial production and local throughput. */
   provinceEconomies?: Record<number, ProvinceEconomy>;
+  /** Domestic hourly production averaged at the start of this campaign day. */
+  stockpileCapBaseline?: { day: number; average: Stockpile };
   /** Undirected-pair relation key "a:b" with a < b (absent = peace). */
   relations: Record<string, Relation>;
+  /** Real timestamp of the current declaration, indexed like relations. */
+  warStartedAtEpochMs?: Record<string, number>;
+  aiSchedule?: Record<number, { strategyAtMs: number; lastStrategyAtMs?: number; economyAtMs: number }>;
 
   /**
    * Sparse: province id -> game-hour at which strike devastation lifts. While a
@@ -313,13 +324,16 @@ export function relationOf(state: GameState, a: number, b: number): Relation {
   return state.relations[relationKey(a, b)] ?? 'peace';
 }
 
-export function setRelation(state: GameState, a: number, b: number, relation: Relation): void {
+export function setRelation(state: GameState, a: number, b: number, relation: Relation, now = Date.now()): void {
   if (a === b) return;
   const key = relationKey(a, b);
+  const previous = state.relations[key];
   const wasAllied = relationOf(state, a, b) === 'allied';
   if (relation === 'peace') delete state.relations[key];
   else state.relations[key] = relation;
   if (relation === 'war') {
+    const starts = state.warStartedAtEpochMs ??= {};
+    if (previous !== 'war' || starts[key] === undefined) starts[key] = now;
     // `a` is the aggressor at every authoritative war-declaration call site.
     // An unclaimed defender starts planning immediately instead of remaining
     // inert for the rest of the war.
@@ -331,6 +345,8 @@ export function setRelation(state: GameState, a: number, b: number, relation: Re
       proposal.status = 'withdrawn';
       proposal.resolvedAtTick = state.simulationTick;
     }
+  } else if (state.warStartedAtEpochMs) {
+    delete state.warStartedAtEpochMs[key];
   }
   // A trade offer only makes sense between allies — pull any still-pending
   // one the moment the alliance it depended on ends, so neither side is left

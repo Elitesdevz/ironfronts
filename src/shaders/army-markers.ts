@@ -79,6 +79,11 @@ fn markerWorldPosition(marker: ArmyMarker) -> vec2f {
   return mix(marker.a.xy, marker.motion.xy, travel);
 }
 
+fn selectedBadgeLift(selected: bool, zoom: f32) -> f32 {
+  let scale = mix(1.0, 1.28, smoothstep(4600.0, 900.0, zoom));
+  return select(0.0, (24.75 * scale + 12.0) * uniforms.viewport.z, selected);
+}
+
 @vertex
 fn armyMarkerVertex(
   @builtin(vertex_index) vertexIndex: u32,
@@ -100,7 +105,7 @@ fn armyMarkerVertex(
   // 4 rally point (small constant-px billboard).
   let rangeMarker = marker.a.w > 2.5 && marker.a.w < 3.5;
   let rally = marker.a.w > 3.5;
-  let rangeOffset = select(vec2f(0.0), corner * marker.b.x, rangeMarker);
+  let rangeOffset = select(vec2f(0.0), corner * marker.b.x * 1.025, rangeMarker);
   let rangeXZ = worldXZ + rangeOffset;
   let rangeUv = rangeXZ / uniforms.map.xy;
   let worldPos = vec3f(
@@ -145,16 +150,17 @@ fn armyMarkerVertex(
   output.kindsB = marker.kindsB;
   output.panelHalf = half;
   output.alpha = select(
-    rangeFade,
-    1.0 - smoothstep(7600.0, 9200.0, zoom),
-    rally,
-  ) * (1.0 - mapFog(worldPos.xz));
+    select(rangeFade, 1.0 - smoothstep(7600.0, 9200.0, zoom), rally)
+      * (1.0 - mapFog(worldPos.xz)) * (1.0 - step(5000.0, zoom)),
+    1.0, rangeMarker,
+  );
   if (clip.w <= 0.0001) {
     output.position = vec4f(0.0, 0.0, -10.0, 1.0);
     output.alpha = 0.0;
     return output;
   }
-  let pixelOffset = corner * half * 2.0 / uniforms.viewport.xy;
+  let lift = selectedBadgeLift(output.selected > 0.5 && !rally && !rangeMarker, zoom);
+  let pixelOffset = (corner * half + vec2f(0.0, lift)) * 2.0 / uniforms.viewport.xy;
   output.position = select(clip + vec4f(pixelOffset * clip.w, 0.0, 0.0), clip, rangeMarker);
   return output;
 }
@@ -303,7 +309,8 @@ fn armyCompositionVertex(
     output.alpha = 0.0;
     return output;
   }
-  let pixelOffset = (pixelCenter + corner * half) * 2.0 / uniforms.viewport.xy;
+  let lift = selectedBadgeLift(selected, uniforms.interaction.y);
+  let pixelOffset = (pixelCenter + corner * half + vec2f(0.0, lift)) * 2.0 / uniforms.viewport.xy;
   output.position = clip + vec4f(pixelOffset * clip.w, -0.0003 * clip.w, 0.0);
   return output;
 }
@@ -378,10 +385,13 @@ fn armyMarkerFragment(input: ArmyOut) -> @location(0) vec4f {
   if (input.state > 2.5) {
     let radius = length(uv);
     let angle = atan2(uv.y, uv.x);
-    let dash = step(0.42, fract((angle + 3.14159265) * 7.0));
-    let ring = (1.0 - smoothstep(0.018, 0.035, abs(radius - 0.985))) * dash;
+    let angularGap = fract((angle + 3.14159265) * 8.0) - 0.5;
+    let solidRing = 1.0 - smoothstep(0.008, 0.021, abs(radius - 0.975));
+    let dotDistance = length(vec2f(radius - 0.975, angularGap * 0.122));
+    let dots = 1.0 - smoothstep(0.012, 0.022, dotDistance);
+    let ring = select(solidRing, dots, input.health > 0.5);
     if (ring < 0.02) { discard; }
-    return vec4f(vec3f(0.94, 0.82, 0.48), ring * 0.78);
+    return vec4f(vec3f(0.98, 0.84, 0.48), ring * 0.9);
   }
 
   let contact = input.state > 1.5;

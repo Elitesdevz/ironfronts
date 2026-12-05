@@ -76,6 +76,8 @@ export interface WorldData {
    * layer speaks raw province ids, matching the renderer's public API.
    */
   readonly provinceOwner: (provinceId: number) => number;
+  /** Raw province IDs that share an original land boundary. */
+  readonly landNeighbors?: ReadonlyMap<number, readonly number[]>;
   /**
    * Point-in-province lookup from the province-id raster at an actual world
    * position (X wraps). Returns the RAW province id under the point, or -1 for

@@ -32,7 +32,7 @@ The default process listens on `127.0.0.1:3002`, loads authoritative world data 
 - Game ID: `world-at-war-2`
 - Default game version: `world-at-war@4`
 - Save envelope format and runtime snapshot version: `2`; contained game state version: `4`
-- Live campaign speed: 100 simulation seconds per real second
+- Default live campaign speed is 50 simulation seconds per real second.
 - Authoritative simulation scheduler cadence: 10 pumps per real second
 - Day and night cycle: real wall-clock time in the server's timezone by default
 - Projection publish cadence: up to 4 updates per real second

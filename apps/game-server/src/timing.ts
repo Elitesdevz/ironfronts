@@ -10,7 +10,7 @@ export const SIMULATION_TICK_HOURS = SIMULATION_INTERVAL_MS / 1_000
 /** Civil-clock corrections are sparse; interpolation happens in the browser. */
 export const CLOCK_SYNC_INTERVAL_MS = 1_000;
 
-/** One shared debug multiplier for every gameplay system. */
+/** Supported bounds for presets and individual simulation tracks. */
 export const MIN_SIM_SPEED = MIN_DEBUG_GAME_SPEED;
 export const MAX_SIM_SPEED = MAX_DEBUG_GAME_SPEED;
 /** Clamp a requested dev sim-speed multiplier. Invalid values use the campaign default. */

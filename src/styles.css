@@ -34,6 +34,16 @@ body { user-select: none; }
    menu before launch. */
 #world[hidden] { display: none; }
 
+.canvas2d-map, .canvas2d-overlays {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+#world[hidden] ~ :is(.canvas2d-map, .canvas2d-overlays) { display: none; }
+
 .country-labels {
   position: fixed;
   z-index: 1;
@@ -272,6 +282,10 @@ body { user-select: none; }
 .sim-speed-controls__buttons button { min-height: 25px; padding: 4px 2px; border: 1px solid rgba(220,196,139,.2); border-radius: 3px; color: #c9d1ca; background: rgba(255,255,255,.035); font: 700 8px/1 inherit; letter-spacing: .04em; text-transform: uppercase; cursor: pointer; }
 .sim-speed-controls__buttons button:hover { color: #f0dfb5; border-color: rgba(220,196,139,.42); background: rgba(201,180,119,.12); }
 .sim-speed-controls__buttons button[aria-pressed="true"] { color: #12140f; background: #e8c988; border-color: #e8c988; }
+.sim-speed-controls__tracks { display: grid; gap: 7px; }
+.sim-speed-controls__track { display: grid; grid-template-columns: minmax(0, 1fr) 70px; gap: 2px 8px; align-items: center; }
+.sim-speed-controls__track label { grid-column: 1 / -1; }
+.sim-speed-controls__track input { min-width: 0; width: 100%; }
 .weather-controls small { display: block; margin: 6px 0 0 23px; color: #71847e; font-size: 8px; line-height: 1.4; }
 .diagnostics__wide-button, .debug-cheat-form button { width: 100%; margin-top: 8px; padding: 7px 9px; border: 1px solid rgba(220,196,139,.3); border-radius: 4px; color: #e8d8ad; background: rgba(201,180,119,.1); font: 700 8px/1 inherit; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; }
 .diagnostics__wide-button:hover, .debug-cheat-form button:hover { background: rgba(201,180,119,.18); }
@@ -362,23 +376,6 @@ body { user-select: none; }
 }
 
 kbd { padding: 2px 5px; border: 1px solid rgba(255,255,255,.24); border-radius: 3px; background: rgba(13,28,29,.28); font: inherit; }
-
-.unsupported {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  padding: 32px;
-  color: #e9e8dc;
-  text-align: center;
-  background: radial-gradient(circle at 50% 38%, #536c70, #1d2c2e 72%);
-}
-
-.unsupported[hidden] { display: none; }
-.unsupported__eyebrow { margin: 0; color: #c9b477; font-size: 10px; font-weight: 700; letter-spacing: .22em; }
-.unsupported h1 { margin: 14px 0 8px; font-family: Georgia, serif; font-weight: 400; }
-.unsupported p:last-child { max-width: 520px; color: #b9c5c0; line-height: 1.6; }
 
 @media (max-width: 720px) {
   .brand { left: max(14px, env(safe-area-inset-left)); top: max(14px, env(safe-area-inset-top)); }

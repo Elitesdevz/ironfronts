@@ -8,6 +8,7 @@ import { wrappedDistance } from '../geometry';
 import { COMBAT_SNAP } from './constants';
 import { provinceAtNode } from './location';
 import type { ArmyStack } from '../units/army';
+import { canAiEnterProvince } from '../ai/invasion-policy';
 
 export interface CaptureEvent {
   readonly provinceId: number;
@@ -24,6 +25,7 @@ export function captureProvinceAtArmyNode(
   if (combatDomain(army) === 'naval' || !armyAtNode(session, army) || army.status === 'engaged' || army.status === 'retreating') return null;
   const provinceId = provinceAtNode(session, army.graphNodeId);
   if (provinceId === null) return null;
+  if (!canAiEnterProvince(session, army.ownerCountryId, provinceId)) return null;
   const owner = session.state.provinceOwners[provinceId] ?? 0;
   if (owner === army.ownerCountryId || (
     owner > 0 && relationOf(session.state, army.ownerCountryId, owner) !== 'war'

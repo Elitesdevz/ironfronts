@@ -1,8 +1,9 @@
 import type { ArmyUpgradeQuote } from '../../packages/protocol/src/index';
 import { createUnitPortrait } from './unit-portraits';
+import { formatEta } from './shell/dom';
 
 /** Review a server-priced refit; the server revalidates the quote on confirmation. */
-export function confirmArmyUpgrade(quote: ArmyUpgradeQuote, label: (id: string) => string, signal?: AbortSignal): Promise<boolean> {
+export function confirmArmyUpgrade(quote: ArmyUpgradeQuote, label: (id: string) => string, etaSeconds: number, signal?: AbortSignal): Promise<boolean> {
   if (signal?.aborted) return Promise.resolve(false);
   return new Promise((resolve) => {
     const dialog = document.createElement('dialog');
@@ -10,7 +11,7 @@ export function confirmArmyUpgrade(quote: ArmyUpgradeQuote, label: (id: string) 
     const title = document.createElement('h2');
     title.textContent = 'Upgrade army';
     const explanation = document.createElement('p');
-    explanation.textContent = `Refit every eligible troop to its highest researched level. The whole army stays immobile for ${quote.totalHours.toFixed(1)} game hours. Split troops into a separate army first to upgrade only those troops.`;
+    explanation.textContent = `Refit every eligible troop to its highest researched level. The whole army stays immobile for ${formatEta(etaSeconds)}. Split troops into a separate army first to upgrade only those troops.`;
     const list = document.createElement('ul');
     list.className = 'ifg-upgrade-dialog__troops';
     for (const entry of quote.entries) {

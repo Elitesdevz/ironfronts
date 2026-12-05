@@ -15,8 +15,8 @@ import { el, formatEta } from './dom';
 const technologyBackdropAssets = import.meta.glob('../assets/technology/backdrop-*.jpg', {
   eager: true, query: '?url', import: 'default',
 }) as Record<string, string>;
-const technologyBackdropUrl = (branch: TechnologyBranch): string | undefined => {
-  return technologyBackdropAssets[`../assets/technology/backdrop-${branch}.jpg`];
+const technologyBackdropUrl = (category: TechnologyCategory): string | undefined => {
+  return technologyBackdropAssets[`../assets/technology/backdrop-${category}.jpg`];
 };
 
 interface TechnologyLineDefinition {
@@ -26,7 +26,6 @@ interface TechnologyLineDefinition {
   readonly shortLabel: string;
   readonly icon: IconName;
   readonly description: string;
-  readonly unlocks: string;
   readonly comingSoon?: boolean;
 }
 
@@ -34,27 +33,28 @@ const TECHNOLOGY_CATEGORIES: ReadonlyArray<{
   id: TechnologyCategory; label: string; icon: IconName; lines: readonly TechnologyLineDefinition[];
 }> = [
   { id: 'infantry', label: 'Infantry', icon: 'unit-infantry', lines: [
-    { id: 'infantry', technology: 'infantry', label: 'Line Infantry', shortLabel: 'Infantry', icon: 'unit-infantry', description: 'Modernises the line battalions that hold and contest territory.', unlocks: 'Stronger infantry variants at every level' },
-    { id: 'militia', technology: 'infantry', label: 'Territorial Militia', shortLabel: 'Militia', icon: 'tech-militia', description: 'Low-cost territorial infantry. Camouflage improves with Infantry Doctrine; armored cars can reveal it.', unlocks: 'Militia levels and camouflage' },
-    { id: 'commandos', label: 'Commandos', shortLabel: 'Commandos', icon: 'tech-commandos', description: 'A future elite infiltration and raiding troop family.', unlocks: 'Planned troop line', comingSoon: true },
+    { id: 'infantry', technology: 'infantry', label: 'Line Infantry', shortLabel: 'Infantry', icon: 'unit-infantry', description: 'Modernises the line battalions that hold and contest territory.' },
+    { id: 'militia', technology: 'infantry', label: 'Territorial Militia', shortLabel: 'Militia', icon: 'unit-militia', description: 'Low-cost territorial infantry. Camouflage improves with Infantry Doctrine. Armored cars can reveal it.' },
+    { id: 'commandos', label: 'Commandos', shortLabel: 'Commandos', icon: 'unit-commandos', description: 'A future elite infiltration and raiding troop family.', comingSoon: true },
   ] },
-  { id: 'training', label: 'Training', icon: 'industry', lines: [
-    { id: 'training', technology: 'training', label: 'Military Facilities', shortLabel: 'Facilities', icon: 'structure-barracks', description: 'Expands military training and production methods.', unlocks: 'Barracks · tank plants · ordnance workshops' },
+  { id: 'training', label: 'Training', icon: 'structure-barracks', lines: [
+    { id: 'training', technology: 'training', label: 'Military Facilities', shortLabel: 'Facilities', icon: 'structure-barracks', description: 'Expands military training and production methods.' },
   ] },
   { id: 'hybrid', label: 'Support', icon: 'unit-armored-car', lines: [
-    { id: 'hybrid', technology: 'hybrid', label: 'Mobile Support', shortLabel: 'Mobile Support', icon: 'unit-armored-car', description: 'Coordinates reconnaissance vehicles and artillery support.', unlocks: 'Armored cars · artillery · strategic systems at VIII' },
+    { id: 'hybrid', technology: 'hybrid', label: 'Mobile Support', shortLabel: 'Mobile Support', icon: 'unit-armored-car', description: 'Coordinates reconnaissance vehicles and artillery support.' },
   ] },
   { id: 'armored', label: 'Armored', icon: 'unit-medium-tank', lines: [
-    { id: 'armored', technology: 'armored', label: 'Armored Warfare', shortLabel: 'Armor', icon: 'unit-medium-tank', description: 'Improves tank protection, engines and heavy firepower.', unlocks: 'Light and medium tank levels' },
+    { id: 'armored', technology: 'armored', label: 'Armored Warfare', shortLabel: 'Armor', icon: 'unit-medium-tank', description: 'Improves tank protection, engines and heavy firepower.' },
   ] },
   { id: 'navy', label: 'Navy', icon: 'tech-navy', lines: [
-    { id: 'transport-service', technology: 'navy', label: 'Naval Logistics', shortLabel: 'Transports', icon: 'tech-navy', description: 'Improves the temporary transport fleet used by embarked land armies.', unlocks: 'Transport ship health, speed and defensive armament' },
-    { id: 'surface-fleet', technology: 'navy', label: 'Surface Fleet', shortLabel: 'Surface Fleet', icon: 'tech-navy', description: 'Battleship artillery and destroyer anti-submarine escorts. Build at coastal Ordnance Works.', unlocks: 'Battleships · destroyers · reveal levels' },
-    { id: 'submarines', technology: 'navy', label: 'Submarine Service', shortLabel: 'Submarines', icon: 'tech-navy', description: 'Concealed torpedo boats. Hold fire until ordered to attack; destroyers reveal submarines of equal or lower camouflage level.', unlocks: 'Submarine levels and camouflage' },
+    { id: 'transport-service', technology: 'navy', label: 'Naval Logistics', shortLabel: 'Transports', icon: 'unit-transport', description: 'Improves the temporary transport fleet used by embarked land armies.' },
+    { id: 'battleship', technology: 'battleship', label: 'Battleships', shortLabel: 'Battleships', icon: 'unit-battleship', description: 'Develops heavy surface ships with long-range guns.' },
+    { id: 'destroyer', technology: 'destroyer', label: 'Destroyers', shortLabel: 'Destroyers', icon: 'unit-destroyer', description: 'Develops fast escorts that detect and counter submarines.' },
+    { id: 'submarines', technology: 'navy', label: 'Submarine Service', shortLabel: 'Submarines', icon: 'unit-submarine', description: 'Concealed torpedo boats. Destroyers reveal submarines of equal or lower camouflage level.' },
   ] },
-  { id: 'airforce', label: 'Air Force', icon: 'tech-airforce', lines: [
-    { id: 'fighters', label: 'Fighter Command', shortLabel: 'Fighters', icon: 'tech-airforce', description: 'Future air-superiority aircraft and doctrine.', unlocks: 'Planned air line', comingSoon: true },
-    { id: 'bombers', label: 'Bomber Command', shortLabel: 'Bombers', icon: 'tech-airforce', description: 'Future strategic and tactical strike aircraft.', unlocks: 'Planned air line', comingSoon: true },
+  { id: 'airforce', label: 'Air Force', icon: 'unit-fighter', lines: [
+    { id: 'fighters', label: 'Fighter Command', shortLabel: 'Fighters', icon: 'unit-fighter', description: 'Future air-superiority aircraft and doctrine.', comingSoon: true },
+    { id: 'bombers', label: 'Bomber Command', shortLabel: 'Bombers', icon: 'unit-bomber', description: 'Future strategic and tactical strike aircraft.', comingSoon: true },
   ] },
 ];
 
@@ -66,6 +66,10 @@ const TECHNOLOGY_CATEGORIES: ReadonlyArray<{
  * Level 1 is the always-available baseline for every branch.
  */
 function technologyLevelUnlockText(branch: TechnologyBranch, level: number): string {
+  const shipyard = `Requires a coastal Ordnance Works at Tier ${level}.`;
+  if (branch === 'battleship') return `Battleship Level ${level}. ${shipyard}`;
+  if (branch === 'destroyer') return `Destroyer Level ${level} with reveal level ${level}. ${shipyard}`;
+  if (branch === 'navy') return `Transport and Submarine Level ${level}, with submarine camouflage ${level}. Submarines require a coastal Ordnance Works at Tier ${level}.`;
   if (level === 1) return 'Baseline — always available.';
   switch (branch) {
     case 'infantry':
@@ -78,8 +82,6 @@ function technologyLevelUnlockText(branch: TechnologyBranch, level: number): str
         : `Armored Car & Artillery Level ${level} — also needs Tank Plant/Ordnance Tier ${level}.`;
     case 'armored':
       return `Light & Medium Tank Level ${level} — also needs Tank Plant Tier ${level}.`;
-    case 'navy':
-      return `Fleet & Transport Level ${level}; submarine camouflage and destroyer reveal level ${level}. Warships need coastal Ordnance Works Tier ${level}.`;
   }
 }
 
@@ -93,7 +95,9 @@ function technologyUnlocks(branch: TechnologyBranch, level: number): readonly Te
     case 'training': return [building('barracks', 'Barracks'), building('tankPlant', 'Tank plant'), building('ordnance', 'Ordnance')];
     case 'hybrid': return [unit('armored-car', 'Armored car'), unit('artillery', 'Artillery'), ...(level === 8 ? [building('missileSite', 'Missile site', 1)] : [])];
     case 'armored': return [unit('light-tank', 'Light tank'), unit('medium-tank', 'Medium tank')];
-    case 'navy': return [unit('battleship', 'Battleship'), unit('destroyer', 'Destroyer'), unit('submarine', 'Submarine')];
+    case 'navy': return [unit('transport', 'Transport'), unit('submarine', 'Submarine')];
+    case 'battleship': return [unit('battleship', 'Battleship')];
+    case 'destroyer': return [unit('destroyer', 'Destroyer')];
   }
 }
 
@@ -124,14 +128,16 @@ export function createTechnologyPanel(
   technologyPanel.append(techHead, techTabs, techBody);
   let selectedTechTab: TechnologyCategory = 'infantry';
   let selectedTechnology: TechnologyBranch = 'infantry';
+  let selectedLine = 'infantry';
   let selectedTechnologyLevel = 0;
   let techRenderKey = '';
+  let renderedTab: TechnologyCategory | undefined;
   const renderTechnology = (state: StrategicUiState): void => {
     const activeKey = state.technology.slots.map((active) => active
       ? `${active.branch}:${active.targetLevel}:${Math.round(active.progress * 1000)}:${Math.round(active.etaSeconds)}` : '-').join('|');
     const quoteKey = Object.values(state.technology.levelQuotes).flat().map((quote) =>
-      `${quote.affordable}:${quote.lockedReason ?? ''}:${Object.values(quote.cost).join(',')}`).join('|');
-    const nextKey = `${selectedTechTab}|${selectedTechnology}:${selectedTechnologyLevel}|${Object.values(state.technology.levels).join(',')}|${activeKey}|${quoteKey}|${state.technology.pending}`;
+      `${quote.etaSeconds}:${quote.affordable}:${quote.lockedReason ?? ''}:${Object.values(quote.cost).join(',')}`).join('|');
+    const nextKey = `${selectedTechTab}|${selectedLine}:${selectedTechnologyLevel}|${Object.values(state.technology.levels).join(',')}|${activeKey}|${quoteKey}|${state.technology.pending}`;
     if (nextKey === techRenderKey) return;
     techRenderKey = nextKey;
     const current = TECHNOLOGY_CATEGORIES.find((category) => category.id === selectedTechTab)!;
@@ -141,8 +147,9 @@ export function createTechnologyPanel(
     if (selectedTechnologyLevel === 0) {
       selectedTechnologyLevel = Math.min(8, state.technology.levels[selectedTechnology] + 1);
     }
-    const backdrop = technologyBackdropUrl(selectedTechnology);
+    const backdrop = technologyBackdropUrl(selectedTechTab);
     techBody.style.setProperty('--ifg-tech-backdrop', backdrop ? `url("${backdrop}")` : 'none');
+    const tabScroll = techTabs.scrollLeft;
     techTabs.replaceChildren(...TECHNOLOGY_CATEGORIES.map((category) => {
       const tab = el('button', 'ifg-tech__tab');
       tab.type = 'button';
@@ -154,18 +161,33 @@ export function createTechnologyPanel(
       tab.append(createIcon(category.icon), el('span', undefined, category.label), el('b', undefined, categoryLevel === null ? 'Soon' : `L${categoryLevel}`));
       tab.onclick = () => {
         selectedTechTab = category.id;
-        const first = category.lines.find((line) => line.technology)?.technology;
-        if (first) {
-          selectedTechnology = first;
-          selectedTechnologyLevel = Math.min(8, state.technology.levels[first] + 1);
+        const first = category.lines.find((line) => line.technology);
+        if (first?.technology) {
+          selectedLine = first.id;
+          selectedTechnology = first.technology;
+          selectedTechnologyLevel = Math.min(8, state.technology.levels[selectedTechnology] + 1);
         }
         techRenderKey = '';
         renderTechnology(store.get());
       };
       return tab;
     }));
+    techTabs.scrollLeft = tabScroll;
     const workspace = el('div', 'ifg-tech__workspace');
     const tree = el('div', 'ifg-tech__tree');
+    const showWorkspace = (): void => {
+      const previousWorkspace = renderedTab === selectedTechTab ? techBody.firstElementChild : null;
+      const previousTree = previousWorkspace?.querySelector('.ifg-tech__tree');
+      const detailsScroll = previousWorkspace?.querySelector('.ifg-tech__details')?.scrollTop ?? 0;
+      const workspaceScroll = previousWorkspace?.scrollTop ?? 0;
+      const treeScroll = { top: previousTree?.scrollTop ?? 0, left: previousTree?.scrollLeft ?? 0 };
+      techBody.replaceChildren(workspace);
+      tree.scrollTo(treeScroll);
+      workspace.scrollTop = workspaceScroll;
+      const details = workspace.querySelector('.ifg-tech__details');
+      if (details) details.scrollTop = detailsScroll;
+      renderedTab = selectedTechTab;
+    };
     const futureCategory = current.lines.every((line) => line.comingSoon);
     tree.classList.toggle('is-future-category', futureCategory);
     const timeline = el('div', 'ifg-tech__timeline');
@@ -186,10 +208,11 @@ export function createTechnologyPanel(
         const cell = el('div', 'ifg-tech__cell');
         const node = el('button', 'ifg-tech__node');
         node.type = 'button';
+        node.setAttribute('aria-label', `${line.label}, Level ${candidate}`);
         node.disabled = !branch;
         node.classList.toggle('is-complete', Boolean(branch && candidate <= currentLevel));
         node.classList.toggle('is-next', Boolean(branch && candidate === currentLevel + 1));
-        node.classList.toggle('is-selected', Boolean(branch === selectedTechnology && candidate === selectedTechnologyLevel));
+        node.classList.toggle('is-selected', line.id === selectedLine && candidate === selectedTechnologyLevel);
         node.classList.toggle('is-researching', state.technology.slots.some((slot) =>
           slot !== null && slot.branch === branch && slot.targetLevel === candidate));
         const nodeIcon = el('span', 'ifg-tech__node-visual');
@@ -206,6 +229,7 @@ export function createTechnologyPanel(
             : 'Coming soon',
         }));
         if (branch) node.onclick = () => {
+          selectedLine = line.id;
           selectedTechnology = branch;
           selectedTechnologyLevel = candidate;
           techRenderKey = '';
@@ -248,11 +272,11 @@ export function createTechnologyPanel(
         el('strong', undefined, 'Coming soon'), el('p', undefined, 'This service branch is reserved for a future expansion. Its technology, units and costs are not yet active.'));
       rail.append(researchPanel, futureDetails);
       workspace.append(tree, rail);
-      techBody.replaceChildren(workspace);
+      showWorkspace();
       return;
     }
 
-    const selectedDef = definitionFor(selectedTechnology);
+    const selectedDef = current.lines.find((line) => line.id === selectedLine) ?? definitionFor(selectedTechnology);
     const selectedLevel = state.technology.levels[selectedTechnology];
     const quote = state.technology.levelQuotes[selectedTechnology][selectedTechnologyLevel - 1]
       ?? state.technology.quotes[selectedTechnology];
@@ -278,7 +302,7 @@ export function createTechnologyPanel(
     for (const unlock of technologyUnlocks(selectedTechnology, selectedTechnologyLevel)) {
       const tile = el('button', 'ifg-tech__unlock'); tile.type = 'button';
       const visual = el('span', 'ifg-tech__unlock-visual');
-      visual.append(unlock.kind === 'unit' ? createUnitPortrait(unlock.id, unlock.label) : createIcon((BUILDING_ICON as Partial<Record<string, IconName>>)[unlock.id] ?? 'industry'));
+      visual.append(unlock.kind === 'building' ? createIcon((BUILDING_ICON as Partial<Record<string, IconName>>)[unlock.id] ?? 'industry') : createUnitPortrait(unlock.id, unlock.label));
       if (unlock.level > 1) visual.append(createRankInsignia(unlock.level, 'ifg-tech__unlock-rank'));
       tile.append(visual, el('b', undefined, unlock.label), el('small', undefined, `Level ${unlock.level}`));
       tile.addEventListener('click', () => unlock.kind === 'unit' ? dossier.openUnit(unlock.id) : dossier.openBuilding(unlock.id, unlock.level));
@@ -295,7 +319,7 @@ export function createTechnologyPanel(
       costRow.append(item);
     }
     const duration = el('span');
-    duration.append(createIcon('objectives'), el('b', undefined, `${quote.hours} game h`));
+    duration.append(createIcon('objectives'), el('b', undefined, formatEta(quote.etaSeconds)));
     costRow.append(duration); details.append(costRow);
     const action = el('button', 'ifg-tech__start');
     action.type = 'button';
@@ -313,7 +337,7 @@ export function createTechnologyPanel(
     details.append(action);
     rail.append(researchPanel, details);
     workspace.append(tree, rail);
-    techBody.replaceChildren(workspace);
+    showWorkspace();
   };
 
   return {

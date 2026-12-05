@@ -1,6 +1,9 @@
+import type { SimulationSpeeds } from '../../../src/game/session/simulation-speeds';
+
 export interface PublicCountry {
   id: number;
   name: string;
+  username?: string;
   color: string;
   controller: 'player' | 'ai' | 'neutral';
   alive: boolean;
@@ -104,9 +107,8 @@ export interface ProjectedArmy {
     } | null;
   };
   moveOrder: { x: number; z: number } | null;
-  /** Authoritative road-graph route for an own army's active order (world-space
-   *  points, army position first, destination last). Absent/[] for foreign or
-   *  idle stacks. */
+  /** Remaining planned route for an own army's active or suspended order,
+   *  from its authoritative position to the planned endpoint. */
   moveRoute?: ReadonlyArray<{ x: number; z: number }>;
   /** Compact canonical route; the client expands stable edges from its verified world package. */
   moveRoadRoute?: ReadonlyArray<{
@@ -167,6 +169,7 @@ export interface ProjectedArmy {
     range: number;
     targetArmyId: string | null;
     manualTarget: boolean;
+    outgoingDamagePerGameHour?: number;
   } | null;
 }
 
@@ -179,7 +182,7 @@ export interface ProvinceDailyProduction {
 
 export interface PlayerProjection {
   simulationTick: number;
-  timeline?: { elapsedSeconds: number; speed: number; sampledAtEpochMs: number; generation: number };
+  timeline?: { elapsedSeconds: number; speed: number; speeds?: SimulationSpeeds; sampledAtEpochMs: number; generation: number };
   viewerCountryId: number;
   startCamera: { x: number; z: number; distance: number };
   countries: Record<number, PublicCountry>;

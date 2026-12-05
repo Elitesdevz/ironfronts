@@ -141,9 +141,9 @@ const LAND_UNIT_TYPES: readonly UnitType[] = [
 ];
 
 /** Coastal Ordnance Works double as the fleet shipyard. */
-function vessel(id: string, name: string, hp: number, speed: number, range: number,
+function vessel(id: 'battleship' | 'destroyer' | 'submarine', name: string, hp: number, speed: number, range: number,
   attack: DamageProfile, cost: UnitType['buildCost'], work: number): UnitType {
-  return { ...LAND_UNIT_TYPES[0], id, baseId: id, name, technology: 'navy', category: 'naval',
+  return { ...LAND_UNIT_TYPES[0], id, baseId: id, name, technology: id === 'submarine' ? 'navy' : id, category: 'naval',
     domain: 'naval', armorClass: id === 'submarine' ? 'submarine' : 'ship', icon: `unit-${id}`,
     maxHp: hp, speed, attack, defense: attack, visionOuter: id === 'destroyer' ? 280 : 220, visionInner: 120,
     engagementRange: range, buildCost: cost, cost, buildWork: work, buildTimeHours: work,

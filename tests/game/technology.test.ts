@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inferLegacyTechnologyLevels, startResearch, stepTechnology, TECHNOLOGY_HOURS_BY_LEVEL, technologyCost } from '../../src/game/technology';
+import { inferLegacyTechnologyLevels, initialTechnologyLevels, startResearch, stepTechnology, TECHNOLOGY_HOURS_BY_LEVEL, technologyCost } from '../../src/game/technology';
 import { producibleUnits, queueUnit } from '../../src/game/production';
 import { UNIT_TYPE_BY_ID } from '../../src/game/units/unit-catalog';
 import { parseGameState } from '../../src/game/state-schema';
@@ -62,7 +62,7 @@ describe('technology progression', () => {
   it('trains only the highest level supported by both technology and barracks', () => {
     const ctx = fixture();
     Object.assign(ctx.state.countries[1].stockpile, { funds: 1_000_000, manpower: 1_000_000, food: 1_000_000, metal: 1_000_000, oil: 1_000_000 });
-    ctx.state.countries[1].technologies = { infantry: 4, training: 4, hybrid: 1, armored: 1, navy: 1 };
+    ctx.state.countries[1].technologies = { ...initialTechnologyLevels(), infantry: 4, training: 4 };
     ctx.state.provinceBuildings[10].barracks = 3;
     expect(producibleUnits(ctx, 10, 1)).toContain('infantry-l3');
     expect(producibleUnits(ctx, 10, 1)).not.toContain('infantry');
@@ -87,8 +87,7 @@ describe('technology progression', () => {
     ctx.state.armies.legacyArmor = army('legacyArmor', 1, 100, 100, 0, 'medium-tank-l6', 1);
 
     expect(inferLegacyTechnologyLevels(ctx.state, 1)).toEqual({
-      infantry: 1,
-      navy: 1,
+      ...initialTechnologyLevels(),
       training: 5,
       hybrid: 8,
       armored: 6,
@@ -104,9 +103,26 @@ describe('technology progression', () => {
     expect(migrated.countries[1].technologies?.training).toBe(4);
 
     ctx.state.countries[1].technologies = {
-      infantry: 2, training: 2, hybrid: 2, armored: 2, navy: 2,
+      ...initialTechnologyLevels(), infantry: 2, training: 2, hybrid: 2, armored: 2, navy: 2,
     };
     const existingLedger = parseGameState(structuredClone(ctx.state));
     expect(existingLedger.countries[1].technologies?.training).toBe(2);
+  });
+
+  it('carries shared naval levels and paid research forward when restoring a campaign', () => {
+    const ctx = fixture();
+    Object.assign(ctx.state.countries[1], {
+      technologies: { infantry: 1, training: 3, hybrid: 1, armored: 1, navy: 3 },
+      researchSlots: [{ branch: 'navy', targetLevel: 4, progressHours: 9, totalHours: 16 }, null],
+    });
+    const restored = parseGameState(ctx.state);
+    const country = restored.countries[1];
+    expect(country.technologies).toMatchObject({ navy: 3, battleship: 3, destroyer: 3 });
+    expect(country.researchSlots?.[0]).toMatchObject({ progressHours: 9, legacyFleetUnlock: true });
+    expect(startResearch(country, 'destroyer').ok).toBe(false);
+    stepTechnology(restored.countries, 7);
+    expect(country.technologies).toMatchObject({ navy: 4, battleship: 4, destroyer: 4 });
+    country.technologies!.battleship = 5;
+    expect(parseGameState(restored).countries[1].technologies).toMatchObject({ navy: 4, battleship: 5, destroyer: 4 });
   });
 });

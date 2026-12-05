@@ -15,7 +15,6 @@ export function createLoadingScreen() {
   const loadingRetry = required<HTMLButtonElement>('loading-retry');
   const loadingReturn = required<HTMLButtonElement>('loading-return');
   const mapModes = required<HTMLFieldSetElement>('map-modes');
-  const unsupported = required<HTMLElement>('unsupported');
   let loaderHideTimer: number | undefined;
   function setLoadingStage(stage: string, progress?: number): void {
     loadingStage.textContent = stage;
@@ -34,7 +33,6 @@ export function createLoadingScreen() {
 
   function showLoader(): void {
     cancelLoaderHide();
-    unsupported.hidden = true;
     loading.classList.remove('is-done');
     loadingError.hidden = true;
     loadingFoot.hidden = false;
@@ -82,7 +80,6 @@ export function createLoadingScreen() {
     setLoadingStage, showLoader, hideLoader, showLaunchError, startLoadingQuotes,
     retry: loadingRetry,
     back: loadingReturn,
-    showUnsupported() { unsupported.hidden = false; hideLoader(); },
   };
 }
 

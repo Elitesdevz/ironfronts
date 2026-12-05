@@ -1,5 +1,7 @@
 import { showGameConfirmation } from './game-confirmation';
 import { confirmArmyUpgrade } from '../ui/army-upgrade-dialog';
+import { chooseSplitArmy, type SplitSelection } from '../ui/split-army-dialog';
+import { realSecondsForHours } from '../game/session/simulation-speeds';
 import { describeOrderFailure } from '../ui/order-feedback';
 import { AudioManager } from '../audio/audio-manager';
 import type { UiStore } from '../ui/ui-state';
@@ -10,11 +12,9 @@ import { RemoteGameSession } from '../client/remote-session';
 import type { Notify } from './notifications';
 import { createCatalogPresentation, type BuildingId } from './catalog-presentation';
 import { createSelectionViews, type TargetingMode } from './selection-views';
+import { diplomacyRelation } from './diplomacy-presentation';
+import type { ProvinceQueueKind, QueuedArmyOrder } from '@ironfronts/protocol';
 
-type QueuedArmyOrder =
-  | { kind: 'move'; x: number; z: number }
-  | { kind: 'attackProvince'; provinceId: number; x: number; z: number }
-  | { kind: 'attackArmy'; targetArmyId: string };
 type QueuedAttackOrder = Exclude<QueuedArmyOrder, { kind: 'move' }>;
 
 export function createSelection(
@@ -33,7 +33,7 @@ export function createSelection(
   let selectedArmyId: string | null = null;
   let awaitingMoveTarget = false;
   let targetingMode: TargetingMode = null;
-  let pendingSplitGroups: Array<{ typeId: string; count: number }> | null = null;
+  let pendingSplit: SplitSelection | null = null;
   // Selected province: id + the renderer-supplied labels, kept so the card can be
   // re-projected from GameState (e.g. after a capture) without a reselect.
   let selectedProvinceId: number | null = null;
@@ -41,25 +41,19 @@ export function createSelection(
   let selectedProvinceTerrain = '';
   const lastArmyOrderMode = new Map<string, 'move' | 'attack'>();
   function handleProduce(provinceId: number, unitTypeId: string): void {
-    const result = session.produce(provinceId, unitTypeId);
+    const result = session.produce(provinceId, unitTypeId, () => {
+      pushNotification('information', `${gameUnitLabel(unitTypeId)} queued`, 'Added to the training queue.');
+    });
     if (!result.ok) {
       pushNotification('warning', 'Production', result.reason ?? 'Cannot build that here.');
       return;
     }
-    pushNotification('information', `${gameUnitLabel(unitTypeId)} queued`, 'Now in the build queue.');
     if (selectedProvinceId === provinceId) refreshSelectedProvince();
   }
 
-  /** Player starts a building from the selected-province BUILD panel. */
   function handleBuild(provinceId: number, buildingId: string): void {
-    // Wait for the server ack before announcing "started": an invalid target
-    // (e.g. a non-urban province) is refused server-side and surfaces its own
-    // "Order rejected" notification, so an eager optimistic toast here would
-    // contradict it.
     const result = session.build(provinceId, buildingId as BuildingId, () => {
-      pushNotification('information', `${buildingLabel(buildingId as BuildingId)} started`,
-        'Construction is under way.');
-      if (selectedProvinceId === provinceId) refreshSelectedProvince();
+      pushNotification('information', `${buildingLabel(buildingId as BuildingId)} queued`, 'Added to the construction queue.');
     });
     if (!result.ok) {
       pushNotification('warning', 'Construction', result.reason ?? 'Cannot build that here.');
@@ -67,70 +61,15 @@ export function createSelection(
     }
     if (selectedProvinceId === provinceId) refreshSelectedProvince();
   }
-  function chooseSplitGroups(session: RemoteGameSession, armyId: string): Promise<Array<{ typeId: string; count: number }> | null> {
-    const army = session.army(armyId);
-    if (!army?.composition || !army.composition.groups.length) return Promise.resolve(null);
-    const groups = army.composition.groups;
-    const armyName = army.name;
-    const armyUnitCount = army.composition.unitCount;
-    return new Promise((resolve) => {
-      const dialog = document.createElement('dialog');
-      dialog.className = 'ifg-command-dialog ifg-split-dialog';
-      const heading = document.createElement('h2');
-      heading.textContent = `Split ${armyName}`;
-      const copy = document.createElement('p');
-      copy.textContent = 'Choose units for the detachment. At least one unit must remain in the parent.';
-      const rows = document.createElement('div');
-      const inputs = groups.map((group) => {
-        const row = document.createElement('label');
-        row.textContent = gameUnitLabel(group.typeId);
-        const input = document.createElement('input');
-        input.type = 'number';
-        input.min = '0';
-        input.max = String(group.count);
-        input.step = '1';
-        input.value = '0';
-        row.append(input, document.createTextNode(` / ${group.count}`));
-        rows.append(row);
-        return { typeId: group.typeId, input };
-      });
-      const actions = document.createElement('div');
-      actions.className = 'ifg-command-dialog__actions';
-      const cancel = document.createElement('button');
-      cancel.type = 'button';
-      cancel.textContent = 'Cancel';
-      const confirm = document.createElement('button');
-      confirm.type = 'button';
-      confirm.textContent = 'Choose destination';
-      confirm.className = 'is-primary';
-      const abort = () => finish(null);
-      const finish = (value: Array<{ typeId: string; count: number }> | null): void => {
-        signal.removeEventListener('abort', abort);
-        dialog.close();
-        dialog.remove();
-        resolve(value);
-      };
-      cancel.addEventListener('click', () => finish(null));
-      confirm.addEventListener('click', () => {
-        const selected = inputs.map(({ typeId, input }) => ({
-          typeId, count: Math.max(0, Math.trunc(Number(input.value))),
-        })).filter((group) => group.count > 0);
-        const total = selected.reduce((sum, group) => sum + group.count, 0);
-        if (total < 1 || total >= armyUnitCount) {
-          copy.textContent = 'The parent and detachment must each contain at least one unit.';
-          return;
-        }
-        finish(selected);
-      });
-      dialog.addEventListener('cancel', (event) => { event.preventDefault(); finish(null); });
-      actions.append(cancel, confirm);
-      dialog.append(heading, copy, rows, actions);
-      document.body.append(dialog);
-      signal.addEventListener('abort', abort, { once: true });
-      dialog.showModal();
-    });
-  }
 
+  function handleCancelProvinceOrder(provinceId: number, queue: ProvinceQueueKind, orderId: string): void {
+    const result = session.cancelProvinceOrder(provinceId, queue, orderId);
+    if (!result.ok) {
+      pushNotification('warning', 'Cancel order', result.reason ?? 'Unable to cancel that order.');
+      return;
+    }
+    if (selectedProvinceId === provinceId) refreshSelectedProvince();
+  }
   // ---- army selection + orders --------------------------
 
   /** Arm strategic-strike targeting: the next map click on an enemy province asks
@@ -151,27 +90,37 @@ export function createSelection(
   /** A one-shot red reticle that snaps onto the click point and fades. Pure DOM,
    *  no renderer pipeline — the immediate "acknowledged" cue for an attack order. */
   let attackFlashEl: HTMLDivElement | null = null;
+  function attackArmyAt(clientX: number, clientY: number): string | undefined {
+    let neutral: string | undefined;
+    for (const id of renderer.pickArmiesAt(clientX, clientY)) {
+      const army = session.army(id);
+      if (!army || army.own) continue;
+      const relation = diplomacyRelation(session, army.ownerCountryId);
+      if (relation === 'war') return id;
+      if (relation === 'neutral') neutral ??= id;
+    }
+    return neutral;
+  }
+
   function attackOrderAt(
-    renderer: WorldRenderer, session: RemoteGameSession, selectedId: string,
-    clientX: number, clientY: number,
+    clientX: number, clientY: number, detachment?: SplitSelection['groups'],
   ): QueuedAttackOrder | { kind: 'invalid'; reason: string } {
+    const targetArmyId = attackArmyAt(clientX, clientY);
+    const groups = detachment ?? (selectedArmyId ? session.army(selectedArmyId)?.composition?.groups : undefined);
+    if (groups?.length && groups.every(group => session.unit(group.typeId)?.category === 'artillery')) {
+      return targetArmyId ? { kind: 'attackArmy', targetArmyId }
+        : { kind: 'invalid', reason: 'Choose an enemy army within artillery range.' };
+    }
     const ground = renderer.groundPointAt(clientX, clientY);
     const provinceId = ground ? renderer.provinceIdAtWorld(ground[0], ground[1]) : -1;
     const centerProvinceId = renderer.pickProvinceCenterAt(clientX, clientY);
-    // Province centres win over co-located army markers. Use the exact centre,
-    // not the marker's offset click point, so the authoritative target agrees.
     if (centerProvinceId !== null && !session.ownsProvince(centerProvinceId)) {
       const center = renderer.provinceCenter(centerProvinceId);
       if (center) return {
         kind: 'attackProvince', provinceId: centerProvinceId, x: center[0], z: center[1],
       };
     }
-    const targetArmyId = renderer.pickArmyAt(clientX, clientY);
-    const pickedTarget = targetArmyId && targetArmyId !== selectedId
-      ? session.army(targetArmyId) : null;
-    if (targetArmyId && targetArmyId !== selectedId && pickedTarget && !pickedTarget.own) {
-      return { kind: 'attackArmy', targetArmyId };
-    }
+    if (targetArmyId) return { kind: 'attackArmy', targetArmyId };
     if (!ground || provinceId < 0) {
       return { kind: 'invalid', reason: 'Aim at an enemy army or a province centre to attack.' };
     }
@@ -194,6 +143,42 @@ export function createSelection(
     el.classList.remove('is-firing');
     void el.offsetWidth; // restart the animation
     el.classList.add('is-firing');
+  }
+
+  function handleSplitTarget(clientX: number, clientY: number): boolean {
+    const split = pendingSplit;
+    const parentId = selectedArmyId;
+    if (targetingMode !== 'split' || !split || !parentId || !session.ownsArmy(parentId)) return false;
+    let order: QueuedArmyOrder;
+    if (split.action === 'attack') {
+      const target = attackOrderAt(clientX, clientY, split.groups);
+      if (target.kind === 'invalid') {
+        pushNotification('warning', 'Choose an attack target', target.reason);
+        return true;
+      }
+      order = target;
+    } else {
+      const ground = renderer.groundPointAt(clientX, clientY);
+      if (!ground) return true;
+      order = { kind: 'move', x: ground[0], z: ground[1] };
+    }
+
+    pendingSplit = null;
+    targetingMode = null;
+    const result = session.orderSplit(parentId, split.groups, order, (detachmentId) => {
+      if (signal.aborted) return;
+      if (split.action === 'attack') flashAttackTarget(clientX, clientY);
+      void audio.playUiCue(split.action === 'move' ? 'move' : 'confirm');
+      if (detachmentId && selectedArmyId === parentId && targetingMode === null && session.ownsArmy(detachmentId)) {
+        selectedArmyId = detachmentId;
+        lastArmyOrderMode.set(detachmentId, split.action);
+        refreshSelectedArmy(session);
+        syncArmyMarkers();
+      }
+    });
+    if (!result.ok) pushNotification('warning', 'Split failed', result.reason);
+    refreshSelectedArmy(session);
+    return true;
   }
 
   function handleMapClick(
@@ -232,6 +217,7 @@ export function createSelection(
       });
       return true;
     }
+    if (handleSplitTarget(clientX, clientY)) return true;
     // 1. Armed destination order -> issue to the clicked ground point. Holding
     //    Shift queues it as a waypoint after the army's current/last-queued
     //    order instead, and keeps the Move command armed for more waypoints —
@@ -248,7 +234,7 @@ export function createSelection(
           return ground ? { kind: 'move' as const, x: ground[0], z: ground[1] }
             : { kind: 'invalid' as const, reason: 'Choose a destination on land.' };
         })()
-        : attackOrderAt(renderer, session, selectedArmyId, clientX, clientY);
+        : attackOrderAt(clientX, clientY);
       if (queued.kind === 'invalid') {
         pushNotification('warning', 'Invalid queued order', queued.reason);
       } else {
@@ -263,31 +249,28 @@ export function createSelection(
       }
       return true;
     }
-    if ((targetingMode === 'move' || targetingMode === 'split')
-      && selectedArmyId && session.ownsArmy(selectedArmyId)) {
+    if (targetingMode === 'move' && selectedArmyId && session.ownsArmy(selectedArmyId)) {
       const ground = renderer.groundPointAt(clientX, clientY);
       if (ground) {
-        const result = targetingMode === 'split' && pendingSplitGroups
-          ? session.orderSplit(selectedArmyId, pendingSplitGroups, ground[0], ground[1])
-          : session.orderMove(selectedArmyId, ground[0], ground[1], 'move');
+        const result = session.orderMove(selectedArmyId, ground[0], ground[1], 'move');
         if (!result.ok) {
           const { title, body } = describeOrderFailure(result.reason ?? 'No route.');
-          pushNotification('warning', targetingMode === 'split' ? 'Split failed' : title, body);
+          pushNotification('warning', title, body);
         } else {
           void audio.playUiCue('move');
           // A fresh, unqueued order supersedes anything still waiting.
-          if (targetingMode === 'move') lastArmyOrderMode.set(selectedArmyId, 'move');
+          lastArmyOrderMode.set(selectedArmyId, 'move');
         }
         awaitingMoveTarget = false;
         targetingMode = null;
-        pendingSplitGroups = null;
+        pendingSplit = null;
         syncArmyMarkers();
         refreshSelectedArmy(session);
         return true;
       }
     }
     if (targetingMode === 'attack' && selectedArmyId && session.ownsArmy(selectedArmyId)) {
-      const attack = attackOrderAt(renderer, session, selectedArmyId, clientX, clientY);
+      const attack = attackOrderAt(clientX, clientY);
       const targetArmyId = attack.kind === 'attackArmy' ? attack.targetArmyId : null;
       const ground = attack.kind === 'attackProvince' ? [attack.x, attack.z] as const : [0, 0] as const;
       const provinceId = attack.kind === 'attackProvince' ? attack.provinceId : -1;
@@ -299,8 +282,7 @@ export function createSelection(
       const acknowledgeAttack = (): void => {
         flashAttackTarget(clientX, clientY);
         void audio.playUiCue('confirm');
-        pushNotification('information', 'Attack order issued',
-          'Your force is advancing to engage.');
+        pushNotification('information', 'Attack order issued');
       };
       const result = attack.kind === 'invalid'
         ? { ok: false as const, reason: attack.reason }
@@ -362,6 +344,7 @@ export function createSelection(
   function handleMapCommand(
     renderer: WorldRenderer, session: RemoteGameSession, clientX: number, clientY: number,
   ): boolean {
+    if (handleSplitTarget(clientX, clientY)) return true;
     // A selected army takes right-click as an order (attack/move); otherwise, a
     // selected own city takes it as a rally-point placement — right-clicking the
     // city itself clears the rally rather than setting one on top of it.
@@ -384,23 +367,20 @@ export function createSelection(
     // A direct order supersedes any armed targeting mode.
     targetingMode = null;
     awaitingMoveTarget = false;
-    pendingSplitGroups = null;
+    pendingSplit = null;
 
     const orderFeedback = (reason: string): void => {
       const { title, body } = describeOrderFailure(reason);
       pushNotification('warning', title, body);
     };
 
-    const targetArmyId = renderer.pickArmyAt(clientX, clientY);
-    if (targetArmyId && targetArmyId !== selectedArmyId) {
-      const target = session.army(targetArmyId);
-      if (target && !target.own) {
-        const result = session.orderAttackArmy(selectedArmyId, targetArmyId);
-        if (!result.ok) orderFeedback(result.reason ?? 'Invalid target.');
-        refreshSelectedArmy(session);
-        syncArmyMarkers();
-        return true;
-      }
+    const targetArmyId = attackArmyAt(clientX, clientY);
+    if (targetArmyId) {
+      const result = session.orderAttackArmy(selectedArmyId, targetArmyId);
+      if (!result.ok) orderFeedback(result.reason ?? 'Invalid target.');
+      refreshSelectedArmy(session);
+      syncArmyMarkers();
+      return true;
     }
 
     const ground = renderer.groundPointAt(clientX, clientY);
@@ -421,7 +401,7 @@ export function createSelection(
     selectedArmyId = armyId;
     awaitingMoveTarget = false;
     targetingMode = null;
-    pendingSplitGroups = null;
+    pendingSplit = null;
     clearMapProvinceSelection();
     refreshSelectedArmy(session);
     syncArmyMarkers();
@@ -431,7 +411,7 @@ export function createSelection(
     selectedArmyId = null;
     awaitingMoveTarget = false;
     targetingMode = null;
-    pendingSplitGroups = null;
+    pendingSplit = null;
     uiStore.patch({ selectedArmy: null });
     syncArmyMarkers();
   }
@@ -446,7 +426,9 @@ export function createSelection(
     if (command === 'upgrade') {
       const armyId = selectedArmyId;
       const quote = session.army(armyId)?.upgradeQuote;
-      if (quote?.entries.length) void confirmArmyUpgrade(quote, gameUnitLabel, signal).then((accepted) => {
+      if (!quote?.entries.length) return;
+      const eta = realSecondsForHours(quote.totalHours, session.speedFor('training'));
+      void confirmArmyUpgrade(quote, gameUnitLabel, eta, signal).then((accepted) => {
         if (accepted && !signal.aborted) session.orderUpgrade(armyId, quote.key);
       });
       return;
@@ -458,11 +440,27 @@ export function createSelection(
       targetingMode = 'attack'; awaitingMoveTarget = false; refreshSelectedArmy(session); return;
     }
     if (command === 'split') {
-      void chooseSplitGroups(session, selectedArmyId).then((groups) => {
-        if (!groups || !selectedArmyId) return;
-        pendingSplitGroups = groups;
+      const parentId = selectedArmyId;
+      const army = session.army(parentId);
+      if (!army?.composition) return;
+      const movementSpeed = session.speedFor('movement');
+      const supply = army.supply?.effectiveness ?? 1;
+      const units = army.composition.groups.filter(group => group.count > 0).map((group) => {
+        const definition = session.unit(group.typeId);
+        return {
+          typeId: group.typeId, count: group.count,
+          label: gameUnitLabel(group.typeId),
+          hpPerUnit: Number(definition?.maxHp ?? 0) * group.health,
+          speed: Math.round(Number(definition?.speed ?? 0) * supply) * movementSpeed,
+        };
+      });
+      void chooseSplitArmy(army.name, units, signal).then((choice) => {
+        if (!choice || signal.aborted || selectedArmyId !== parentId) return;
+        pendingSplit = choice;
         targetingMode = 'split';
         awaitingMoveTarget = false;
+        pushNotification('information', choice.action === 'move' ? 'Move detachment' : 'Attack with detachment',
+          choice.action === 'move' ? 'Choose its destination on the map.' : 'Choose an enemy army or province on the map.');
         refreshSelectedArmy(session);
       });
       return;
@@ -509,18 +507,14 @@ export function createSelection(
     uiStore.patch({ selectedProvince: projectSelectedProvince(selectedProvinceId, selectedProvinceName, selectedProvinceTerrain) });
   }
 
-  // Attack-order cursor feedback. With an own army selected, the world cursor
-  // becomes the 0 A.D. attack cursor over any detected enemy stack, and
-  // the "no" cursor while aiming an attack at anything that can't be struck.
-  // contact-only stacks remain composition-redacted even though their known
-  // map position can now receive an attack order.
+  // Contact-only stacks can be targeted while their composition stays hidden.
   function updateWorldCursor(clientX: number, clientY: number): void {
     // Rally-point placement is province-scoped, not army-scoped: right-click
     // on the map sets it directly (right-click on the city itself clears it)
     // whenever an own city is selected and no army is armed for an order.
     if (selectedProvinceId !== null && (!selectedArmyId || !session.ownsArmy(selectedArmyId))
       && session.ownsProvince(selectedProvinceId)) {
-      canvas.style.cursor = 'url(/cursors/cursor-rally.png) 5 31, crosshair';
+      canvas.style.cursor = 'url(/cursors/cursor-rally.png) 8 27, crosshair';
       return;
     }
     if (!selectedArmyId || !session.ownsArmy(selectedArmyId)) {
@@ -533,26 +527,16 @@ export function createSelection(
     // every one of those moves. The cursor just holds its last state until
     // the drag ends and a real hover position resumes driving it.
     if (renderer.camera.isDragging) return;
-    const hoveredId = renderer.pickArmyAt(clientX, clientY);
-    const hovered = hoveredId && hoveredId !== selectedArmyId ? session.army(hoveredId) : null;
-    const strikable = Boolean(hovered && !hovered.own);
-    // In attack mode a click also lands on enemy/neutral *territory* (an
-    // orderAttackProvince fallback), so the cursor must accept a province the
-    // same way the click does — otherwise it reads "not allowed" over ground
-    // the order will happily take.
-    const groundStrikable = targetingMode === 'attack' && !strikable && (() => {
-      const ground = renderer.groundPointAt(clientX, clientY);
-      if (!ground) return false;
-      const provinceId = renderer.provinceIdAt(clientX, clientY);
-      return provinceId >= 0 && !session.ownsProvince(provinceId);
-    })();
-    if (strikable || groundStrikable) {
-      canvas.style.cursor = 'url(/cursors/action-attack.png) 1 1, crosshair';
-    } else if (targetingMode === 'attack') {
-      canvas.style.cursor = 'url(/cursors/cursor-no.png) 13 14, not-allowed';
+    const split = targetingMode === 'split' ? pendingSplit : null;
+    const aimingAttack = targetingMode === 'attack' || split?.action === 'attack';
+    const strikable = aimingAttack
+      ? attackOrderAt(clientX, clientY, split?.groups).kind !== 'invalid'
+      : !split && Boolean(attackArmyAt(clientX, clientY));
+    if (strikable) {
+      canvas.style.cursor = 'url(/cursors/action-attack.png) 15 15, crosshair';
+    } else if (aimingAttack) {
+      canvas.style.cursor = 'url(/cursors/cursor-no.png) 15 15, not-allowed';
     } else if (targetingMode === 'move' || targetingMode === 'split' || targetingMode === 'retreat' || awaitingMoveTarget) {
-      // Aiming a ground order — a plain precision cursor (0 A.D. has no bare
-      // "move" cursor clean enough to vendor).
       canvas.style.cursor = 'crosshair';
     } else {
       canvas.style.cursor = '';
@@ -573,7 +557,7 @@ export function createSelection(
     selectedArmyId = null;
     awaitingMoveTarget = false;
     targetingMode = null;
-    pendingSplitGroups = null;
+    pendingSplit = null;
   }
   const typingInField = (target: EventTarget | null): boolean => {
     const el = target as HTMLElement | null;
@@ -610,7 +594,7 @@ export function createSelection(
     armStrike: () => armStrike(session),
     refreshArmy: () => refreshSelectedArmy(session),
     refreshProvince: () => refreshSelectedProvince(),
-    handleProduce, handleBuild,
+    handleProduce, handleBuild, handleCancelProvinceOrder,
     dispose: () => { attackFlashEl?.remove(); },
   };
 }

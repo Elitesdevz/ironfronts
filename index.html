@@ -286,17 +286,12 @@
           <small>This persistent world clock controls sunlight only. Set any time manually or link it to your timezone; gameplay always uses the separate simulation clock.</small>
         </div>
         <div id="debug-sim-speed-controls" class="diagnostics__group sim-speed-controls" hidden>
-          <div class="time-controls__heading"><strong>CAMPAIGN SPEED</strong><output id="debug-sim-speed-state" aria-label="Active campaign speed">100&times;</output></div>
-          <div class="sim-speed-controls__buttons" role="group" aria-label="Campaign speed presets">
-            <button type="button" data-sim-speed="1" aria-pressed="false">1&times; Original pace</button>
-            <button type="button" data-sim-speed="100" aria-pressed="true">100&times; Campaign default</button>
+          <div class="time-controls__heading"><strong>SIMULATION SPEED</strong></div>
+          <div class="sim-speed-controls__buttons" role="group" aria-label="Simulation speed presets">
+            <button type="button" data-sim-speed="1" aria-pressed="false">All 1&times;</button>
+            <button type="button" data-sim-speed="50" aria-pressed="true">All 50&times;</button>
           </div>
-          <label for="debug-sim-speed">Custom speed
-            <input id="debug-sim-speed" type="range" min="0" max="4" step="0.001" value="2" />
-          </label>
-          <label for="debug-sim-speed-number">Exact speed
-            <span class="diagnostics__number-suffix"><input id="debug-sim-speed-number" type="number" min="1" max="10000" step="0.1" value="100.0" /><b>×</b></span>
-          </label>
+          <div id="debug-speed-tracks" class="sim-speed-controls__tracks"></div>
           <small>Sets the live campaign pace for all players. Daylight, weather, saves, and downtime catch-up follow real time.</small>
         </div>
         <div class="diagnostics__group weather-controls">
@@ -396,12 +391,6 @@
         <label><input type="radio" name="map-mode" value="balanced" checked /> Strategic map</label>
       </div>
     </fieldset>
-
-    <section id="unsupported" class="unsupported" hidden>
-      <p class="unsupported__eyebrow">RENDERER UNAVAILABLE</p>
-      <h1>WebGPU is required.</h1>
-      <p>Open this build in a current version of Chrome or Edge with hardware acceleration enabled.</p>
-    </section>
 
     <div id="now-playing" class="now-playing" aria-live="off" hidden>
       <span class="now-playing__note" aria-hidden="true"></span>

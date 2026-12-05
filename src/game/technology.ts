@@ -2,8 +2,9 @@
 import type { CommandResult } from './commands/types';
 import type { CountryState, GameState, ResearchState, Stockpile, TechnologyBranch, TechnologyLevels } from './game-state';
 import { UNIT_TYPE_BY_ID } from './units/unit-catalog';
+import { initialTechnologyLevels, TECHNOLOGY_BRANCHES } from './technology-branches';
 
-export const TECHNOLOGY_BRANCHES = ['infantry', 'training', 'hybrid', 'armored', 'navy'] as const;
+export { initialTechnologyLevels, TECHNOLOGY_BRANCHES } from './technology-branches';
 export const TECHNOLOGY_MAX_LEVEL = 8;
 export const RESEARCH_SLOT_COUNT = 2;
 
@@ -13,6 +14,8 @@ export const TECHNOLOGY_LABELS: Record<TechnologyBranch, string> = {
   hybrid: 'Mobile Support',
   armored: 'Armored Warfare',
   navy: 'Naval Logistics',
+  battleship: 'Battleships',
+  destroyer: 'Destroyers',
 };
 
 /** Time for the project that unlocks each target level. Level I is universal. */
@@ -33,6 +36,8 @@ const BRANCH_COST_MULTIPLIER: Record<TechnologyBranch, number> = {
   infantry: 1,
   training: 1.1, hybrid: 1.2, armored: 1.35,
   navy: 1.25,
+  battleship: 1.25,
+  destroyer: 1.25,
 };
 
 export function technologyCost(branch: TechnologyBranch, targetLevel: number): Partial<Stockpile> {
@@ -41,10 +46,6 @@ export function technologyCost(branch: TechnologyBranch, targetLevel: number): P
   return Object.fromEntries(Object.entries(base).map(([resource, amount]) => [
     resource, Math.ceil((amount ?? 0) * multiplier / 5) * 5,
   ])) as Partial<Stockpile>;
-}
-
-export function initialTechnologyLevels(): TechnologyLevels {
-  return { infantry: 1, training: 1, hybrid: 1, armored: 1, navy: 1 };
 }
 
 export function inferLegacyTechnologyLevels(state: GameState, countryId: number): TechnologyLevels {
@@ -94,6 +95,11 @@ function canAfford(stockpile: Stockpile, cost: Partial<Stockpile>): boolean {
     stockpile[resource as keyof Stockpile] >= (amount ?? 0));
 }
 
+export function legacyFleetResearchCovers(project: ResearchState | null, branch: TechnologyBranch): boolean {
+  return Boolean(project?.branch === 'navy' && project.legacyFleetUnlock
+    && (branch === 'battleship' || branch === 'destroyer'));
+}
+
 export function startResearch(country: CountryState | undefined, branch: TechnologyBranch): CommandResult {
   if (!country) return { ok: false, reason: 'Unknown country.' };
   if (!TECHNOLOGY_BRANCHES.includes(branch)) return { ok: false, reason: 'Unknown research branch.' };
@@ -101,6 +107,9 @@ export function startResearch(country: CountryState | undefined, branch: Technol
   const slots = ensureResearchSlots(country);
   if (slots.some((research) => research?.branch === branch)) {
     return { ok: false, reason: `${TECHNOLOGY_LABELS[branch]} is already developing.` };
+  }
+  if (slots.some((research) => legacyFleetResearchCovers(research, branch))) {
+    return { ok: false, reason: 'The current Naval Logistics project already covers this level.' };
   }
   const freeSlot = slots.findIndex((research) => research === null);
   if (freeSlot < 0) return { ok: false, reason: 'Both research slots are occupied.' };
@@ -117,25 +126,33 @@ export function startResearch(country: CountryState | undefined, branch: Technol
   return { ok: true };
 }
 
-/** Advances research and gives AI countries a deterministic next project. */
+/** Pick the next project on the AI's planning cadence. */
+export function chooseAiResearch(country: CountryState): void {
+  const slots = ensureResearchSlots(country);
+  if (slots.every(Boolean)) return;
+  const levels = country.technologies ??= initialTechnologyLevels();
+  const available = TECHNOLOGY_BRANCHES.filter((branch) => levels[branch] < TECHNOLOGY_MAX_LEVEL
+    && !slots.some((research) => research?.branch === branch || legacyFleetResearchCovers(research, branch)));
+  if (available.length) {
+    startResearch(country, available[(country.id + (country.phase ?? 1) + levels.infantry) % available.length]);
+  }
+}
+
+/** Advance projects with the research speed, independently of project selection. */
 export function stepTechnology(countries: Record<number, CountryState>, dtHours: number): void {
   for (const country of Object.values(countries)) {
     country.technologies ??= initialTechnologyLevels();
     const slots = ensureResearchSlots(country);
-    if (country.controller === 'ai' && slots.some((research) => research === null)) {
-      const available = TECHNOLOGY_BRANCHES.filter((branch) =>
-        country.technologies![branch] < TECHNOLOGY_MAX_LEVEL
-        && !slots.some((research) => research?.branch === branch));
-      if (available.length) {
-        startResearch(country, available[(country.id + (country.phase ?? 1) + country.technologies.infantry) % available.length]);
-      }
-    }
     for (let index = 0; index < slots.length; index += 1) {
       const research = slots[index];
       if (!research) continue;
       research.progressHours = Math.min(research.totalHours, research.progressHours + dtHours);
       if (research.progressHours + 1e-9 < research.totalHours) continue;
       country.technologies[research.branch] = research.targetLevel;
+      if (research.branch === 'navy' && research.legacyFleetUnlock) {
+        country.technologies.battleship = Math.max(country.technologies.battleship, research.targetLevel);
+        country.technologies.destroyer = Math.max(country.technologies.destroyer, research.targetLevel);
+      }
       slots[index] = null;
     }
   }

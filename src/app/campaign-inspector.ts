@@ -1,5 +1,5 @@
 import { setDebugHandles } from '../client/debug-access';
-import { MAX_DEBUG_GAME_SPEED, MIN_DEBUG_GAME_SPEED } from '../game/pacing';
+import { bindCampaignSpeedControls } from './campaign-speed-controls';
 import { AudioManager } from '../audio/audio-manager';
 import type { UiStore } from '../ui/ui-state';
 import type { WorldRenderer, TimeOfDayState } from '../renderer';
@@ -27,10 +27,6 @@ export function bindCampaignInspector(
   const debugWeatherMode = required<HTMLSelectElement>('debug-weather-mode');
   const debugWeatherState = required<HTMLOutputElement>('debug-weather-state');
   const debugThunder = required<HTMLButtonElement>('debug-thunder');
-  const debugSimSpeedState = required<HTMLOutputElement>('debug-sim-speed-state');
-  const debugSimSpeedInput = required<HTMLInputElement>('debug-sim-speed');
-  const debugSimSpeedNumber = required<HTMLInputElement>('debug-sim-speed-number');
-  const debugSimSpeedButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-sim-speed]')];
   const debugServerHealth = required<HTMLElement>('debug-server-health');
   const debugServerWarning = required<HTMLElement>('debug-server-warning');
   const debugView = required<HTMLSelectElement>('debug-view');
@@ -65,14 +61,17 @@ export function bindCampaignInspector(
   let lastAppliedWeather: { raining: boolean; mode: string } | null = null;
   // Starts locked. The game-server deployment gate grants access after handshake.
   let debugEnabled = false;
+  let debugChordArmed = false;
+  diagnostics.hidden = true;
 
   const { buildingLabel, gameUnitLabel } = createCatalogPresentation(session);
 
   function syncDebugAccess(): void {
-    const newlyUnlocked = !debugEnabled && session.debugEnabled;
     debugEnabled = session.debugEnabled;
-    if (newlyUnlocked) { diagnostics.hidden = false; uiStore.patch({ paused: false }); }
-    if (!debugEnabled) diagnostics.hidden = true;
+    if (!debugEnabled) {
+      diagnostics.hidden = true;
+      debugChordArmed = false;
+    }
     uiStore.patch({ debugEnabled, debugUnlockAvailable: session.debugUnlockAvailable });
     setDebugHandles(window as unknown as Record<string, unknown>, debugEnabled, {
       renderer, combatEffects, session,
@@ -81,8 +80,7 @@ export function bindCampaignInspector(
   syncDebugAccess();
 
   function requestDebugAccess(): void {
-    if (session.debugEnabled) { diagnostics.hidden = false; uiStore.patch({ paused: false }); return; }
-    if (!session.debugUnlockAvailable) return;
+    if (session.debugEnabled || !session.debugUnlockAvailable) return;
     const password = window.prompt('World Inspector password');
     if (password) session.unlockDebug(password);
   }
@@ -171,12 +169,8 @@ export function bindCampaignInspector(
     renderer.setDebugView(mode);
     updateDebugHelp(mode);
   };
-  const toggleDiagnostics = () => {
-    if (!debugEnabled) return;
-    diagnostics.hidden = !diagnostics.hidden;
-  };
-  let debugChordArmed = false;
   window.addEventListener('keydown', (event) => {
+    if (!debugEnabled) return;
     if (event.ctrlKey && event.code === 'KeyD') {
       event.preventDefault();
       debugChordArmed = true;
@@ -185,7 +179,8 @@ export function bindCampaignInspector(
     if (debugChordArmed && event.code === 'KeyE') {
       event.preventDefault();
       debugChordArmed = false;
-      toggleDiagnostics();
+      diagnostics.hidden = !diagnostics.hidden;
+      if (!diagnostics.hidden) uiStore.patch({ paused: false });
       return;
     }
     if (diagnostics.hidden || (event.code !== 'BracketLeft' && event.code !== 'BracketRight')) return;
@@ -236,44 +231,7 @@ export function bindCampaignInspector(
     debugTimeState.textContent = `${state.stage} · ${state.clock}`;
   }
 
-  const simSpeedGroup = required<HTMLElement>('debug-sim-speed-controls');
-  const clampDebugSpeed = (value: number): number =>
-    Math.max(MIN_DEBUG_GAME_SPEED, Math.min(MAX_DEBUG_GAME_SPEED, Math.round(value * 10) / 10));
-
-  function syncSimSpeedUi(): void {
-    simSpeedGroup.hidden = !session.devSimSpeedEnabled;
-    debugSimSpeedState.textContent = `${session.devSimSpeed.toLocaleString(undefined, { maximumFractionDigits: 1 })}×`;
-    if (document.activeElement !== debugSimSpeedInput) debugSimSpeedInput.value = String(Math.log10(session.devSimSpeed));
-    if (document.activeElement !== debugSimSpeedNumber) debugSimSpeedNumber.value = session.devSimSpeed.toFixed(1);
-    for (const button of debugSimSpeedButtons) {
-      button.setAttribute('aria-pressed', String(Number(button.dataset.simSpeed) === session.devSimSpeed));
-    }
-  }
-  syncSimSpeedUi();
-  debugSimSpeedInput.addEventListener('input', () => {
-    const multiplier = clampDebugSpeed(10 ** Number(debugSimSpeedInput.value));
-    debugSimSpeedNumber.value = multiplier.toFixed(1);
-  }, attemptListener);
-  debugSimSpeedInput.addEventListener('change', () => {
-    const multiplier = clampDebugSpeed(10 ** Number(debugSimSpeedInput.value));
-    session.setDevSimSpeed(multiplier);
-  }, attemptListener);
-  debugSimSpeedNumber.addEventListener('change', () => {
-    const entered = debugSimSpeedNumber.valueAsNumber;
-    if (!Number.isFinite(entered)) {
-      debugSimSpeedNumber.value = session.devSimSpeed.toFixed(1);
-      return;
-    }
-    const multiplier = clampDebugSpeed(entered);
-    debugSimSpeedNumber.value = multiplier.toFixed(1);
-    debugSimSpeedInput.value = String(Math.log10(multiplier));
-    session.setDevSimSpeed(multiplier);
-  }, attemptListener);
-  for (const button of debugSimSpeedButtons) {
-    button.addEventListener('click', () => {
-      session.setDevSimSpeed(Number(button.dataset.simSpeed));
-    }, attemptListener);
-  }
+  const syncSimSpeedUi = bindCampaignSpeedControls(session, attemptListener);
 
   /**
    * Apply the server-broadcast debug time-of-day/rain override to this client's
@@ -314,7 +272,7 @@ export function bindCampaignInspector(
       `target    ${stats.targetProvince ?? 'water'} @ ${stats.targetElevation.toFixed(2)}`,
       `province  ${stats.hoveredProvince ?? '—'}`,
       renderer
-        ? `graphics  ${renderer.graphicsQuality} @ ${renderer.effectiveRenderScale.toFixed(2)}x  ${canvas.width}x${canvas.height}`
+        ? `graphics  ${renderer.backend === 'canvas2d' ? 'Canvas 2D' : 'WebGPU'} · ${renderer.graphicsQuality} @ ${renderer.effectiveRenderScale.toFixed(2)}x  ${canvas.width}x${canvas.height}`
         : 'graphics  —',
       renderer
         ? (() => {
@@ -325,7 +283,7 @@ export function bindCampaignInspector(
       renderer
         ? (() => {
           const q = renderer.qualityReadout;
-          return `budgets   trees ${q.treeBudget.toLocaleString()}  bldg ${q.buildingBudget.toLocaleString()}  3D army <${q.armyModelRange}u (${q.armyModelCount} now)`;
+          return `budgets   trees ${q.treeBudget.toLocaleString()}  bldg ${q.buildingBudget.toLocaleString()}  ${renderer.backend === 'canvas2d' ? 'formations' : '3D army'} <${q.armyModelRange}u (${q.armyModelCount} now)`;
         })()
         : 'budgets   —',
       `trees     ${stats.trees.toLocaleString()}`,

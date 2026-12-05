@@ -35,15 +35,16 @@ export interface RetreatArmyCommand {
   readonly z: number;
 }
 
-export interface SplitArmyCommand {
+export type SplitArmyCommand = {
   readonly type: 'splitArmy';
   readonly countryId: number;
   readonly armyId: string;
   readonly groups: readonly { readonly typeId: string; readonly count: number }[];
-  readonly x: number;
-  readonly z: number;
   readonly confirmedWarCountryIds?: readonly number[];
-}
+} & (
+  | { readonly x: number; readonly z: number; readonly attackTarget?: never }
+  | { readonly attackTarget: AttackTarget; readonly x?: never; readonly z?: never }
+);
 
 export interface StopArmyCommand {
   readonly type: 'stopArmy';
@@ -77,6 +78,14 @@ export interface BuildCommand {
   readonly countryId: number;
   readonly provinceId: number;
   readonly buildingId: BuildingId;
+}
+
+export interface CancelProvinceOrderCommand {
+  readonly type: 'cancelProvinceOrder';
+  readonly countryId: number;
+  readonly provinceId: number;
+  readonly queue: 'training' | 'construction';
+  readonly orderId: string;
 }
 
 export interface ResearchCommand {
@@ -152,6 +161,7 @@ export type GameCommand =
   | MoveArmyCommand | AttackCommand | RetreatArmyCommand | SplitArmyCommand
   | { readonly type: 'upgradeArmy'; readonly countryId: number; readonly armyId: string; readonly quoteKey: string }
   | StopArmyCommand | RenameArmyCommand | SetStanceCommand | ProduceCommand | BuildCommand | ResearchCommand | RallyCommand
+  | CancelProvinceOrderCommand
   | SendDiplomaticMessageCommand | ProposeDiplomacyCommand | RespondDiplomacyCommand
   | DeclareWarCommand | EndAllianceCommand | StrikeCommand
   | MarketTradeCommand | ProposeResourceTradeCommand | RespondResourceTradeCommand;

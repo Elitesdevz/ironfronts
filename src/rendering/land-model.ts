@@ -1,5 +1,6 @@
 import { mat4, quat, vec3, type ReadonlyVec3 } from 'gl-matrix';
 import { align4 } from './gpu-utils';
+import { TROOP_MODEL_SCALE } from '../shaders/land-animation-constants';
 
 const GLB_JSON = 0x4e4f534a;
 const GLB_BINARY = 0x004e4942;
@@ -305,7 +306,7 @@ async function sharedAtlas(device: GPUDevice): Promise<GPUTexture[]> {
 export async function loadLandModel(
   device: GPUDevice, layout: GPUBindGroupLayout, family: string,
 ): Promise<LandModel> {
-  const [glbs, textures, metadata] = await Promise.all([
+  const [glbs, textures, authoredMetadata] = await Promise.all([
     Promise.all([0, 1, 2].map(async (lod) => {
       const response = await fetch(`/models/land/${family}-lod${lod}.glb`);
       if (!response.ok) throw new Error(`Land ${family} LOD ${lod}: ${response.status}`);
@@ -317,6 +318,8 @@ export async function loadLandModel(
       return response.json();
     }),
   ]);
+  const naval = ['transport', 'battleship', 'destroyer', 'submarine'].includes(family);
+  const metadata = { ...authoredMetadata, scale: authoredMetadata.scale * (naval ? 1 : TROOP_MODEL_SCALE) };
   const palettes = bakePalettes(glbs[0]);
   const params = new ArrayBuffer(176);
   new Uint32Array(params).set(palettes.metadata);

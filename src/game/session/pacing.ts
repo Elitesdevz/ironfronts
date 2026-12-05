@@ -3,8 +3,7 @@
  *
  * Every duration is expressed in simulation hours and every rate is per
  * simulation hour. One simulation second equals one real second at 1x. The
- * server multiplies elapsed real time by the campaign speed before advancing
- * the simulation. Individual systems use the resulting simulation time.
+ * server advances each system at its own multiplier of elapsed real time.
  */
 export const GAME_PACE = {
   clock: {
@@ -48,7 +47,7 @@ export const GAME_PACE = {
   },
 } as const;
 
-export const NORMAL_GAME_SPEED = 100;
+export const NORMAL_GAME_SPEED = 50;
 export const MIN_DEBUG_GAME_SPEED = 1;
 export const MAX_DEBUG_GAME_SPEED = 10_000;
 

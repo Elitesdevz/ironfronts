@@ -39,16 +39,18 @@ export async function loadWorld(directory: string): Promise<{ world: WorldData; 
   };
   const roadNetworkName = assetName(manifest.sidecars?.roadNetwork?.url);
   const roadCenterlinesName = assetName(manifest.buffers?.roadCenterlines?.url);
+  const provinceAdjacencyName = assetName(manifest.politics?.adjacency?.url);
   const details = JSON.parse((await readAsset(mandatory.details)).toString('utf8')).provinces;
   const roadNetwork = roadNetworkName
     ? JSON.parse((await readAsset(roadNetworkName)).toString('utf8'))
     : undefined;
-  const [owners, ids, surface, connections, roadCenterlines] = await Promise.all([
+  const [owners, ids, surface, connections, roadCenterlines, provinceAdjacency] = await Promise.all([
     arrayBuffer(await resolveAsset(mandatory.owners)),
     arrayBuffer(await resolveAsset(mandatory.ids)),
     arrayBuffer(await resolveAsset(mandatory.surface)),
     arrayBuffer(await resolveAsset(mandatory.connections)),
     roadCenterlinesName ? arrayBuffer(await resolveAsset(roadCenterlinesName)) : Promise.resolve(new ArrayBuffer(0)),
+    provinceAdjacencyName ? arrayBuffer(await resolveAsset(provinceAdjacencyName)) : Promise.resolve(new ArrayBuffer(0)),
   ]);
   const artifactNames = [
     'world.json',
@@ -67,6 +69,7 @@ export async function loadWorld(directory: string): Promise<{ world: WorldData; 
       provinceDetails: details,
       countries: manifest.politics.countries,
       provinceOwners: new Uint32Array(owners),
+      provinceAdjacency: new Uint32Array(provinceAdjacency),
       provinceIdRaster: new Uint16Array(ids),
       provinceIdField: manifest.fields.provinceIds,
       surface: new Uint8Array(surface),

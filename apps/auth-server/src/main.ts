@@ -97,9 +97,24 @@ async function gameRequest<T>(gameId: string, pathname: string, init?: RequestIn
   return value;
 }
 
-async function assignment(accountId: string, gameId: string = GAME_ID): Promise<{ gameId: string; countryId: number } | null> {
-  const lobby = await gameRequest<GameLobby>(gameId, `/internal/v2/lobby?accountId=${encodeURIComponent(accountId)}`);
-  return lobby.assignedCountryId === null ? null : { gameId: lobby.gameId, countryId: lobby.assignedCountryId };
+async function assignment(
+  accountId: string, gameId: string = GAME_ID, backfillUsernames = false,
+): Promise<{ gameId: string; countryId: number } | null> {
+  const query = new URLSearchParams({ accountId });
+  if (backfillUsernames) query.set('includeMissingUsernames', '1');
+  const lobby = await gameRequest<GameLobby & { missingUsernameAccountIds?: string[] }>(
+    gameId, `/internal/v2/lobby?${query}`,
+  );
+  if (lobby.assignedCountryId === null) return null;
+  if (backfillUsernames && lobby.missingUsernameAccountIds?.length) {
+    const usernames = store.accountUsernames(lobby.missingUsernameAccountIds);
+    if (usernames.length) {
+      await gameRequest(gameId, '/internal/v2/seat-usernames', {
+        method: 'POST', body: JSON.stringify({ usernames }),
+      }).catch(() => log('warn', 'seat_usernames_backfill_failed', { gameId }));
+    }
+  }
+  return { gameId: lobby.gameId, countryId: lobby.assignedCountryId };
 }
 
 async function sessionResponse(account: Account | null): Promise<SessionResponse> {
@@ -168,14 +183,14 @@ const server = createServer(async (request, response) => {
       const input = joinGameSchema.parse(await body(request));
       const gameId = url.searchParams.get('gameId') ?? GAME_ID;
       const joined = await gameRequest<{ ok: true; countryId: number }>(gameId, '/internal/v2/join', {
-        method: 'POST', body: JSON.stringify({ accountId: account.id, countryId: input.countryId }),
+        method: 'POST', body: JSON.stringify({ accountId: account.id, countryId: input.countryId, username: account.username }),
       });
       sendJson(response, 200, { assignment: { gameId, countryId: joined.countryId } });
       return;
     }
     if (request.method === 'POST' && url.pathname === '/v2/game/connect') {
       const gameId = url.searchParams.get('gameId') ?? GAME_ID;
-      const assigned = await assignment(account.id, gameId);
+      const assigned = await assignment(account.id, gameId, true);
       if (!assigned) { sendJson(response, 409, { error: 'Choose a country before connecting.' }); return; }
       const ticket = signGameTicket({
         accountId: account.id, debugEntitled: isDebugEntitledUsername(account.username),

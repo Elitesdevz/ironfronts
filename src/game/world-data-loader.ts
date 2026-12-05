@@ -34,6 +34,8 @@ export interface WorldDataInputs {
   }>;
   /** province-owners.u32 — indexed by ENCODED id (raw province_id + 1). */
   readonly provinceOwners: Uint32Array;
+  /** Pairs of encoded province IDs from the authored land boundaries. */
+  readonly provinceAdjacency?: Uint32Array;
   /** province-ids.u16 raster — values are ENCODED id (0 = water/void). */
   readonly provinceIdRaster: Uint16Array;
   readonly provinceIdField: FieldDescriptor;
@@ -90,12 +92,27 @@ export function buildWorldData(input: WorldDataInputs): WorldData {
     capitalProvinceId: country.capitalProvinceId,
   }));
 
+  const landNeighbors = new Map<number, number[]>();
+  const adjacency = input.provinceAdjacency;
+  if (adjacency) {
+    for (let i = 0; i + 1 < adjacency.length; i += 2) {
+      const a = adjacency[i] - 1;
+      const b = adjacency[i + 1] - 1;
+      if (a < 0 || b < 0 || a === b) continue;
+      if (!landNeighbors.has(a)) landNeighbors.set(a, []);
+      if (!landNeighbors.has(b)) landNeighbors.set(b, []);
+      landNeighbors.get(a)!.push(b);
+      landNeighbors.get(b)!.push(a);
+    }
+  }
+
   return {
     width,
     height,
     provinces,
     countries,
     provinceOwner: (provinceId: number) => provinceOwners[provinceId + 1] ?? 0,
+    landNeighbors,
     provinceAt,
     terrainClassAt,
     connections: input.connections,

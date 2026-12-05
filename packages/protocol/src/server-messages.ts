@@ -6,7 +6,7 @@ export type ServerMessage =
   | { type: 'baseline'; revision: number; state: PlayerProjection; catalogs: PresentationCatalogs; clock: GameClockSync }
   | { type: 'delta'; fromRevision: number; revision: number; delta: ProjectionDelta; events: FilteredEvent[] }
   | { type: 'clockSync'; clock: GameClockSync }
-  | { type: 'commandAck'; commandId: string; ok: boolean; appliedRevision?: number; reason?: string; requiredWarCountryIds?: readonly number[] }
+  | { type: 'commandAck'; commandId: string; ok: boolean; appliedRevision?: number; armyId?: string; reason?: string; requiredWarCountryIds?: readonly number[] }
   | { type: 'event'; event: FilteredEvent }
   | { type: 'pong'; sentAt: number; serverEpochMs: number }
   | { type: 'error'; code: string; message: string; retryable?: boolean }

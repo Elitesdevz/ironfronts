@@ -132,25 +132,25 @@ fn lineVertex(@builtin(vertex_index) vertexIndex: u32, @builtin(instance_index) 
     color = select(vec4f(0.05, 0.91, 1.0, 0.94), vec4f(0.98, 0.71, 0.12, 0.96), line.b.z > 0.5);
   } else if (lineParams.mode == 3u) {
     // Order route. b.x: 0 move (cream) / 1 attack (muted rose) / 2 rally (blue);
-    // b.z > 0.5 retreat (dusty amber, overrides); b.w > 0.5 = destination
-    // chevron; b.y = 0..1 fraction from the army to the destination.
-    // Kept wide, low-alpha and desaturated so it reads as a ghosted intent
-    // rather than a hard painted line; the fraction drives a head-to-tail
-    // brightening and a slow pulse that flows toward the target.
-    widthPixels = 2.3 + nearFactor * 1.0;
-    var routeColor = vec4f(0.90, 0.86, 0.74, 0.55);
-    if (line.b.x > 1.5) { routeColor = vec4f(0.52, 0.66, 0.86, 0.54); }
-    else if (line.b.x > 0.5) { routeColor = vec4f(0.70, 0.46, 0.44, 0.48); }
+    // b.z > 0.5 marks retreat. b.w holds the chevron and dimming flags.
+    // b.y is progress along the route, used for the pulse toward the target.
+    let flags = u32(line.b.w);
+    let dimmed = (flags & 2u) != 0u;
+    widthPixels = select(2.8, 1.65, dimmed) * uniforms.viewport.z + nearFactor;
+    var routeColor = vec4f(0.99, 0.91, 0.69, 0.83);
+    if (line.b.x > 1.5) { routeColor = vec4f(0.56, 0.72, 0.92, 0.78); }
+    else if (line.b.x > 0.5) { routeColor = vec4f(0.99, 0.43, 0.32, 0.82); }
     if (line.b.z > 0.5) { routeColor = vec4f(0.78, 0.60, 0.44, 0.50); }
-    routeColor.a *= mix(0.62, 1.0, line.b.y);
+    routeColor.a *= mix(0.74, 1.0, line.b.y) * select(1.0, 0.58, dimmed);
     // A faint white stripe crawls toward the destination — barely there.
     let crawl = fract(line.b.y * 9.0 - uniforms.sunTime.w * 0.6);
     let stripe = smoothstep(0.86, 1.0, crawl) + smoothstep(0.14, 0.0, crawl);
     routeColor = mix(routeColor, vec4f(0.96, 0.96, 0.93, routeColor.a), stripe * 0.16);
     // The destination chevron is a thin sharp mark, not a bar.
-    if (line.b.w > 0.5) { widthPixels *= 0.55; routeColor.a = min(1.0, routeColor.a * 1.5); }
-    color = routeColor;
+    if ((flags & 1u) != 0u) { widthPixels *= 0.8; routeColor.a = min(1.0, routeColor.a * 1.35); }
+    color = vec4f(0.12, 0.07, 0.04, routeColor.a);
     innerColor = routeColor;
+    countryCasing = 1.0;
   }
 
   // Line hierarchy at overview zoom (uniforms.interaction.y is the camera
@@ -174,7 +174,7 @@ fn lineVertex(@builtin(vertex_index) vertexIndex: u32, @builtin(instance_index) 
   var output: LineOutput;
   output.position = clip + vec4f(pixelOffset * clip.w, 0.0, 0.0);
   output.outerColor = color;
-  output.fogVisibility = 1.0 - mapFog(select(world0.xz, world1.xz, endpoint == 1u));
+  output.fogVisibility = select(1.0 - mapFog(select(world0.xz, world1.xz, endpoint == 1u)), 1.0, lineParams.mode == 3u);
   output.innerColor = innerColor;
   output.lineSide = side;
   output.countryCasing = countryCasing;

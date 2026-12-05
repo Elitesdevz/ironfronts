@@ -30,4 +30,5 @@ export class SimulationScheduler {
   }
 
   get pendingSeconds(): number { return this.debtSeconds; }
+  rescaleDebt(speedRatio: number): void { this.debtSeconds *= speedRatio; }
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { create, globals } from 'webgpu';
+import { artilleryTargetShader } from '../../src/shaders/artillery-targets';
 import {
   armyMarkerShader, armyModelShader, cityLightShader, combatEffectShader, countryLabelShader, landModelShader, landShadowShader, infrastructureShader, lineShader, mapMarkerShader, polarCapShader, propShader,
   rainShader, terrainShader, waterShader, waterwayShader,
@@ -83,7 +84,8 @@ describe('WGSL programs', () => {
     expect(lineShader).toMatch(/line\.b\.x > 0\.5/);
     expect(lineShader).toContain('if (line.b.z > 0.5)');
     // destination chevron segments are drawn bolder
-    expect(lineShader).toContain('if (line.b.w > 0.5)');
+    expect(lineShader).toContain('if ((flags & 1u) != 0u)');
+    expect(lineShader).toContain('1.0, lineParams.mode == 3u');
   });
 
   it('limits beach material to the actual shoreline mask', () => {
@@ -299,7 +301,7 @@ describe('WGSL programs', () => {
     const device = await adapter.requestDevice();
     const modules = new Map<string, GPUShaderModule>();
     for (const [label, source] of [
-      ['terrain', terrainShader], ['polar caps', polarCapShader], ['water', waterShader], ['waterways', waterwayShader], ['infrastructure', infrastructureShader], ['props', propShader], ['city lights', cityLightShader], ['rain', rainShader], ['lines', lineShader], ['map markers', mapMarkerShader], ['army markers', armyMarkerShader], ['army models', armyModelShader], ['land model', landModelShader], ['land shadows',landShadowShader], ['combat effects', combatEffectShader], ['country labels', countryLabelShader],
+      ['terrain', terrainShader], ['polar caps', polarCapShader], ['water', waterShader], ['waterways', waterwayShader], ['infrastructure', infrastructureShader], ['props', propShader], ['city lights', cityLightShader], ['rain', rainShader], ['lines', lineShader], ['artillery targets', artilleryTargetShader], ['map markers', mapMarkerShader], ['army markers', armyMarkerShader], ['army models', armyModelShader], ['land model', landModelShader], ['land shadows',landShadowShader], ['combat effects', combatEffectShader], ['country labels', countryLabelShader],
     ] as const) {
       const module = device.createShaderModule({ label, code: source });
       modules.set(label, module);
@@ -410,6 +412,12 @@ describe('WGSL programs', () => {
       layout: device.createPipelineLayout({ bindGroupLayouts: [common, layer] }),
       vertex: { module: modules.get('lines')!, entryPoint: 'lineVertex' },
       fragment: { module: modules.get('lines')!, entryPoint: 'lineFragment', targets: [{ format: 'bgra8unorm' }] },
+      primitive: { topology: 'triangle-list' }, depthStencil: { ...depthStencil, depthWriteEnabled: false, depthCompare: 'less-equal' },
+    })).resolves.toBeDefined();
+    await expect(device.createRenderPipelineAsync({
+      layout: device.createPipelineLayout({ bindGroupLayouts: [common, layer] }),
+      vertex: { module: modules.get('artillery targets')!, entryPoint: 'artilleryTargetVertex' },
+      fragment: { module: modules.get('artillery targets')!, entryPoint: 'artilleryTargetFragment', targets: [{ format: 'bgra8unorm' }] },
       primitive: { topology: 'triangle-list' }, depthStencil: { ...depthStencil, depthWriteEnabled: false, depthCompare: 'less-equal' },
     })).resolves.toBeDefined();
     await expect(device.createRenderPipelineAsync({

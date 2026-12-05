@@ -9,6 +9,7 @@ import { supplyFraction } from '../combat/supply';
 import { issueMoveOrder } from '../units/movement';
 import { occupiedEdge } from '../movement/position';
 import type { CommandResult, SplitArmyCommand } from './types';
+import { issueAttack } from './attack';
 
 function requestedGroups(
   parent: ArmyStack, requested: SplitArmyCommand['groups'],
@@ -49,6 +50,7 @@ export function issueSplit(ctx: SimContext, command: SplitArmyCommand): CommandR
   const groups = requestedGroups(parent, command.groups);
   if (typeof groups === 'string') return { ok: false, reason: groups };
   const inheritedSupplyFraction = supplyFraction(parent);
+  const childCapacity = groups.reduce((count, group) => count + group.count, 0) * SUPPLY_CAPACITY_PER_UNIT;
   const id = `army-${ctx.state.nextArmyId}`;
   const child: ArmyStack = {
     id,
@@ -60,6 +62,8 @@ export function issueSplit(ctx: SimContext, command: SplitArmyCommand): CommandR
     edge: isNativeNavy(parent) ? null : occupiedEdge(ctx, parent),
     lastGraphNodeId: parent.lastGraphNodeId ?? null,
     units: groups,
+    supplyCapacity: childCapacity,
+    supply: childCapacity * inheritedSupplyFraction,
     status: isNativeNavy(parent) ? 'atSea' : 'idle',
     order: null,
 
@@ -69,11 +73,12 @@ export function issueSplit(ctx: SimContext, command: SplitArmyCommand): CommandR
     artillery: { targetArmyId: null, manualTarget: false },
   };
   ctx.state.armies[id] = child;
-  const route = issueMoveOrder(
-    ctx, id, command.x, command.z, 'move',
-    { kind: 'position', x: command.x, z: command.z }, command.confirmedWarCountryIds,
-    [ctx.state.provinceOwners[ctx.world.provinceAt(command.x, command.z)] ?? 0],
-  );
+  const route = command.attackTarget
+    ? issueAttack(ctx, {
+      type: 'attackArmy', countryId: command.countryId, armyId: id,
+      target: command.attackTarget, confirmedWarCountryIds: command.confirmedWarCountryIds,
+    })
+    : issueMoveOrder(ctx, id, command.x, command.z, 'move', undefined, command.confirmedWarCountryIds);
   if (!route.ok) {
     delete ctx.state.armies[id];
     return route;
@@ -86,8 +91,6 @@ export function issueSplit(ctx: SimContext, command: SplitArmyCommand): CommandR
   parent.units = parent.units.filter((group) => group.count > 0 && group.hp > 0);
   parent.supplyCapacity = stackUnitCount(parent) * SUPPLY_CAPACITY_PER_UNIT;
   parent.supply = parent.supplyCapacity * inheritedSupplyFraction;
-  child.supplyCapacity = stackUnitCount(child) * SUPPLY_CAPACITY_PER_UNIT;
-  child.supply = child.supplyCapacity * inheritedSupplyFraction;
   ctx.state.nextArmyId += 1;
   return { ...route, armyId: id };
 }

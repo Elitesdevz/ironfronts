@@ -8,6 +8,7 @@ tree, branch main:
   0ad-army-select.ogg  interface/select/building/sel_universal_1.ogg
   0ad-move-order.ogg   interface/ui/rally_click_01.ogg
   0ad-close-battle.ogg attack/weapon/sword_attack_08.ogg
+  alarmattackunit_1.ogg interface/alarm/alarmattackunit_1.ogg
 
 Source: https://gitea.wildfiregames.com/0ad/0ad/src/branch/main/binaries/data/mods/public/audio
 Original author: Wildfire Games (https://www.wildfiregames.com/)

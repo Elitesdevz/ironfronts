@@ -1,6 +1,6 @@
 import {
   navalLaunchPoint, GameSession, UNIT_TYPES, BUILDINGS, nearestNode, unitType,
-  setWeatherMode, updateRealWeather,
+  setWeatherMode, updateRealWeather, fitsStockpile,
   type GameCommand, type GameState, type WorldData,
 } from '@ironfronts/game-core';
 import {
@@ -15,6 +15,7 @@ export class GameRuntime {
   readonly session: GameSession;
   readonly seatsByAccount = new Map<string, number>();
   readonly accountsByCountry = new Map<number, string>();
+  private readonly usernamesByCountry = new Map<number, string>();
   readonly catalogs: PresentationCatalogs = {
     units: UNIT_TYPES.map((unit) => ({ ...unit })),
     buildings: Object.entries(BUILDINGS).map(([id, building]) => ({ id, ...building })),
@@ -22,18 +23,19 @@ export class GameRuntime {
 
   constructor(readonly world: WorldData, snapshot?: GameRuntimeSnapshot) {
     this.session = snapshot
-      ? GameSession.restore(snapshot.state, world)
+      ? GameSession.restore(snapshot.state, world, config.simulationSpeed)
       : GameSession.create({
         scenarioId: config.scenarioId, theater: 'global', startDate: '1 Sep 1939',
         playerCountryId: 0, sandbox: false,
-      }, world);
+      }, world, config.simulationSpeed);
     if (snapshot) {
-      for (const [accountId, countryId] of snapshot.seats) {
+      for (const [accountId, countryId, username] of snapshot.seats) {
         if (!accountId || this.seatsByAccount.has(accountId) || !this.session.state.countries[countryId] || this.accountsByCountry.has(countryId)) {
           throw new Error('Persisted country assignments are invalid.');
         }
         this.seatsByAccount.set(accountId, countryId);
         this.accountsByCountry.set(countryId, accountId);
+        if (typeof username === 'string' && username) this.usernamesByCountry.set(countryId, username);
       }
     }
   }
@@ -70,11 +72,13 @@ export class GameRuntime {
     };
   }
 
-  join(accountId: string, countryId: number): { ok: true; countryId: number } | { ok: false; reason: string } {
+  join(accountId: string, countryId: number, username?: string): { ok: true; countryId: number } | { ok: false; reason: string } {
     const existing = this.seatsByAccount.get(accountId);
-    if (existing !== undefined) return existing === countryId
-      ? { ok: true, countryId: existing }
-      : { ok: false, reason: 'This account is already permanently assigned.' };
+    if (existing !== undefined) {
+      if (existing !== countryId) return { ok: false, reason: 'This account is already permanently assigned.' };
+      if (username) this.usernamesByCountry.set(countryId, username);
+      return { ok: true, countryId };
+    }
     if (!this.session.diagnostics.eligibleCountryIds.includes(countryId)) {
       return { ok: false, reason: 'Country is not eligible for play.' };
     }
@@ -84,30 +88,60 @@ export class GameRuntime {
     if (this.accountsByCountry.has(countryId)) return { ok: false, reason: 'Country is already claimed.' };
     this.seatsByAccount.set(accountId, countryId);
     this.accountsByCountry.set(countryId, accountId);
+    if (username) this.usernamesByCountry.set(countryId, username);
     this.session.claimCountry(countryId);
     return { ok: true, countryId };
   }
 
   seat(accountId: string): number | null { return this.seatsByAccount.get(accountId) ?? null; }
-  snapshot(): GameRuntimeSnapshot {
-    return { version: 2, state: this.session.snapshot(), seats: [...this.seatsByAccount.entries()] };
+  seatsWithoutUsernames(): string[] {
+    return [...this.seatsByAccount].filter(([, countryId]) => !this.usernamesByCountry.has(countryId))
+      .map(([accountId]) => accountId);
   }
-  projection(countryId: number, simulationSpeedMultiplier = 1, debugProduction = false): PlayerProjection {
+
+  backfillSeatUsernames(usernames: readonly { accountId: string; username: string }[]): boolean {
+    let updated = false;
+    for (const { accountId, username } of usernames) {
+      const countryId = this.seatsByAccount.get(accountId);
+      if (countryId === undefined || this.usernamesByCountry.has(countryId)) continue;
+      this.usernamesByCountry.set(countryId, username);
+      updated = true;
+    }
+    return updated;
+  }
+
+  snapshot(): GameRuntimeSnapshot {
+    const seats: GameRuntimeSnapshot['seats'] = [...this.seatsByAccount].map(([accountId, countryId]) => {
+      const username = this.usernamesByCountry.get(countryId);
+      return username ? [accountId, countryId, username] : [accountId, countryId];
+    });
+    return { version: 2, state: this.session.snapshot(), seats };
+  }
+  projection(countryId: number, simulationSpeedMultiplier = this.session.campaignMultiplier, debugProduction = false): PlayerProjection {
     const gameHoursPerRealSecond = SIMULATION_TICK_HOURS * 1_000 / SIMULATION_INTERVAL_MS
       * simulationSpeedMultiplier;
-    return projectFor(this.session.state, this.world, this.session.graph, countryId,
-      gameHoursPerRealSecond, Date.now(), debugProduction);
+    const projection = projectFor(this.session.state, this.world, this.session.graph, countryId,
+      gameHoursPerRealSecond, Date.now(), debugProduction,
+      simulationSpeedMultiplier === this.session.campaignMultiplier ? this.session.simulationSpeeds : undefined);
+    for (const [id, username] of this.usernamesByCountry) {
+      const country = projection.countries[id];
+      if (country?.controller === 'player') country.username = username;
+    }
+    return projection;
   }
 
   command(countryId: number, payload: CommandPayload) {
-    if ((payload.type === 'moveArmy' || payload.type === 'splitArmy' || payload.type === 'retreatArmy')
-      && (payload.x < 0 || payload.x > this.world.width || payload.z < 0 || payload.z > this.world.height)) {
+    if ((payload.type === 'moveArmy' || payload.type === 'retreatArmy'
+      || (payload.type === 'splitArmy' && !payload.attackTarget))
+      && (payload.x === undefined || payload.z === undefined
+        || payload.x < 0 || payload.x > this.world.width || payload.z < 0 || payload.z > this.world.height)) {
       return { ok: false, reason: 'Target is outside the world.' };
     }
-    if (payload.type === 'attackArmy' && payload.target.kind === 'province'
-      && payload.target.x !== undefined && payload.target.z !== undefined
-      && (payload.target.x < 0 || payload.target.x > this.world.width
-        || payload.target.z < 0 || payload.target.z > this.world.height)) {
+    const attackTarget = payload.type === 'attackArmy' ? payload.target
+      : payload.type === 'splitArmy' ? payload.attackTarget : undefined;
+    if (attackTarget?.kind === 'province' && attackTarget.x !== undefined && attackTarget.z !== undefined
+      && (attackTarget.x < 0 || attackTarget.x > this.world.width
+        || attackTarget.z < 0 || attackTarget.z > this.world.height)) {
       return { ok: false, reason: 'Target is outside the world.' };
     }
     if (payload.type === 'strike'
@@ -177,6 +211,7 @@ export class GameRuntime {
     const country = this.session.state.countries[countryId];
     if (!country) return { ok: false, message: `Country ${countryId} does not exist.` };
     if (!Number.isFinite(amount) || amount <= 0) return { ok: false, message: 'Amount must be positive.' };
+    if (!fitsStockpile(country, resource, amount)) return { ok: false, message: `Not enough ${resource} storage.` };
     country.stockpile[resource] += amount;
     return { ok: true, message: `Added ${amount.toLocaleString()} ${resource} to ${country.name} (${countryId}).` };
   }
@@ -185,5 +220,5 @@ export class GameRuntime {
 export interface GameRuntimeSnapshot {
   version: 2;
   state: GameState;
-  seats: Array<[accountId: string, countryId: number]>;
+  seats: Array<[accountId: string, countryId: number, username?: string]>;
 }

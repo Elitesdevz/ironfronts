@@ -2,6 +2,7 @@ import {
   edgeIdBetween, edgePolyline, findPath, movementEdgeAllowed, nearestNode,
   type GameState, type LandGraph, type WorldData
 } from '@ironfronts/game-core';
+import { wrappedDeltaX } from '../../../src/game/geometry';
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
 
@@ -32,6 +33,7 @@ export function orderRouteForClient(
   armyX: number, armyZ: number,
   occupied?: { edgeId?: number; from: number; to: number; distanceAlongEdge?: number } | null,
   returnAnchor?: { x: number; z: number },
+  startNode?: number,
 ): Array<{ x: number; z: number }> | null {
   if (!order.path.length && !order.seaDestination && !returnAnchor) return null;
   if (!('edges' in graph)) return [
@@ -41,19 +43,18 @@ export function orderRouteForClient(
     ...(order.seaDestination ? [{ x: order.seaDestination.x, z: order.seaDestination.z }] : []),
   ];
   const route = [{ x: armyX, z: armyZ }, ...(returnAnchor ? [returnAnchor] : [])];
-  let from = occupied?.from ?? nearestNode(graph,
+  let from = startNode ?? nearestNode(graph,
     returnAnchor?.x ?? armyX, returnAnchor?.z ?? armyZ, 0.1);
-  for (const to of order.path) {
-    const firstOccupied = occupied && route.length === 1;
-    const edgeId = firstOccupied
-      ? (occupied.edgeId ?? edgeIdBetween(graph, occupied.from, occupied.to))
-      : edgeIdBetween(graph, from, to);
-    if (edgeId >= 0) {
-      const edge = graph.edges[edgeId];
+  for (const [index, to] of order.path.entries()) {
+    const firstOccupied = occupied && index === 0 && (to === occupied.from || to === occupied.to);
+    const edgeId = graph.seaAdjacency[from]?.includes(to) ? -1 : firstOccupied
+      ? (occupied.edgeId ?? edgeIdBetween(graph, occupied.from, occupied.to)) : edgeIdBetween(graph, from, to);
+    const edge = graph.edges[edgeId];
+    if (edge) {
       const start = to === edge.to ? edge.from : edge.to;
       const rawProgress = firstOccupied ? (occupied.distanceAlongEdge ?? 0) : 0;
       const progress = firstOccupied && occupied.from !== start ? edge.length - rawProgress : rawProgress;
-      const end = order.path[order.path.length - 1] === to
+      const end = index === order.path.length - 1
         && order.roadDestination?.edgeId === edgeId
         ? (start === order.roadDestination.from
           ? order.roadDestination.distanceAlongEdge
@@ -64,6 +65,43 @@ export function orderRouteForClient(
   }
   if (order.seaDestination) route.push({ x: order.seaDestination.x, z: order.seaDestination.z });
   return route;
+}
+
+/** Drop redundant centerline samples within five hundredths of a world unit.
+ * Unwrap first so crossing the seam cannot turn a bend into a long chord. */
+export function compactOrderPolyline(points: Array<{ x: number; z: number }>, width: number): typeof points {
+  if (points.length <= 2) return points;
+  const xs = new Float64Array(points.length);
+  xs[0] = points[0].x;
+  for (let i = 1; i < points.length; i++) xs[i] = xs[i - 1] + wrappedDeltaX(points[i - 1].x, points[i].x, width);
+  const retained = new Uint8Array(points.length);
+  const stack: Array<[number, number]> = [[0, points.length - 1]];
+  while (stack.length) {
+    const [start, end] = stack.pop()!;
+    retained[start] = retained[end] = 1;
+    if (end - start < 2) continue;
+    const dx = xs[end] - xs[start];
+    const dz = points[end].z - points[start].z;
+    if (Math.abs(dx) >= width / 2) {
+      const middle = Math.floor((start + end) / 2);
+      stack.push([start, middle], [middle, end]);
+      continue;
+    }
+    const lengthSq = dx * dx + dz * dz;
+    let split = -1;
+    let maxError = 0.05 ** 2;
+    for (let i = start + 1; i < end; i++) {
+      const x = xs[i] - xs[start];
+      const z = points[i].z - points[start].z;
+      const t = lengthSq > 0 ? Math.max(0, Math.min(1, (x * dx + z * dz) / lengthSq)) : 0;
+      const error = (x - dx * t) ** 2 + (z - dz * t) ** 2;
+      if (error <= maxError) continue;
+      split = i;
+      maxError = error;
+    }
+    if (split >= 0) stack.push([start, split], [split, end]);
+  }
+  return points.filter((_, index) => retained[index]);
 }
 
 /**
@@ -101,10 +139,11 @@ export function roadRouteForClient(
 ): Array<{ edgeId: number; from: number; to: number; startDistance: number; endDistance?: number }> | null {
   if (!order.path.length) return null;
   const route: Array<{ edgeId: number; from: number; to: number; startDistance: number; endDistance?: number }> = [];
-  let from = occupied?.from ?? startNode;
+  let from = startNode;
   for (let i = 0; i < order.path.length; i += 1) {
     const to = order.path[i];
-    const firstOccupied = i === 0 && occupied;
+    if (graph.seaAdjacency[from]?.includes(to)) return null;
+    const firstOccupied = i === 0 && occupied && (to === occupied.from || to === occupied.to);
     const edgeId = firstOccupied
       ? (occupied.edgeId ?? edgeIdBetween(graph, occupied.from, occupied.to))
       : edgeIdBetween(graph, from, to);

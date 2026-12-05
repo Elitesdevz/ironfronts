@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
-  aggregateTroopStat, armyActivityLabel, roundDisplayedHp, summarizeBattleFronts,
+  aggregateTroopStat, armyActivityLabel, roundDisplayedHp, summarizeBattleFronts, topCombatProfileRows,
 } from '../../../src/ui/army-presentation';
 import { supplyTooltip } from '../../../src/ui/army';
 
 describe('selected army presentation', () => {
   it('explains one supply reserve, refill shortfalls, and the active penalty', () => {
     const tooltip = supplyTooltip({ capacity: 100, current: 40, connected: true,
-      refillMultiplier: 0.6, shortfalls: ['food', 'oil'], effectiveness: 0.75, depletionPerHour: 2 });
+      refillMultiplier: 0.6, shortfalls: ['food', 'oil'], effectiveness: 0.75, depletionPerHour: 2 }, 10);
     expect(tooltip.title).toBe('Supply 40 / 100 (40%)');
     expect(tooltip.children).toEqual(expect.arrayContaining([
-      expect.objectContaining({ label: 'Refill', value: '+60 / game h' }),
+      expect.objectContaining({ label: 'Refill', value: '+600 /h' }),
       expect.objectContaining({ label: 'Country shortfalls', value: 'food, oil (−40% refill)' }),
       expect.objectContaining({ value: '75%' }),
       expect.objectContaining({ label: 'Damage taken', value: '133%' }),
@@ -92,12 +92,23 @@ describe('selected army presentation', () => {
     expect(roundDisplayedHp(21.4)).toBe(21);
   });
 
-  it('shows all five target classes with attack and defence columns', async () => {
-    const source = await import('node:fs/promises').then((fs) => fs.readFile(
-      new URL('../../../src/ui/army.ts', import.meta.url), 'utf8',
-    ));
-    for (const label of ['Unarmored','Light armor','Heavy armor','Surface ship','Submarine']) expect(source).toContain(label);
-    expect(source).toContain("'Attack'");
-    expect(source).toContain("'Defence'");
+  it('shows the three classes with the highest attack or defense rates', () => {
+    expect(topCombatProfileRows({
+      attack: { soft: 5, light: 20, heavy: 8, ship: 70, submarine: 12 },
+      defense: { soft: 90, light: 21, heavy: 50, ship: 1, submarine: 12 },
+    })).toEqual([
+      { label: 'Unarmored', attack: 5, defense: 90 },
+      { label: 'Surface ship', attack: 70, defense: 1 },
+      { label: 'Heavy armor', attack: 8, defense: 50 },
+    ]);
+  });
+
+  it('keeps three placeholder rows without exposing an unidentified army’s profile', () => {
+    expect(topCombatProfileRows({
+      identified: false,
+      attack: { soft: 0, light: 0, heavy: 0, ship: 1, submarine: 2 },
+    })).toEqual(['Unarmored', 'Light armor', 'Heavy armor'].map((label) => ({
+      label, attack: undefined, defense: undefined,
+    })));
   });
 });

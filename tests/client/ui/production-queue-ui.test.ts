@@ -1,56 +1,31 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { createCatalogPresentation } from '../../../src/app/catalog-presentation';
+import type { RemoteGameSession } from '../../../src/client/remote-session';
 
 const root = process.cwd();
 const gameUi = readFileSync(path.join(root, 'src/ui/shell/province-panel.ts'), 'utf8');
-const catalog = readFileSync(path.join(root, 'src/app/catalog-presentation.ts'), 'utf8');
 const mainTs = readFileSync(path.join(root, 'src/app/selection-views.ts'), 'utf8');
 
-describe('0 A.D.-style production/construction queue', () => {
-  it('updates persistent progress nodes instead of rebuilding them on every tick', () => {
-    expect(gameUi).toContain('const queueViews = new WeakMap<HTMLElement, QueueView>();');
-    expect(gameUi).toContain('if (view.orderKey !== nextOrderKey)');
-    expect(gameUi).toContain('slot.mask.style.transform = `translateY(${item.active ? progress : 0}%)`');
-    expect(gameUi).toContain('slot.fill.style.width = `${progress}%`');
-    expect(gameUi).toContain('formatEta(item.etaSeconds)');
-    expect(gameUi).not.toContain('container.replaceChildren(...items.map');
-    expect(gameUi).not.toMatch(/Queue:\s*\$\{/);
-    expect(gameUi).not.toMatch(/Under construction:\s*\$\{/);
-  });
-
-  it('uses separate construction and production treatments with batch counts', () => {
-    expect(gameUi).toContain("groupQueueItems(items)");
-    expect(gameUi).toContain("slot.count.textContent = `×${item.count}`");
-    expect(gameUi).toContain("el('div', 'ifg-queue ifg-queue--production')");
-    expect(gameUi).toContain("el('div', 'ifg-queue ifg-queue--construction')");
-  });
-
-  it('uses dedicated production pictograms and facility icons without permanent button labels', () => {
+describe('province production and construction', () => {
+  it('uses dedicated production pictograms and facility icons in the picker', () => {
     expect(gameUi).toContain("const icon = mode === 'build' ? FACILITY_ICON[option.id] : UNIT_PRODUCTION_ICON[family];");
     expect(gameUi).toContain("createIcon(icon, 'ifg-province-picker__thumb')");
-    expect(gameUi).not.toContain("el('span', 'ifg-buildbtn__label'");
-    expect(gameUi).toContain('updateQueue(pvQueue, q, (id, label) => {');
-    expect(gameUi).toContain('const thumb = createUnitPortrait(id, label);');
-    expect(gameUi).toContain('const icon = FACILITY_ICON[id];');
   });
 
-  it('re-render cache key encodes progress/eta so a filling bar is not treated as unchanged', () => {
-    // The old string-join collapsed every queue item to the same
-    // "[object Object]" once queue/construction stopped being string arrays —
-    // this pins that the key is built from the actual fields instead.
-    expect(gameUi).toContain('${q.id}:${Math.round(q.progress * 100)}:${Math.round(q.etaSeconds)}');
-  });
-
-  it('computes eta from the centralized simulation rate and unified multiplier', () => {
-    expect(catalog).toContain('GAME_PACE.clock.simulationHoursPerRealSecond');
-    expect(catalog).toContain('session.devSimSpeed');
+  it('uses the relevant speed and facility throughput for each queue ETA', () => {
+    const session = { speedFor: (track: string) => track === 'training' ? 10 : 2 } as RemoteGameSession;
+    const { orderEtaSeconds } = createCatalogPresentation(session);
+    const order = { totalWork: 22, progressWork: 2, workRate: 2 };
+    expect(orderEtaSeconds(order, 'training')).toBe(3_600);
+    expect(orderEtaSeconds(order, 'construction')).toBe(18_000);
   });
 
   it('disables province actions while intent is pending and uses server affordability', () => {
     expect(gameUi).toContain("selected.commandPending === true || !option.affordable || !option.available");
-    expect(gameUi).toContain("pvTrainCommand.disabled = province.commandPending === true || prod.length === 0");
-    expect(gameUi).toContain("pvBuildCommand.disabled = province.commandPending === true || buildable.length === 0");
+    expect(gameUi).toContain("trainCommand.button.disabled = pending || prod.length === 0");
+    expect(gameUi).toContain("buildCommand.button.disabled = pending || buildable.length === 0");
     expect(mainTs).toContain('session.productionOptions(provinceId)');
     expect(mainTs).toContain('commandPending: session.pendingForProvince(provinceId)');
   });

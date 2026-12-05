@@ -2,15 +2,8 @@
  * Unit portrait cards.
  *
  * Two committed layers, raster wins:
- *  - painterly PNG portraits provided by the project owner under
- *    `assets/units/<id>.png` (see CREDITS.md), bundled by Vite;
- *  - original WW2-style vector portraits authored for Ironfronts, inlined as
- *    SVG, used for any roster id with no PNG and as the generic fallback.
- *
- * Keyed by the six real roster ids in `game/units/unit-catalog.ts`, with a
- * generic fallback — deliberately no portraits for unit families the roster
- * cannot build yet (militia, motorised, mechanised, paratroopers …), so the
- * panel never advertises a unit that does not exist.
+ *  - painted PNG portraits under `assets/units/<id>.png`;
+ *  - SVG portraits and a generic fallback for unit IDs without painted art.
  */
 
 const raw = import.meta.glob('./assets/units/*.svg', {
@@ -19,10 +12,6 @@ const raw = import.meta.glob('./assets/units/*.svg', {
 
 const portrait = (stem: string): string => raw[`./assets/units/${stem}.svg`];
 
-// Committed painterly raster portraits (hand-provided by the project owner,
-// downscaled — see CREDITS.md). These are real shipped art, so the
-// glob deliberately DOES pull them into the bundle; when one exists for a unit
-// id it replaces the inline SVG in every build. Ids with no raster keep the SVG.
 const rasterUrls = import.meta.glob('./assets/units/*.png', {
   eager: true, query: '?url', import: 'default',
 }) as Record<string, string>;
@@ -30,25 +19,12 @@ const rasterUrls = import.meta.glob('./assets/units/*.png', {
 const rasterPortrait = (stem: string): string | undefined => rasterUrls[`./assets/units/${stem}.png`];
 export const unitFamilyId = (typeId: string): string => typeId.replace(/-l[2-8]$/, '');
 
-const PORTRAIT_BY_TYPE: Readonly<Record<string, string>> = {
-  militia: portrait('militia'),
-  battleship: portrait('battleship'),
-  destroyer: portrait('battleship'),
-  submarine: portrait('submarine'),
-  transport: portrait('transport'),
-  infantry: portrait('infantry'),
-  'armored-car': portrait('armored-car'),
-  'light-tank': portrait('light-tank'),
-  'medium-tank': portrait('medium-tank'),
-  artillery: portrait('artillery'),
-};
-
 /** One-line role note per unit family, shown in the portrait-card tooltip. */
 export const UNIT_ROLE_NOTE: Readonly<Record<string, string>> = {
-  militia: 'Territorial infantry: camouflage equals technology level. Revealed by armored cars with sufficient reveal level, or for one game hour after firing.',
+  militia: 'Territorial infantry. Camouflage equals technology level. Armored cars with sufficient reveal level can detect it. Firing temporarily reveals its position.',
   battleship: 'Heavy surface ship with ranged artillery. Strong against destroyers, vulnerable to submarines.',
   destroyer: 'Fast surface escort: reveal level equals technology level. Detects submarines within its vision radius and counters them with depth charges.',
-  submarine: 'Concealed torpedo vessel. Holds fire until ordered to attack; returns fire when attacked. Firing reveals it for one game hour.',
+  submarine: 'Concealed torpedo vessel. Holds fire until ordered to attack and returns fire when attacked. Firing temporarily reveals its position.',
   transport: 'Fragile convoy carrying land troops. Hull strength and defensive firepower scale with Naval Logistics level.',
   infantry: 'Cheap line infantry — slow, cheap to replace, holds ground and digs in.',
   'armored-car': 'Fast recon — wide view range, light gun, screens the advance.',
@@ -58,7 +34,7 @@ export const UNIT_ROLE_NOTE: Readonly<Record<string, string>> = {
 };
 
 export function unitPortraitMarkup(typeId: string): string {
-  return PORTRAIT_BY_TYPE[unitFamilyId(typeId)] ?? portrait('_fallback');
+  return portrait(unitFamilyId(typeId)) ?? portrait('_fallback');
 }
 
 /**

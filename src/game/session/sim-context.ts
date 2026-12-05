@@ -16,4 +16,5 @@ export interface SimContext {
   readonly state: GameState;
   readonly graph: LandGraph;
   readonly world: WorldData;
+  readonly wallTimeMs?: number;
 }

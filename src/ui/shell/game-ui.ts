@@ -12,7 +12,8 @@
 
 import '../game-ui.css';
 import { renderSelectedArmyPanel } from '../army';
-import { createFlag } from '../flags';
+import { formatDamageRate } from '../combat-format';
+import { createCountryFlag } from '../flags';
 import { createIcon, type IconName } from '../icons';
 import { createDiplomacyPanel } from '../diplomacy-panel';
 import { createTradePanel } from '../trade-panel';
@@ -20,15 +21,17 @@ import { buildNotification } from '../notifications';
 import { bindTooltip } from '../tooltip';
 import { createCatalogDossier } from '../catalog-dossier';
 import type {
-  MapMode, NavId, StrategicUiState, UiStore
+  MapMode, StrategicUiState, UiStore
 } from '../ui-state';
 
 // Backdrop art for the technology panel, one per branch (see technologyArtworkKey
 import type { GameUiActions, GameUiHandle } from './actions';
-import { el, numberFormat } from './dom';
+import { el, formatEta, numberFormat } from './dom';
+import { realSecondsForHours } from '../../game/session/simulation-speeds';
 import { createProvincePanel } from './province-panel';
 import { createSettingsOverlay } from './settings-overlay';
 import { createTechnologyPanel } from './technology-panel';
+import { createCommandDock } from './command-dock';
 
 export type { GameUiActions, GameUiHandle } from './actions';
 
@@ -39,21 +42,11 @@ const MAP_MODES: ReadonlyArray<{ mode: MapMode; label: string; icon: IconName }>
   { mode: 'clear', label: 'Terrain', icon: 'mode-terrain' },
 ];
 
-// Only near-term-meaningful sections. A finished game should not advertise a
-// wall of unavailable systems; the rest arrive with their subsystems.
-const DOCK_SECTIONS: ReadonlyArray<{ id: NavId; label: string; icon: IconName }> = [
-  { id: 'research', label: 'Technology', icon: 'objectives' },
-  { id: 'diplomacy', label: 'Diplomacy', icon: 'diplomacy' },
-  { id: 'trade', label: 'Trade', icon: 'trade' },
-  { id: 'economy', label: 'Economy', icon: 'economy' },
-  { id: 'events', label: 'Objectives', icon: 'objectives' },
-];
-
 
 export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandle {
   const root = el('div', 'ifg');
   root.hidden = true;
-  const dossier = createCatalogDossier((id) => actions.unitInfo?.(id), (id) => actions.buildingInfo?.(id));
+  const dossier = createCatalogDossier((id) => actions.unitInfo?.(id), (id) => actions.buildingInfo?.(id), actions.simulationSpeed);
 
   const mapControls = el('nav', 'ifg-map-controls');
   mapControls.setAttribute('aria-label', 'Map controls');
@@ -128,31 +121,7 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
 
   topbar.append(countryBlock, resourceStrip, weatherChip, clockBlock, systemButton);
 
-  // ---------------- floating command dock (top-left, short) ----------------
-  const dock = el('nav', 'ifg-dock');
-  dock.setAttribute('aria-label', 'Command');
-
-  const dockButtons = new Map<NavId, HTMLButtonElement>();
-  for (const section of DOCK_SECTIONS) {
-    const b = el('button', 'ifg-dock__btn');
-    b.type = 'button';
-    const available = section.id === 'research' || section.id === 'diplomacy' || section.id === 'trade';
-    b.disabled = !available;
-    b.dataset.nav = section.id;
-    b.title = `${section.label} — not available yet`;
-    b.setAttribute('aria-label', `${section.label} (not available yet)`);
-    if (available) {
-      b.title = section.label;
-      b.setAttribute('aria-label', section.label);
-      b.setAttribute('aria-controls', section.id === 'research' ? 'ifg-technology-panel'
-        : section.id === 'trade' ? 'ifg-trade-panel' : 'ifg-diplomacy-panel');
-      b.setAttribute('aria-expanded', 'false');
-    }
-    b.append(createIcon(section.icon), el('span', 'ifg-dock__tip', section.label));
-    b.addEventListener('click', () => actions.navSelect(section.id));
-    dockButtons.set(section.id, b);
-  }
-  dock.append(...dockButtons.values());
+  const dock = createCommandDock(actions.navSelect);
 
   const diplomacyPanel = createDiplomacyPanel({
     close: () => actions.navSelect('diplomacy'),
@@ -205,8 +174,8 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
 
   const settings = createSettingsOverlay(actions);
 
-  root.append(topbar, dock, diplomacyPanel.element, tradePanel.element, technologyPanel.element,
-    modeCluster, notifyStack, provincePanel.commands, provincePanel.card, armyCard,
+  root.append(topbar, dock.element, diplomacyPanel.element, tradePanel.element, technologyPanel.element,
+    modeCluster, notifyStack, provincePanel.selection, armyCard,
     provincePanel.picker, dossier.element, settings.element);
   document.body.append(root);
 
@@ -238,40 +207,15 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
   let armyKey = '';
   let flagKey = '';
   let weatherKey = '';
-  let renderedSidePanel: StrategicUiState['activeSidePanel'] = null;
 
   const render = (state: StrategicUiState): void => {
+    dossier.refreshSpeed();
     root.hidden = state.phase !== 'in-game';
     root.dataset.phase = state.phase;
-    const diplomacyOpen = state.activeSidePanel === 'diplomacy';
-    const diplomacyDockButton = dockButtons.get('diplomacy');
-    if (diplomacyDockButton) {
-      diplomacyDockButton.classList.toggle('is-on', diplomacyOpen);
-      diplomacyDockButton.setAttribute('aria-expanded', String(diplomacyOpen));
-      diplomacyDockButton.setAttribute('aria-pressed', String(diplomacyOpen));
-    }
-    diplomacyPanel.render(diplomacyOpen, state.diplomacy);
-    const tradeOpen = state.activeSidePanel === 'trade';
-    const tradeDockButton = dockButtons.get('trade');
-    if (tradeDockButton) {
-      tradeDockButton.classList.toggle('is-on', tradeOpen);
-      tradeDockButton.setAttribute('aria-expanded', String(tradeOpen));
-      tradeDockButton.setAttribute('aria-pressed', String(tradeOpen));
-    }
-    tradePanel.render(tradeOpen, state.resources, state.market.busy, state.market.feedback);
+    diplomacyPanel.render(state.activeSidePanel === 'diplomacy', state.diplomacy);
+    tradePanel.render(state.activeSidePanel === 'trade', state.resources, state.market.busy, state.market.feedback);
     technologyPanel.render(state);
-    if (renderedSidePanel === 'diplomacy' && state.activeSidePanel === null) {
-      diplomacyDockButton?.focus({ preventScroll: true });
-    }
-    if (renderedSidePanel === 'trade' && state.activeSidePanel === null) {
-      tradeDockButton?.focus({ preventScroll: true });
-    }
-    renderedSidePanel = state.activeSidePanel;
-    for (const [id, button] of dockButtons) {
-      const on = id === state.activeSidePanel;
-      button.classList.toggle('is-on', on);
-      button.setAttribute('aria-pressed', String(on));
-    }
+    dock.render(state.activeSidePanel);
 
     // `.brand { display:flex }` beats [hidden]; override inline, re-asserted so
     // it outlasts the menu launch transition.
@@ -281,10 +225,10 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
     // Country identity — real flag, colour standard only as fallback.
     const pc = state.playerCountry;
     countryName.textContent = pc ? pc.name : 'Unassigned Command';
-    const nextFlagKey = `${pc?.name ?? ''}|${pc?.color ?? ''}`;
+    const nextFlagKey = `${pc?.name ?? ''}|${pc?.color ?? ''}|${pc?.username ?? ''}`;
     if (nextFlagKey !== flagKey) {
       flagKey = nextFlagKey;
-      const nextFlag = createFlag(pc?.name ?? null, pc?.color ?? '#8a8f88', 'command');
+      const nextFlag = createCountryFlag(pc?.name ?? null, pc?.color ?? '#8a8f88', 'command', pc?.username);
       flagHost.replaceWith(nextFlag);
       nextFlag.classList.add('ifg-topbar__flag');
       flagHost = nextFlag;
@@ -317,7 +261,7 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
         stack.append(el('b', 'ifg-res__value', ''), el('i', 'ifg-res__rate', ''));
         chip.append(stack);
         bindTooltip(chip, () => {
-          const current = state.resources.find((resource) => resource.id === line.id);
+          const current = store.get().resources.find((resource) => resource.id === line.id);
           if (!current || current.value === null) return null;
           const percent = Math.round((current.coverage ?? 1) * 100);
           const pressure = Number((current.shortageSeverity ?? 0).toFixed(1));
@@ -325,6 +269,9 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
             title: current.label,
             description: RESOURCE_DESCRIPTION[current.id],
             children: [
+              ...(current.stockpileCap === undefined ? [] : [{
+                label: 'Storage', value: `${numberFormat.format(current.value)} / ${numberFormat.format(current.stockpileCap)}`,
+              }]),
               { label: 'Production', value: `${current.production ?? 0} /h` },
               { label: 'Upkeep demand', value: `${current.upkeep ?? 0} /h`, content: {
                 title: `${current.label} demand`,
@@ -332,14 +279,14 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
               } },
               { label: 'Net', value: `${(current.delta ?? 0) >= 0 ? '+' : ''}${current.delta ?? 0} /h` },
               { label: 'Coverage', value: `${percent}%` },
-              { label: 'Reserve horizon', value: current.reserveHours == null ? 'Stable' : `${current.reserveHours.toFixed(1)} h` },
+              { label: 'Reserve horizon', value: current.reserveHours == null ? 'Stable' : formatEta(current.reserveHours * 3_600) },
               { label: 'Pressure', value: `${pressure}%`, content: {
                 title: `${current.label} shortage pressure`,
                 description: pressure > 0 ? 'Unit penalties grow from catalog-defined curves.' : 'No active shortage penalty.',
                 children: [
                   { label: 'Trend', value: percent < 100 ? 'Rising' : pressure > 0 ? 'Recovering' : 'Stable' },
-                  { label: 'Zero-supply collapse', value: '24 h' },
-                  { label: 'Full recovery', value: '12 h' },
+                  { label: 'Zero-supply collapse', value: formatEta(realSecondsForHours(24, actions.simulationSpeed?.('resources') ?? 1)) },
+                  { label: 'Full recovery', value: formatEta(realSecondsForHours(12, actions.simulationSpeed?.('resources') ?? 1)) },
                 ],
               } },
             ],
@@ -357,7 +304,7 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
       chip.classList.toggle('is-demo', Boolean(line.demo));
       chip.querySelector('.ifg-res__value')!.textContent =
         pending ? '--' : numberFormat.format(line.value as number);
-      // Income rate, per game hour. `null`/undefined = no rate model for this
+      // Income rate per real hour. `null`/undefined = no rate model for this
       // resource yet (blank); a number (incl. 0) is authoritative.
       const rateEl = chip.querySelector<HTMLElement>('.ifg-res__rate')!;
       const rate = line.delta;
@@ -374,7 +321,7 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
       chip.dataset.summary = pending
         ? `${line.label} — economy not implemented yet`
         : `${line.label}${line.demo ? ' (demo)' : ''}${
-          rate === null || rate === undefined ? '' : ` · ${Number(rate.toFixed(1))} per game hour`}${
+          rate === null || rate === undefined ? '' : ` · ${Number(rate.toFixed(1))} per real hour`}${
           description ? ` — ${description}` : ''}`;
     }
 
@@ -424,22 +371,26 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
     // rebuilt the whole panel (portraits included) on every one of those.
     const nextArmyKey = showArmy && army ? [
       army.id, army.name, army.identified, army.combat, army.targetingMode ?? '', army.activity,
+      army.ownerUsername,
       army.activityKind ?? '', Math.floor((army.activityProgress ?? 0) * 20),
       Math.round(army.activityDurationSeconds ?? 0),
+      army.speed, army.combatSpeed, army.resourceSpeed, Math.round(army.supply?.current ?? 0), army.supply?.connected,
       Math.round((army.health ?? 0) * 100), Math.round((army.strength ?? 0) * 100),
       Math.round(army.hp ?? 0), Math.round(army.maxHp ?? 0),
       army.unitCount, army.canMove, army.moveDisabledReason ?? '', army.canAttack, army.canRetreat,
       army.canSplit, army.canStop, JSON.stringify(army.upgradeQuote), army.upgrading,
       army.legalRetreatExits?.length ?? 0,
       army.artillery?.targetArmyId ?? '',
+      army.artillery?.outgoingDamagePerGameHour === undefined ? ''
+        : formatDamageRate(army.artillery.outgoingDamagePerGameHour * (army.combatSpeed ?? 1)),
+      Math.round(army.artillery?.targetHealth?.hp ?? -1), Math.round(army.artillery?.targetHealth?.maxHp ?? -1),
       (army.groups ?? []).map((g) => `${g.typeId}:${g.count}:${Math.round(g.health * 100)}`).join(','),
       (army.battleFronts ?? []).map((front) =>
-        `${front.id}:${Math.round(front.friendlyHp)}:${Math.round(front.enemyHp)}`).join(','),
+        `${front.id}:${Math.round(front.friendlyHp)}:${Math.round(front.enemyHp)}:${Math.round(front.estimatedRealSeconds ?? 0)}`).join(','),
     ].join('|') : '';
     if (nextArmyKey !== armyKey && !(army && armyCard.querySelector('.ifg-army-panel__name-input') && armyCard.dataset.armyId === army.id)) {
       armyKey = nextArmyKey;
       if (showArmy && army) {
-        armyCard.dataset.armyId = army.id;
         renderSelectedArmyPanel(armyCard, army, (command) => actions.armyCommand(command),
           (typeId) => dossier.openUnit(typeId), (name) => actions.renameArmy(army.id, name));
       }

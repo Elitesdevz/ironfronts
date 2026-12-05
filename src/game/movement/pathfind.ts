@@ -12,7 +12,14 @@ import type { LandGraph } from './graph';
 import { MinHeap } from './min-heap';
 import { wrappedDistance } from '../geometry';
 
-export type EdgeAllowed = (from: number, to: number) => boolean;
+/** Distances along the road, measured in the direction from `from` to `to`. */
+export interface RoadSegment {
+  readonly edgeId: number;
+  readonly startDistance: number;
+  readonly endDistance: number;
+}
+
+export type EdgeAllowed = (from: number, to: number, segment?: RoadSegment) => boolean;
 export type EdgeCost = (from: number, to: number, geometricCost: number) => number;
 
 export function findPath(

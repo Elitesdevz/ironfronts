@@ -5,13 +5,13 @@ import { describe, expect, it } from 'vitest';
 const bootstrap = readFileSync(path.join(process.cwd(), 'src/app/selection.ts'), 'utf8');
 
 describe('map attack targeting and Shift order queue', () => {
-  it('gives an enemy province centre priority over a co-located army marker', () => {
+  it('lets artillery choose an army at a province centre while other orders retain province targeting', () => {
     const helper = bootstrap.slice(
       bootstrap.indexOf('function attackOrderAt('),
       bootstrap.indexOf('function flashAttackTarget('),
     );
-    expect(helper.indexOf('pickProvinceCenterAt')).toBeGreaterThanOrEqual(0);
-    expect(helper.indexOf('pickProvinceCenterAt')).toBeLessThan(helper.indexOf('pickArmyAt'));
+    expect(helper).toMatch(/category === 'artillery'[\s\S]*kind: 'attackArmy'[\s\S]*pickProvinceCenterAt/);
+    expect(helper.indexOf('pickProvinceCenterAt')).toBeLessThan(helper.indexOf("if (targetArmyId) return"));
     expect(helper).toContain("kind: 'attackProvince', provinceId: centerProvinceId");
   });
 

@@ -10,6 +10,9 @@
  */
 
 import type { FrameRateCap, QualityLevel } from '../../graphics/quality';
+import { initialTechnologyLevels, TECHNOLOGY_BRANCHES, type TechnologyBranch } from '../../game/technology-branches';
+
+export type { TechnologyBranch } from '../../game/technology-branches';
 
 export type MapMode = 'balanced' | 'political' | 'diplomacy' | 'clear';
 
@@ -17,6 +20,7 @@ export type UiPhase = 'lobby' | 'loading' | 'in-game';
 
 export interface PlayerCountry {
   readonly name: string;
+  readonly username?: string;
   /** CSS colour string for the flag swatch. */
   readonly color: string;
 }
@@ -34,6 +38,7 @@ export interface ResourceLine {
   /** Per-tick change, when known. */
   readonly delta?: number | null;
   readonly production?: number;
+  readonly stockpileCap?: number;
   readonly upkeep?: number;
   readonly coverage?: number;
   readonly reserveHours?: number | null;
@@ -59,15 +64,12 @@ export interface WeatherState {
 
 /** One entry in a production or construction queue, 0 A.D.-style. */
 export interface QueueItem {
+  readonly orderId: string;
   readonly id: string;
   readonly label: string;
-  /** True only for the head order — the one actually advancing. */
-  readonly active: boolean;
-  /** 0..1, only meaningful when `active`. */
+  /** 0..1, for the head order. */
   readonly progress: number;
-  /** Estimated seconds of real time left at normal (1x) simulation speed,
-   *  only meaningful when `active`. A dev speed-up will finish sooner than
-   *  this reads — it is a normal-play estimate, not a live server countdown. */
+  /** Estimated real seconds left at the current simulation speed. */
   readonly etaSeconds: number;
 }
 
@@ -76,6 +78,7 @@ export interface SelectedProvince {
   readonly id: number;
   readonly name: string;
   readonly owner: string;
+  readonly ownerUsername?: string;
   readonly ownerColor: string;
   readonly terrain: string;
   readonly dailyProduction?: import('@ironfronts/protocol').ProvinceDailyProduction;
@@ -137,16 +140,22 @@ export type NavId =
   | 'diplomacy' | 'economy' | 'intelligence' | 'events' | 'trade';
 
 export type SidePanelId = 'diplomacy' | 'research' | 'trade';
-export type TechnologyBranch = 'infantry' | 'training' | 'hybrid' | 'armored' | 'navy';
 /** Tabs include future presentation-only services that have no server branch yet. */
-export type TechnologyCategory = TechnologyBranch | 'airforce';
+export type TechnologyCategory = Exclude<TechnologyBranch, 'battleship' | 'destroyer'> | 'airforce';
+
+interface TechnologyQuote {
+  readonly etaSeconds: number;
+  readonly cost: Partial<Record<'funds' | 'food' | 'metal' | 'oil', number>>;
+  readonly affordable: boolean;
+  readonly lockedReason?: string;
+}
 
 export interface TechnologyView {
   readonly levels: Record<TechnologyBranch, number>;
   readonly slots: ReadonlyArray<{ readonly branch: TechnologyBranch; readonly targetLevel: number; readonly progress: number; readonly etaSeconds: number } | null>;
-  readonly quotes: Record<TechnologyBranch, { readonly hours: number; readonly cost: Partial<Record<'funds' | 'food' | 'metal' | 'oil', number>>; readonly affordable: boolean; readonly lockedReason?: string }>;
+  readonly quotes: Record<TechnologyBranch, TechnologyQuote>;
   /** Complete level catalogue, so locked/future nodes still disclose price and duration. */
-  readonly levelQuotes: Record<TechnologyBranch, ReadonlyArray<{ readonly level: number; readonly hours: number; readonly cost: Partial<Record<'funds' | 'food' | 'metal' | 'oil', number>>; readonly affordable: boolean; readonly lockedReason?: string }>>;
+  readonly levelQuotes: Record<TechnologyBranch, ReadonlyArray<TechnologyQuote & { readonly level: number }>>;
   readonly pending?: boolean;
 }
 
@@ -254,6 +263,7 @@ export interface ArmyStackView {
   readonly id: string;
   readonly country: string;
   readonly countryColor: string;
+  readonly ownerUsername?: string;
   readonly name: string;
   readonly unitCount: number;
   /** 0..1 */
@@ -309,6 +319,8 @@ export interface ArmyStackView {
   readonly awaitingMoveTarget?: boolean;
   readonly targetingMode?: 'move' | 'attack' | 'retreat' | 'split' | null;
   readonly upgradeQuote?: import('../../../packages/protocol/src/index').ArmyUpgradeQuote;
+  readonly combatSpeed?: number;
+  readonly resourceSpeed?: number;
   readonly upgrading?: boolean;
   readonly canMove?: boolean;
   /** Specific explanation shown when movement is unavailable. */
@@ -348,6 +360,8 @@ export interface ArmyStackView {
   }>;
   readonly artillery?: {
     range: number; targetArmyId: string | null; manualTarget: boolean;
+    outgoingDamagePerGameHour?: number;
+    targetHealth?: { readonly hp: number; readonly maxHp: number };
   } | null;
 }
 
@@ -421,12 +435,12 @@ export function createInitialState(overrides: Partial<StrategicUiState> = {}): S
     debugEnabled: false,
     debugUnlockAvailable: false,
     technology: {
-      levels: { infantry: 1, training: 1, hybrid: 1, armored: 1, navy: 1 },
+      levels: initialTechnologyLevels(),
       slots: [null, null],
-      quotes: Object.fromEntries(['infantry', 'training', 'hybrid', 'armored', 'navy']
-        .map((id) => [id, { hours: 6, cost: {}, affordable: true }])) as TechnologyView['quotes'],
-      levelQuotes: Object.fromEntries(['infantry', 'training', 'hybrid', 'armored', 'navy']
-        .map((id) => [id, Array.from({ length: 8 }, (_, index) => ({ level: index + 1, hours: 6, cost: {}, affordable: true }))])) as unknown as TechnologyView['levelQuotes'],
+      quotes: Object.fromEntries(TECHNOLOGY_BRANCHES
+        .map((id) => [id, { etaSeconds: 21_600, cost: {}, affordable: true }])) as TechnologyView['quotes'],
+      levelQuotes: Object.fromEntries(TECHNOLOGY_BRANCHES
+        .map((id) => [id, Array.from({ length: 8 }, (_, index) => ({ level: index + 1, etaSeconds: 21_600, cost: {}, affordable: true }))])) as unknown as TechnologyView['levelQuotes'],
     },
     ...overrides,
   };

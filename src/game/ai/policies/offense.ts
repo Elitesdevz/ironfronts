@@ -1,3 +1,4 @@
+import { combatTimeHours } from '../../session/time';
 import type { SimContext } from '../../sim-context';
 import { applyCommand } from '../../commands';
 import type { ArmyStack } from '../../units/army';
@@ -7,6 +8,7 @@ import {
   CONTACT_RADIUS, combatStrength, provinceNode, strengthNear, type AiMemory, type Assessment
 } from '../assessment';
 import { availableStacks, requiredGarrison } from './defense';
+import { canAiEnterProvince } from '../invasion-policy';
 
 /** Move orders spent gathering the loose stacks in one pass. */
 const STAGING_ORDERS_PER_PASS = 2;
@@ -160,6 +162,7 @@ export function assault(session: SimContext, memory: AiMemory, situation: Assess
 
   const prey = situation.enemyArmies
     .filter((enemy) => combatStrength(enemy) * COMMIT_RATIO < strength)
+    .filter((enemy) => canAiEnterProvince(session, situation.countryId, session.world.provinceAt(enemy.x, enemy.z)))
     .map((enemy) => ({
       enemy, distance: wrappedDistance(spearhead.x, spearhead.z, enemy.x, enemy.z, width),
     }))
@@ -173,7 +176,7 @@ export function assault(session: SimContext, memory: AiMemory, situation: Assess
     if (done) return;
   }
 
-  const objectives = situation.enemyProvinces
+  const objectives = situation.invasionObjectives
     .map((province) => ({
       province,
       score: wrappedDistance(
@@ -222,7 +225,7 @@ export function strategicStrike(
 ): void {
   const country = session.state.countries[situation.countryId];
   if (!country || (country.warheads ?? 0) < 1) return;
-  const now = session.state.clock.gameTimeHours;
+  const now = combatTimeHours(session.state.clock);
   const last = memory.lastStrikeHours.get(situation.countryId);
   if (last !== undefined && now - last < STRIKE_COOLDOWN_HOURS) return;
   const sites = situation.provinces.filter(

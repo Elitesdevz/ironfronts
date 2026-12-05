@@ -1,3 +1,25 @@
+import type { ArmyStackView } from './ui-state';
+
+const DAMAGE_CLASSES = [
+  ['soft', 'Unarmored'],
+  ['light', 'Light armor'],
+  ['heavy', 'Heavy armor'],
+  ['ship', 'Surface ship'],
+  ['submarine', 'Submarine'],
+] as const;
+
+export function topCombatProfileRows(army: Pick<ArmyStackView, 'attack' | 'defense' | 'identified'>) {
+  const attack = army.identified === false ? undefined : army.attack;
+  const defense = army.identified === false ? undefined : army.defense;
+  return DAMAGE_CLASSES.map(([key, label]) => ({
+    label,
+    attack: attack?.[key],
+    defense: defense?.[key],
+  })).sort((a, b) => (
+    Math.max(b.attack ?? -1, b.defense ?? -1) - Math.max(a.attack ?? -1, a.defense ?? -1)
+  )).slice(0, 3);
+}
+
 export interface ArmyGroupStatSource {
   readonly typeId: string;
   readonly count: number;

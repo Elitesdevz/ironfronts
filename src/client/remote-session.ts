@@ -1,13 +1,14 @@
 import type {
-  CommandPayload, PlayerProjection, PresentationCatalogs, ProjectedArmy,
+  CommandPayload, PlayerProjection, PresentationCatalogs, ProjectedArmy, QueuedArmyOrder,
+  ProvinceQueueKind,
 } from '@ironfronts/protocol';
 import { GameConnection } from './game-connection';
 import type { GameClockReading } from './game-clock';
+import type { TechnologyBranch } from '../game/technology-branches';
 
 type BuildingId = 'barracks' | 'tankPlant' | 'ordnance' | 'missileSite' | 'industry';
 type PhysicalResource = 'food' | 'stone' | 'metal' | 'oil';
 type ArmyStance = 'attack' | 'attack-defend' | 'defend' | 'defend-retreat' | 'retreat';
-export type TechnologyBranch = 'infantry' | 'training' | 'hybrid' | 'armored' | 'navy';
 export type MarketResource = 'manpower' | 'food' | 'stone' | 'metal' | 'oil';
 export type ResourceKey = 'funds' | MarketResource;
 export interface TradeLeg { resource: ResourceKey; amount: number; }
@@ -20,6 +21,7 @@ interface Stockpile { funds: number; manpower: number; food: number; stone: numb
 interface OwnCountry {
   id: number; name: string; color: string; controller: string;
   stockpile: Stockpile; income: Stockpile; industryCapacity: number;
+  stockpileCap?: Stockpile;
   upkeep?: Stockpile; netIncome?: Stockpile;
   coverage?: Record<PhysicalResource | 'funds', number>;
   reserveHours?: Record<PhysicalResource | 'funds', number | null>;
@@ -29,7 +31,7 @@ interface OwnCountry {
   /** Progression tier — 1, 2, or 3. See game/phase.ts. */
   phase?: number;
   technologies?: Record<TechnologyBranch, number>;
-  researchSlots?: Array<{ branch: TechnologyBranch; targetLevel: number; progressHours: number; totalHours: number } | null>;
+  researchSlots?: Array<import('../game/game-state').ResearchState | null>;
 }
 export class RemoteGameSession extends EventTarget {
   state: PlayerProjection;
@@ -122,7 +124,12 @@ export class RemoteGameSession extends EventTarget {
   get debugUnlockAvailable(): boolean { return this.connection.debugUnlockAvailable; }
   unlockDebug(password: string): void { this.connection.unlockDebug(password); }
   get devSimSpeedEnabled(): boolean { return this.connection.devSimSpeedEnabled; }
-  setDevSimSpeed(multiplier: number): void { this.connection.setDevSimSpeed(multiplier); }
+  speedFor(track: import('../game/session/simulation-speeds').SimulationSpeedTrack): number {
+    return this.state.timeline?.speeds?.[track] ?? this.devSimSpeed;
+  }
+  setDevSimSpeed(multiplier: number, track?: import('../game/session/simulation-speeds').SimulationSpeedTrack): void {
+    this.connection.setDevSimSpeed(multiplier, track);
+  }
   setDevClock(epochMs: number): void { this.connection.setDevClock(epochMs); }
   linkDevClockToTimezone(timeZone: string): void { this.connection.linkDevClockToTimezone(timeZone); }
 
@@ -162,17 +169,17 @@ export class RemoteGameSession extends EventTarget {
   }
 
   private send(
-    command: CommandPayload, onAccepted?: () => void, onRejected?: (reason: string) => void,
+    command: CommandPayload, onAccepted?: (armyId?: string) => void, onRejected?: (reason: string) => void,
   ): { ok: boolean; reason?: string } {
     let id = '';
-    id = this.connection.command(command, (ok, reason, requiredWarCountryIds, appliedRevision) => {
+    id = this.connection.command(command, (ok, reason, requiredWarCountryIds, appliedRevision, armyId) => {
       if (ok) {
         const pending = this.pendingCommands.get(id);
         if (pending) pending.appliedRevision = appliedRevision ?? this.connection.revision;
         this.rebuild();
         // Server has accepted the order (after any war confirmation) but combat
         // has not started — the right moment to acknowledge the click.
-        onAccepted?.();
+        onAccepted?.(armyId);
       } else if (requiredWarCountryIds?.length) {
         this.pendingCommands.delete(id);
         this.rebuild();
@@ -287,7 +294,7 @@ export class RemoteGameSession extends EventTarget {
     return [...this.pendingCommands.values()].some(({ command }) => command.type === 'research');
   }
 
-  queueArmyOrder(armyId: string, order: import('@ironfronts/protocol').QueuedArmyOrder) {
+  queueArmyOrder(armyId: string, order: QueuedArmyOrder) {
     if (!this.connection.authoritativeOrderQueues) return {ok:false,reason:'Reconnect to the updated server before queuing orders.'};
     return order.kind === 'move'
       ? this.send({type:'moveArmy', armyId, x:order.x, z:order.z, enqueue:true})
@@ -332,8 +339,16 @@ export class RemoteGameSession extends EventTarget {
     );
   }
   orderRetreat(armyId: string, x: number, z: number) { return this.send({ type: 'retreatArmy', armyId, x, z }); }
-  orderSplit(armyId: string, groups: readonly { typeId: string; count: number }[], x: number, z: number) {
-    return this.send({ type: 'splitArmy', armyId, groups: [...groups], x, z });
+  orderSplit(
+    armyId: string, groups: readonly { typeId: string; count: number }[], order: QueuedArmyOrder,
+    onAccepted: (armyId?: string) => void,
+  ) {
+    const split = { type: 'splitArmy' as const, armyId, groups: [...groups] };
+    const target = order.kind === 'move' ? { x: order.x, z: order.z }
+      : { attackTarget: order.kind === 'attackArmy'
+        ? { kind: 'army' as const, armyId: order.targetArmyId }
+        : { kind: 'province' as const, provinceId: order.provinceId, x: order.x, z: order.z } };
+    return this.send({ ...split, ...target }, onAccepted);
   }
   orderUpgrade(armyId: string, quoteKey: string) { return this.send({ type: 'upgradeArmy', armyId, quoteKey }); }
   orderStop(armyId: string): boolean { this.send({ type: 'stopArmy', armyId }); return true; }
@@ -342,9 +357,14 @@ export class RemoteGameSession extends EventTarget {
     this.send({ type: 'setStance', armyId, stance });
     return true;
   }
-  produce(provinceId: number, unitTypeId: string) { return this.send({ type: 'produce', provinceId, unitTypeId }); }
+  produce(provinceId: number, unitTypeId: string, onAccepted?: () => void) {
+    return this.send({ type: 'produce', provinceId, unitTypeId }, onAccepted);
+  }
   build(provinceId: number, buildingId: BuildingId, onAccepted?: () => void) {
     return this.send({ type: 'build', provinceId, buildingId }, onAccepted);
+  }
+  cancelProvinceOrder(provinceId: number, queue: ProvinceQueueKind, orderId: string) {
+    return this.send({ type: 'cancelProvinceOrder', provinceId, queue, orderId });
   }
   research(branch: TechnologyBranch, onAccepted?: () => void) {
     return this.send({ type: 'research', branch }, onAccepted);

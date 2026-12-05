@@ -1,8 +1,8 @@
 import type { ResourceLine, TechnologyBranch, UiStore } from '../ui/ui-state';
 import type { WorldRenderer } from '../renderer';
 import { RemoteGameSession } from '../client/remote-session';
-import { GAME_PACE } from '../game/pacing';
-import { TECHNOLOGY_BRANCHES, TECHNOLOGY_HOURS_BY_LEVEL, TECHNOLOGY_LABELS, technologyCost } from '../game/technology';
+import { realSecondsForHours } from '../game/session/simulation-speeds';
+import { initialTechnologyLevels, legacyFleetResearchCovers, TECHNOLOGY_BRANCHES, TECHNOLOGY_HOURS_BY_LEVEL, TECHNOLOGY_LABELS, technologyCost } from '../game/technology';
 import { required } from './dom';
 import { createDiplomacyPresentation } from './diplomacy-presentation';
 import type { Selection } from './selection';
@@ -23,6 +23,11 @@ export function bindSessionPresentation(
   const dateTime = required<HTMLInputElement>('debug-datetime');
   // Player identity -> renderer flag/tint + HUD.
   const player = session.ownCountry;
+  const playerIdentity = () => ({
+    name: session.ownCountry.name,
+    color: session.ownCountry.color,
+    username: session.state.countries[session.playerCountryId]?.username,
+  });
   // The world package contains scenario-start ownership. A continued session
   // must apply its authoritative snapshot before the first rendered frame;
   // capture events only cover changes that happen after this connection.
@@ -67,7 +72,7 @@ export function bindSessionPresentation(
   syncDiplomacyView(session);
 
   uiStore.patch({
-    playerCountry: { name: player.name, color: player.color },
+    playerCountry: playerIdentity(),
     resources: playerResourceLines(session),
     countryPhase: session.ownCountry.phase,
     technology: technologyView(session),
@@ -105,7 +110,12 @@ export function bindSessionPresentation(
       }
     }
     knownTechnologyLevels = { ...nextTechnology.levels };
-    uiStore.patch({ resources: playerResourceLines(session), countryPhase: session.ownCountry.phase, technology: nextTechnology });
+    uiStore.patch({
+      playerCountry: playerIdentity(),
+      resources: playerResourceLines(session),
+      countryPhase: session.ownCountry.phase,
+      technology: nextTechnology,
+    });
     presentation.syncArmyMarkers();
     presentation.syncCombatMarkers();
     presentation.spawnOngoingBattleFx();
@@ -124,18 +134,25 @@ export function bindSessionPresentation(
 }
 
 const technologyView = (session: RemoteGameSession) => {
+  const technology = session.ownCountry.technologies;
   const levels = {
-    infantry: 1, training: 1, hybrid: 1, armored: 1, navy: 1,
-    ...(session.ownCountry.technologies ?? {}),
+    ...initialTechnologyLevels(),
+    ...technology,
+    battleship: technology?.battleship ?? technology?.navy ?? 1,
+    destroyer: technology?.destroyer ?? technology?.navy ?? 1,
   };
   const stockpile = session.ownCountry.stockpile;
+  const slots = session.ownCountry.researchSlots ?? [null, null];
+  const speed = session.speedFor('research');
   const quoteFor = (branch: TechnologyBranch, targetLevel: number) => {
     const cost = technologyCost(branch, targetLevel);
     const affordable = Object.entries(cost).every(([resource, amount]) =>
       stockpile[resource as keyof typeof stockpile] >= (amount ?? 0));
     return {
-      level: targetLevel, hours: TECHNOLOGY_HOURS_BY_LEVEL[targetLevel],
+      level: targetLevel, etaSeconds: realSecondsForHours(TECHNOLOGY_HOURS_BY_LEVEL[targetLevel], speed),
       cost: cost as Partial<Record<'funds' | 'food' | 'metal' | 'oil', number>>, affordable,
+      lockedReason: slots.some((project) => legacyFleetResearchCovers(project, branch) && project?.targetLevel === targetLevel)
+        ? 'Covered by current Naval Logistics research' : undefined,
     };
   };
   const levelQuotes = Object.fromEntries(TECHNOLOGY_BRANCHES.map((branch) => [branch,
@@ -150,12 +167,11 @@ const technologyView = (session: RemoteGameSession) => {
     levels,
     pending: session.pendingResearch(),
     quotes, levelQuotes,
-    slots: (session.ownCountry.researchSlots ?? [null, null]).map((research) => research ? {
+    slots: slots.map((research) => research ? {
       branch: research.branch,
       targetLevel: research.targetLevel,
       progress: Math.min(1, research.progressHours / research.totalHours),
-      etaSeconds: Math.max(0, research.totalHours - research.progressHours)
-        / (GAME_PACE.clock.simulationHoursPerRealSecond * session.devSimSpeed),
+      etaSeconds: realSecondsForHours(Math.max(0, research.totalHours - research.progressHours), speed),
     } : null),
   };
 };
@@ -169,16 +185,19 @@ function playerResourceLines(session: RemoteGameSession): ResourceLine[] {
   const country = session.ownCountry;
   const s = country.stockpile;
   const inc = country.income;
+  const speed = session.speedFor('resources');
   // Net rates account for military upkeep.
   const line = (
     id: ResourceLine['id'], label: string, value: number, key?: keyof typeof s,
   ): ResourceLine => ({
     id, label, value: Math.round(value),
-    delta: key ? Number((country.netIncome?.[key] ?? inc[key]).toFixed(1)) : undefined,
-    production: key ? Number(inc[key].toFixed(1)) : undefined,
-    upkeep: key ? Number((country.upkeep?.[key] ?? 0).toFixed(1)) : undefined,
+    stockpileCap: key ? country.stockpileCap?.[key] : undefined,
+    delta: key ? Number(((inc[key] - (country.upkeep?.[key] ?? 0)) * speed).toFixed(1)) : undefined,
+    production: key ? Number((inc[key] * speed).toFixed(1)) : undefined,
+    upkeep: key ? Number(((country.upkeep?.[key] ?? 0) * speed).toFixed(1)) : undefined,
     coverage: key && key !== 'manpower' && key !== 'stone' ? country.coverage?.[key] : 1,
-    reserveHours: key && key !== 'manpower' && key !== 'stone' ? country.reserveHours?.[key] : null,
+    reserveHours: key && key !== 'manpower' && key !== 'stone' && country.reserveHours?.[key] != null
+      ? country.reserveHours[key] / speed : null,
     shortageSeverity: key && key !== 'manpower' && key !== 'stone' ? country.shortages?.[key]?.severity : 0,
   });
   const lines = [

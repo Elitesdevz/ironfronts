@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { PROTOCOL_VERSION } from './version';
+import { SIMULATION_SPEED_TRACKS } from '../../../src/game/session/simulation-speeds';
+import { TECHNOLOGY_BRANCHES } from '../../../src/game/technology-branches';
 
 const confirmedWars = z.array(z.number().int().positive()).optional();
 const tradeLegSchema = z.object({
@@ -21,8 +23,11 @@ export const commandPayloadSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('splitArmy'), armyId: z.string(),
     groups: z.array(z.object({ typeId: z.string(), count: z.number().int().nonnegative() })).min(1),
-    x: z.number().finite(), z: z.number().finite(), confirmedWarCountryIds: confirmedWars,
-  }),
+    x: z.number().finite().optional(), z: z.number().finite().optional(), attackTarget: attackTargetSchema.optional(),
+    confirmedWarCountryIds: confirmedWars,
+  }).refine(command => command.attackTarget
+    ? command.x === undefined && command.z === undefined
+    : command.x !== undefined && command.z !== undefined, 'Choose one destination or attack target.'),
   z.object({ type: z.literal('upgradeArmy'), armyId: z.string(), quoteKey: z.string().min(1).max(8192) }),
   z.object({ type: z.literal('stopArmy'), armyId: z.string() }),
   z.object({ type: z.literal('renameArmy'), armyId: z.string(), name: z.string().trim().min(1).max(24) }),
@@ -32,7 +37,11 @@ export const commandPayloadSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('produce'), provinceId: z.number().int().nonnegative(), unitTypeId: z.string() }),
   z.object({ type: z.literal('build'), provinceId: z.number().int().nonnegative(), buildingId: z.enum(['barracks', 'tankPlant', 'ordnance', 'missileSite', 'industry']) }),
-  z.object({ type: z.literal('research'), branch: z.enum(['infantry', 'training', 'hybrid', 'armored', 'navy']) }),
+  z.object({
+    type: z.literal('cancelProvinceOrder'), provinceId: z.number().int().nonnegative(),
+    queue: z.enum(['training', 'construction']), orderId: z.string().min(1).max(100),
+  }),
+  z.object({ type: z.literal('research'), branch: z.enum(TECHNOLOGY_BRANCHES) }),
   z.object({ type: z.literal('setRally'), provinceId: z.number().int().nonnegative(), target: z.object({ x: z.number().finite(), z: z.number().finite() }).nullable() }),
   z.object({
     type: z.literal('sendDiplomaticMessage'),
@@ -69,6 +78,7 @@ export const commandPayloadSchema = z.discriminatedUnion('type', [
   }),
 ]);
 export type CommandPayload = z.infer<typeof commandPayloadSchema>;
+export type ProvinceQueueKind = Extract<CommandPayload, { type: 'cancelProvinceOrder' }>['queue'];
 
 export const clientMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('authenticate'), protocolVersion: z.literal(PROTOCOL_VERSION), ticket: z.string().min(1) }),
@@ -90,7 +100,8 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
       z.string().max(1_000), z.number().finite(), z.boolean(), z.null(),
     ])).optional(),
   }),
-  z.object({ type: z.literal('devSetSimSpeed'), multiplier: z.number().finite().min(1).max(10_000) }),
+  z.object({ type: z.literal('devSetSimSpeed'), multiplier: z.number().finite().min(1).max(10_000),
+    track: z.enum(SIMULATION_SPEED_TRACKS).optional() }),
   z.object({ type: z.literal('devLinkClockTimezone'), timeZone: z.string().min(1).max(100) }),
   z.object({ type: z.literal('devSetWeather'), mode: z.enum(['automatic', 'forced-clear', 'forced-rain']) }),
   z.object({ type: z.literal('devCheatBuild'), provinceId: z.number().int().nonnegative(),

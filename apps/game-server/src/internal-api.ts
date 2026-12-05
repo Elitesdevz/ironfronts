@@ -1,7 +1,12 @@
 /** Service-to-service game lobby/join HTTP API. */
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { credentialsSchema } from '@ironfronts/protocol';
+import { z } from 'zod';
 import type { GameRuntime } from './runtime';
+
+const usernameSchema = credentialsSchema.shape.username;
+const seatUsernamesSchema = z.array(z.object({ accountId: z.string().min(1), username: usernameSchema }));
 
 const jsonHeaders = {
   'content-type': 'application/json; charset=utf-8',
@@ -55,10 +60,10 @@ export function createInternalApiServer(options: InternalApiOptions) {
         return;
       }
       if (request.method === 'GET' && url.pathname === '/internal/v2/lobby') {
-        sendJson(
-          response, 200,
-          options.runtime.lobby(url.searchParams.get('accountId') ?? undefined),
-        );
+        const lobby = options.runtime.lobby(url.searchParams.get('accountId') ?? undefined);
+        sendJson(response, 200, url.searchParams.get('includeMissingUsernames') === '1'
+          ? { ...lobby, missingUsernameAccountIds: options.runtime.seatsWithoutUsernames() }
+          : lobby);
         return;
       }
       if (request.method === 'POST' && url.pathname === '/internal/v2/join') {
@@ -67,10 +72,19 @@ export function createInternalApiServer(options: InternalApiOptions) {
           sendJson(response, 400, { error: 'accountId and countryId are required.' });
           return;
         }
-        const result = options.runtime.join(input.accountId, Number(input.countryId));
+        const username = usernameSchema.optional().safeParse(input.username);
+        if (!username.success) { sendJson(response, 400, { error: 'Invalid username.' }); return; }
+        const result = options.runtime.join(input.accountId, Number(input.countryId), username.data);
         if (result.ok) await options.afterJoin();
         sendJson(response, result.ok ? 200 : 409, result);
         if (result.ok) options.log('info', 'country_claimed', { countryId: result.countryId });
+        return;
+      }
+      if (request.method === 'POST' && url.pathname === '/internal/v2/seat-usernames') {
+        const usernames = seatUsernamesSchema.safeParse((await body(request)).usernames);
+        if (!usernames.success) { sendJson(response, 400, { error: 'Invalid seat usernames.' }); return; }
+        if (options.runtime.backfillSeatUsernames(usernames.data)) await options.afterJoin();
+        sendJson(response, 200, { ok: true });
         return;
       }
       sendJson(response, 404, { error: 'Not found.' });
