@@ -1,5 +1,6 @@
 import { showGameConfirmation } from './game-confirmation';
 import { chooseArmyUpgrade, type UpgradeArmyOption } from '../ui/army-upgrade-dialog';
+import { showArmyDelayDialog, type DelayArmyRow } from '../ui/army-delay-dialog';
 import { chooseSplitArmy, type SplitSelection } from '../ui/split-army-dialog';
 import { describeOrderFailure } from '../ui/order-feedback';
 import { AudioManager } from '../audio/audio-manager';
@@ -35,6 +36,7 @@ export function createSelection(
   let selectedArmyIds = new Set<string>();
   let inspectingForeignArmy = false;
   let selectionLifetime = new AbortController();
+  let delayLifetime = new AbortController();
   let groupDispatch = Promise.resolve();
   let awaitingMoveTarget = false;
   let targetingMode: TargetingMode = null;
@@ -56,9 +58,13 @@ export function createSelection(
     });
   }
 
-  function setArmySelection(ids: Iterable<string>, foreign = false, keepTargeting = false): void {
+  function setArmySelection(ids: Iterable<string>, foreign = false, keepTargeting = false, pruned = false): void {
     selectionLifetime.abort();
     selectionLifetime = new AbortController();
+    if (!pruned) {
+      delayLifetime.abort();
+      delayLifetime = new AbortController();
+    }
     selectedArmyIds = new Set(ids);
     inspectingForeignArmy = foreign;
     if (!keepTargeting) {
@@ -450,13 +456,61 @@ export function createSelection(
     renderer.clearProvinceSelection();
   }
 
+  function openDelayDialog(armies: readonly ProjectedArmy[]): void {
+    delayLifetime.abort();
+    delayLifetime = new AbortController();
+    const lifetime = AbortSignal.any([signal, delayLifetime.signal]);
+    const opened = armies.map(army => ({
+      id: army.id, name: army.name, orderSerial: army.movementDelay?.orderSerial,
+    }));
+    showArmyDelayDialog({
+      signal: lifetime,
+      read: () => {
+        const now = Math.floor(session.serverNow());
+        const rows = opened.map((original): DelayArmyRow => {
+          const army = session.army(original.id);
+          if (!army?.own) return { ...original, reason: 'This army is no longer available.' };
+          const info = army.movementDelay;
+          const reason = armyCommandAvailability(army, session.fresh, null, now).delayDisabledReason;
+          const provinceId = info?.destinationProvinceId;
+          const destination = provinceId === undefined ? undefined
+            : provinceId < 0 ? 'Open water' : renderer.provinceName(provinceId) ?? `Province ${provinceId}`;
+          const row = { ...original, name: army.name, destination };
+          if (reason) return { ...row, reason };
+          if (info?.orderSerial !== original.orderSerial) return { ...row, reason: 'Movement order changed. Reopen Delay to schedule it.' };
+          const arrival = army.arrival;
+          if (arrival?.travelRemainingMs === undefined) return { ...row, reason: 'Waiting for a travel estimate.' };
+          const resumeAt = info?.wait?.resumeAtEpochMs;
+          const elapsed = Math.max(0, now - (resumeAt ?? arrival.sampledAtEpochMs));
+          // A stopped projection stays at its last sampled position until a new movement sample arrives.
+          const travelMs = Math.max(1, arrival.travelRemainingMs - (army.motion ? elapsed : 0));
+          return { ...row, travelMs, resumeAt, currentArrival: Math.max(now, resumeAt ?? now) + travelMs };
+        });
+        return { now, fresh: session.fresh, rows };
+      },
+      submit: async (orders, schedule) => {
+        if (lifetime.aborted || !session.fresh) return { ok: false, reason: 'Waiting for an update from the game server.' };
+        const result = await session.orderArmyDelay(orders, schedule);
+        if (result.ok && !signal.aborted) {
+          pushNotification(result.reason ? 'warning' : 'information',
+            schedule.kind === 'resume' ? 'Movement resumed' : 'Movement schedule updated', result.reason);
+        }
+        return result;
+      },
+    });
+  }
+
   function handleArmyCommand(command: ArmyPanelCommand): void {
     if (command === 'deselect') { deselectArmy(); return; }
     const selectedArmyId = singleArmyId();
     const owned = selectedOwnedArmies();
     if (!owned.length) return;
     const multiple = selectedArmyIds.size > 1;
-    const can = (army: ProjectedArmy) => armyCommandAvailability(army, session.fresh, targetingMode);
+    const can = (army: ProjectedArmy) => armyCommandAvailability(army, session.fresh, targetingMode, session.serverNow());
+    if (command === 'delay') {
+      if (owned.some(army => can(army).canDelay)) openDelayDialog(owned);
+      return;
+    }
     if (command === 'upgrade') {
       const armies = owned.flatMap((army): UpgradeArmyOption[] => army.composition && army.upgradeQuote && can(army).canUpgrade
         ? [{ armyId: army.id, armyName: army.name, quote: army.upgradeQuote,
@@ -511,7 +565,7 @@ export function createSelection(
     if (command === 'split' && selectedArmyId) {
       const parentId = selectedArmyId;
       const army = session.army(parentId);
-      if (!army?.composition) return;
+      if (!army?.composition || !can(army).canSplit) return;
       const movementSpeed = session.speedFor('movement');
       const supply = army.supply?.effectiveness ?? 1;
       const units = army.composition.groups.filter(group => group.count > 0).map((group) => {
@@ -576,7 +630,7 @@ export function createSelection(
     const armies = selectionArmies();
     if (armies.length !== selectedArmyIds.size) {
       const keepTargeting = targetingMode === 'strike' || (armies.length > 0 && (targetingMode === 'move' || targetingMode === 'attack'));
-      setArmySelection(armies.map(army => army.id), inspectingForeignArmy && armies.length > 0, keepTargeting);
+      setArmySelection(armies.map(army => army.id), inspectingForeignArmy && armies.length > 0, keepTargeting, true);
     } else if (pruneOnly) {
       return;
     }
@@ -646,7 +700,7 @@ export function createSelection(
     pruneArmies: () => refreshSelectedArmy(session, true),
     refreshProvince: () => refreshSelectedProvince(),
     handleProduce, handleBuild, handleCancelProvinceOrder,
-    dispose: () => { selectionLifetime.abort(); attackFlashEl?.remove(); },
+    dispose: () => { selectionLifetime.abort(); delayLifetime.abort(); attackFlashEl?.remove(); },
   };
 }
 

@@ -51,12 +51,13 @@ export function installOrder(
   intent: 'move' | 'attack', target?: MoveOrder['target'],
   roadDestination?: MoveOrder['roadDestination'],
   seaDestination?: MoveOrder['seaDestination'],
+  serial?: number,
 ): void {
   if (army.status === 'atSea' && army.navalCrossing
     && army.navalCrossing.fromNodeId === army.navalCrossing.toNodeId) {
     army.navalCrossing.returningToAnchor = true;
   }
-  army.order = { path: path.slice(1), destX, destZ, intent, target, roadDestination, seaDestination, edgeProgress: 0 };
+  army.order = { serial, path: path.slice(1), destX, destZ, intent, target, roadDestination, seaDestination, edgeProgress: 0 };
   army.suspendedOrder = null;
   if (army.status !== 'atSea') army.status = 'moving';
 
@@ -233,6 +234,7 @@ export function issueMoveOrder(
   army.edge = edge;
   if (alreadyThere && target?.kind !== 'army') {
     army.order = null;
+    army.suspendedOrder = null;
     if (army.status === 'moving') army.status = 'idle';
     return { ok: true, nodes: 0 };
   }
@@ -241,6 +243,7 @@ export function issueMoveOrder(
     target ?? { kind: 'position', x: destX, z: destZ },
     legal.roadDestination,
     legal.seaDestination,
+    session.state.nextOrderId++,
   );
   return { ok: true, nodes: legal.path.length - 1 };
 }

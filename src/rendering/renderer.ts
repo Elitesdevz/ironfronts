@@ -1203,6 +1203,10 @@ export class WorldRenderer {
     return this.provinceCenterById.get(provinceId) ?? null;
   }
 
+  provinceName(provinceId: number): string | undefined {
+    return this.toHoverInfo(provinceId + 1)?.name;
+  }
+
   /** Province whose settlement/centre node is under the pointer. This is
    * deliberately resolved separately from army markers so a garrison cannot
    * make the province centre impossible to target. */

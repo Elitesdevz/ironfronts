@@ -6,6 +6,7 @@ import type { QueuedArmyOrder } from './units/army';
 import { startResearch } from './technology';
 import type { SimContext } from './sim-context';
 import { issueMoveOrder, issueStop } from './units/movement';
+import { scheduleArmyDelays } from './movement/delay';
 import { issueManualRetreat } from './combat';
 import { queueUnit } from './production';
 import { queueBuilding } from './construction';
@@ -102,6 +103,8 @@ function applyImmediateCommand(ctx: SimContext, command: GameCommand): CommandRe
     return { ok: false, reason: 'Not your army.' };
   }
   switch (command.type) {
+    case 'delayArmies':
+      return scheduleArmyDelays(ctx, command.countryId, command.armies, command.schedule);
     case 'upgradeArmy':
       return startArmyUpgrade(ctx, ctx.state.armies[command.armyId], command.quoteKey, command.groups);
     case 'moveArmy':

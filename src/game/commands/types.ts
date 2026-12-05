@@ -1,5 +1,6 @@
 import type { BuildingId } from '../units/unit-types';
 import type { ArmyStance } from '../units/army';
+import type { DelayArmyOrder, DelaySchedule } from '../movement/delay-schedule';
 import type { TechnologyBranch } from '../game-state';
 import type { TradeLeg } from '../game-state';
 import type { MarketResource, MarketSide } from '../economy/market-rules';
@@ -158,6 +159,8 @@ export interface RespondResourceTradeCommand {
 
 export type GameCommand =
   | MoveArmyCommand | AttackCommand | RetreatArmyCommand | SplitArmyCommand
+  | { readonly type: 'delayArmies'; readonly countryId: number;
+    readonly armies: readonly DelayArmyOrder[]; readonly schedule: DelaySchedule }
   | { readonly type: 'upgradeArmy'; readonly countryId: number; readonly armyId: string; readonly quoteKey: string;
     readonly groups?: ReadonlyArray<{ typeId: string; count: number }> }
   | StopArmyCommand | RenameArmyCommand | SetStanceCommand | ProduceCommand | BuildCommand | ResearchCommand | RallyCommand

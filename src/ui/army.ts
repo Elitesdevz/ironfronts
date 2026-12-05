@@ -17,6 +17,7 @@ import { createCountryFlag } from './flags';
 import { COMBAT_FRONTAGE } from '../game/combat/constants';
 import { formatEta } from './shell/dom';
 import type { ArmyActivityKind, ArmySelectionView, ArmyStackView, CombatStatus } from './ui-state';
+import { formatLocalArrival } from './army-delay-time';
 
 export type { ArmyStackView, CombatStatus } from './ui-state';
 
@@ -75,7 +76,7 @@ export function describeArmy(army: ArmyStackView): Array<[string, string]> {
 }
 
 export type ArmyPanelCommand =
-  | 'upgrade' | 'move' | 'attack' | 'retreat' | 'split' | 'stop' | 'deselect'
+  | 'upgrade' | 'move' | 'attack' | 'delay' | 'retreat' | 'split' | 'stop' | 'deselect'
   | 'stance-attack' | 'stance-attack-defend' | 'stance-defend' | 'stance-defend-retreat' | 'stance-retreat';
 
 const STANCE_OPTIONS: ReadonlyArray<{ command: ArmyPanelCommand; icon: IconName; label: string; description: string }> = [
@@ -115,7 +116,7 @@ export function supplyTooltip(supply: NonNullable<ArmyStackView['supply']>, spee
 const ACTIVITY_ICON: Record<ArmyActivityKind, IconName> = {
   holding: 'cmd-stop', moving: 'cmd-move', embarking: 'activity-embark',
   atSea: 'activity-embark', disembarking: 'activity-disembark', combat: 'note-combat',
-  retreating: 'cmd-retreat',
+  retreating: 'cmd-retreat', delayed: 'cmd-delay',
 };
 
 function node<K extends keyof HTMLElementTagNameMap>(
@@ -208,10 +209,20 @@ export function renderSelectedArmyPanel(
   }
   const activityTime = node('time', 'ifg-army-panel__activity-time',
     formatActivityDuration(army.activityRemainingSeconds ?? Number.NaN));
-  headerActivity.append(operation, activityTime);
+  const timing = node('span', 'ifg-army-panel__activity-timing');
+  timing.append(activityTime);
+  const arrival = army.delayedArrivalEpochMs === undefined ? undefined : formatLocalArrival(army.delayedArrivalEpochMs);
+  if (army.delayedArrivalEpochMs !== undefined) {
+    const eta = node('time', 'ifg-army-panel__delayed-arrival', `ETA ${formatLocalArrival(army.delayedArrivalEpochMs, true)}`);
+    eta.dateTime = new Date(army.delayedArrivalEpochMs).toISOString();
+    timing.append(eta);
+  }
+  headerActivity.append(operation, timing);
   bindTooltip(headerActivity, () => ({
     title: army.activity,
-    description: group ? 'Each selected army follows its own orders.' : activityKind === 'combat'
+    description: arrival
+      ? `${group ? 'Shared estimated arrival' : 'Estimated arrival'} ${arrival} (local time).${group ? '' : ' The countdown shows when movement resumes.'}`
+      : group ? 'Each selected army follows its own orders.' : activityKind === 'combat'
       ? 'Predicted time until the first active front resolves.'
       : activityKind === 'embarking' || activityKind === 'disembarking'
         ? 'Time remaining to the final destination; the blue line tracks the 30-minute port phase.'
@@ -382,13 +393,18 @@ export function renderSelectedArmyPanel(
         description: 'Advance to contact against a visible hostile force or province.',
         disabledReason: 'No visible hostile target in range.',
       }),
+      command('Delay', 'cmd-delay', 'delay', army.canDelay === true, army.delayActive === true, {
+        description: 'Delay movement or synchronize the arrival of selected armies.',
+        disabledReason: army.delayDisabledReason,
+      }),
       command('Retreat', 'cmd-retreat', 'retreat', army.canRetreat === true, retreatActive, {
         description: 'Choose a friendly destination away from the enemy line.',
         disabledReason: group ? 'Select a single army to issue a retreat order.' : retreatHint,
       }),
       command('Split', 'cmd-split', 'split', army.canSplit === true, splitActive, {
         description: 'Divide this force into two separate formations.',
-        disabledReason: group ? 'Select a single army to split it.' : 'This force is too small to divide.',
+        disabledReason: group ? 'Select a single army to split it.' : army.delayActive
+          ? 'Remove the movement delay before splitting this army.' : 'This force is too small to divide.',
       }),
       command('Stop', 'cmd-stop', 'stop', army.canStop === true, false, {
         description: 'Cancel the current movement or order and hold position.',

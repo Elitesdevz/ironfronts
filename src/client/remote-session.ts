@@ -394,6 +394,13 @@ export class RemoteGameSession extends EventTarget {
     return this.send({ type: 'upgradeArmy', armyId, quoteKey, groups });
   }
   orderStop(armyId: string): boolean { this.send({ type: 'stopArmy', armyId }); return true; }
+  orderArmyDelay(armies: readonly import('../game/movement/delay-schedule').DelayArmyOrder[],
+    schedule: import('../game/movement/delay-schedule').DelaySchedule,
+  ): Promise<{ ok: boolean; reason?: string }> {
+    return new Promise(resolve => this.connection.command(
+      { type: 'delayArmies', armies: [...armies], schedule }, (ok, reason) => resolve({ ok, reason }),
+    ));
+  }
   renameArmy(armyId: string, name: string): void { this.send({ type: 'renameArmy', armyId, name }); }
   orderStance(armyId: string, stance: ArmyStance): boolean {
     this.send({ type: 'setStance', armyId, stance });

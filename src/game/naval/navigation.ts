@@ -109,7 +109,7 @@ export function issueFleetMove(ctx: SimContext, army: ArmyStack, x: number, z: n
   if (army.upgrade) return { ok: false, reason: 'Fleet is upgrading.' };
   const route = waterRoute(ctx.world, army, { x, z });
   if (!route) return { ok: false, reason: 'No navigable water route. Fleets cannot cross land.' };
-  army.navalRoute = route; army.order = { path: [], destX: x, destZ: z, intent, target, edgeProgress: 0 };
+  army.navalRoute = route; army.order = { serial: ctx.state.nextOrderId++, path: [], destX: x, destZ: z, intent, target, edgeProgress: 0 };
   army.status = 'atSea'; army.edge = null;
   army.navalTargetArmyId = intent === 'attack' && target?.kind === 'army' ? target.armyId : null;
   if (army.artillery) { army.artillery.targetArmyId = null; army.artillery.manualTarget = false; }

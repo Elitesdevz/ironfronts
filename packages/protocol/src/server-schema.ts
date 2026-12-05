@@ -51,7 +51,11 @@ const army = point.extend({ queuedOrders: z.array(z.discriminatedUnion('kind', [
   moveOrder: point.nullable(), moveRoute: z.array(point).optional(),
   moveRoadRoute: z.array(z.object({ edgeId: integer, from: integer, to: integer, startDistance: nonnegative, endDistance: nonnegative.optional() })).optional(),
   moveIntent: z.enum(['move', 'attack']).optional(),
-  arrival: z.object({ remainingMs: nonnegative, sampledAtEpochMs: finite }).optional(),
+  arrival: z.object({ remainingMs: nonnegative, sampledAtEpochMs: finite, travelRemainingMs: nonnegative.optional() }).optional(),
+  movementDelay: z.object({
+    orderSerial: integer.optional(), destinationProvinceId: z.number().int().min(-1).optional(), unavailable: z.string().optional(),
+    wait: z.object({ scheduledAtEpochMs: integer, resumeAtEpochMs: integer }).optional(),
+  }).optional(),
   motion: z.object({ targetX: finite, targetZ: finite, durationMs: nonnegative, progress: nonnegative.max(1).optional(), route: z.array(point).optional(), sampledAtEpochMs: finite.optional(), generation: integer.optional() }).optional(),
   navalPhase: z.object({ kind: z.enum(['embarking', 'disembarking']), durationMs: nonnegative,
     remainingMs: nonnegative, sampledAtEpochMs: finite }).optional(),

@@ -21,6 +21,7 @@ export type {
   TransportCargoGroup, TransportManifestation,
 } from '../../../src/game/naval/transport';
 export { currentMovementLeg, remainingOrderTravelHours } from '../../../src/game/units/movement';
+export { activeMovementWait, delayUnavailable } from '../../../src/game/movement/delay';
 export { BUILDINGS } from '../../../src/game/construction';
 export { buildOptions } from '../../../src/game/construction';
 export { producibleUnits, unitProductionWorkRate, UNIT_PRODUCTION_RATE_BY_LEVEL } from '../../../src/game/production';

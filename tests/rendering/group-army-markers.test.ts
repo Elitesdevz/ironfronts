@@ -46,4 +46,33 @@ describe('multi-army map presentation', () => {
     expect(segments.filter(record => record[7] === 3 && record[1] === 230).map(record => record[0])).toEqual([100, 150]);
     expect(setSelectedArmyCenter).toHaveBeenCalledWith(undefined);
   });
+
+  it('halts ongoing interpolation and marching immediately at the authoritative delay position', () => {
+    const a = stack('a', 100, false);
+    a.motion = { targetX: 100, targetZ: 230, durationMs: 3_000, sampledAtEpochMs: 1_000 };
+    const selector = { selectedArmyIds: new Set(['a']), selectedProvinceId: null, targetingMode: null } as unknown as Selection;
+    let now = 1_400;
+    const session = { state: { armies: { a }, relations: {}, timeline: { sampledAtEpochMs: 1_000 } },
+      serverNow: () => now } as unknown as RemoteGameSession;
+    const setArmyMarkers = vi.fn<(markers: Float32Array, count: number, picks: { id: string; z: number; remainingMs: number }[],
+      models: Float32Array) => void>();
+    const setOrderRoutes = vi.fn<(records: Float32Array, count: number) => void>();
+    const renderer = { manifest: { world: { width: 2000, wrapX: false } }, camera: { distance: 4000 },
+      setArmyMarkers, setOrderRoutes, setSelectedArmyCenter: vi.fn(), setCampaignVision: vi.fn(), setArtilleryTargets: vi.fn(),
+    } as unknown as WorldRenderer;
+    const presentation = createArmyPresentation(session, renderer, selector, {} as AudioManager, vi.fn());
+    presentation.syncArmyMarkers();
+    expect(setArmyMarkers.mock.lastCall![2][0].z).toBeGreaterThan(100);
+    a.z = 105;
+    a.motion = undefined;
+    a.movementDelay = { wait: { scheduledAtEpochMs: 1_400, resumeAtEpochMs: 61_400 } };
+    for (now of [1_450, 4_000]) {
+      presentation.syncArmyMarkers();
+      const [markers, , picks, models] = setArmyMarkers.mock.lastCall!;
+      expect(picks[0]).toMatchObject({ z: 105, remainingMs: 0 });
+      expect(markers[6] & 9).toBe(9);
+      expect(models[6] & 2).toBe(0);
+      expect(setOrderRoutes.mock.lastCall![1]).toBeGreaterThan(1);
+    }
+  });
 });

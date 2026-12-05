@@ -1,6 +1,7 @@
 import {
   armyUpgradeQuote, computeArmyVisibility, friendlyVisionSources, projectArmyView, sharesVision,
   currentMovementLeg, remainingOrderTravelHours, legalRetreatPaths, UNIT_TYPES, BUILDINGS, buildOptions, producibleUnits,
+  activeMovementWait, delayUnavailable,
   provinceHourlyOutput, marketFillableAmount, treatyQuotesFor,
   unitProductionWorkRate,
   GAME_PACE, initialTechnologyLevels,
@@ -82,14 +83,29 @@ export function projectFor(
     }
     if (graph && army.status !== 'unknown' && movementRate > 0) {
       const source = state.armies[army.id];
+      const ctx = { state, world, graph };
+      const wait = activeMovementWait(source.order ?? source.suspendedOrder, sampledAtEpochMs);
       const remainingTravelHours = source?.order && army.own
-        ? remainingOrderTravelHours({ state, world, graph }, source) : null;
+        ? remainingOrderTravelHours(ctx, source) : null;
+      if (army.own) {
+        const order = source.order ?? source.suspendedOrder;
+        const destinationId = order?.target?.kind === 'province' ? order.target.provinceId
+          : order ? world.provinceAt(order.destX, order.destZ) : -1;
+        projected = { ...projected, movementDelay: {
+          orderSerial: order?.serial, unavailable: delayUnavailable(ctx, source, remainingTravelHours),
+          ...(order && { destinationProvinceId: destinationId }),
+          ...(wait && { wait }),
+        } };
+      }
       if (remainingTravelHours !== null && Number.isFinite(remainingTravelHours)) {
+        const travelRemainingMs = Math.max(0, Math.ceil(remainingTravelHours / movementRate * 1_000));
+        const arrivalSample = wait?.scheduledAtEpochMs ?? sampledAtEpochMs;
         projected = {
           ...projected,
           arrival: {
-            remainingMs: Math.max(0, remainingTravelHours / movementRate * 1_000),
-            sampledAtEpochMs,
+            travelRemainingMs,
+            remainingMs: travelRemainingMs + (wait ? wait.resumeAtEpochMs - arrivalSample : 0),
+            sampledAtEpochMs: arrivalSample,
           },
         };
       }
@@ -105,7 +121,7 @@ export function projectFor(
           },
         };
       }
-      const leg = source ? currentMovementLeg({ state, world, graph }, source) : null;
+      const leg = wait ? null : currentMovementLeg(ctx, source);
       if (leg && leg.worldUnitsPerGameHour > 0) {
         const returnAnchor = source?.navalCrossing?.returningToAnchor
           ? { x: graph.nodeX[source.graphNodeId], z: graph.nodeZ[source.graphNodeId] } : undefined;

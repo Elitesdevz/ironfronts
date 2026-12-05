@@ -38,7 +38,7 @@ export type IconName =
   | 'note-warning' | 'note-combat' | 'note-completed' | 'note-diplomacy' | 'note-information'
   | 'node-stone' | 'node-metal' | 'node-oil' | 'resource-water'
   | 'cmd-move' | 'cmd-attack' | 'cmd-retreat' | 'cmd-split' | 'cmd-stop'
-  | 'cmd-upgrade'
+  | 'cmd-upgrade' | 'cmd-delay'
   | 'unit-militia' | 'unit-infantry' | 'unit-armored-car' | 'unit-light-tank' | 'unit-medium-tank' | 'unit-artillery'
   | 'unit-commandos' | 'unit-battleship' | 'unit-destroyer' | 'unit-submarine' | 'unit-transport'
   | 'unit-fighter' | 'unit-bomber'
@@ -102,9 +102,9 @@ const ICONS: Record<IconName, IconDef> = {
   'node-metal': { kind: 'img', value: ironfrontsPng('resource-metal') },
   'node-oil': { kind: 'svg', value: svg('oil') },
   'resource-water': { kind: 'img', value: ironfrontsPng('water') },
-  // The six live orders share one restrained, hand-painted WW2 family.
   'cmd-move': { kind: 'img', value: ironfrontsPng('command-move') },
   'cmd-attack': { kind: 'img', value: ironfrontsPng('command-attack') },
+  'cmd-delay': { kind: 'svg', value: svg('command-delay') },
   'cmd-retreat': { kind: 'img', value: ironfrontsPng('command-retreat') },
   'cmd-split': { kind: 'img', value: ironfrontsPng('command-split') },
   'cmd-stop': { kind: 'img', value: ironfrontsPng('command-stop') },

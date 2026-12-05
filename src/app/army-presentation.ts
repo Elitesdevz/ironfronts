@@ -293,14 +293,16 @@ export function createArmyPresentation(
       const moveRoute = army.moveRoute?.length
         ? army.moveRoute
         : renderer.expandRoadRoute(army.moveRoadRoute, army.x, army.z);
+      const wait = army.own ? army.movementDelay?.wait : undefined;
+      const waiting = wait !== undefined && wait.resumeAtEpochMs > motionNow;
       const armyMotionRaw = armyMotionInterpolator.sample(
         army.id,
         army.x,
         army.z,
-        army.motion ? { ...army.motion, verifiedRoute:moveRoute } : undefined,
+        !wait && army.motion ? { ...army.motion, verifiedRoute:moveRoute } : undefined,
         motionNow,
         renderer.manifest?.world.width ?? 0,
-        session.state.timeline,
+        wait ? undefined : session.state.timeline,
       );
       if (vision) {
         vision.x = armyMotionRaw.x;
@@ -384,10 +386,11 @@ export function createArmyPresentation(
       const clusterSum = clusterAggregate.get(army.id);
       armyMarkerScratch[cursor + 4] = clusterSum ?? (identified ? army.composition?.unitCount ?? 0 : 0);
       armyMarkerScratch[cursor + 5] = identified ? army.composition?.health ?? 0 : 0;
-      // Marker flags: bit 0 selected, bit 1 engaged / under fire, bit 2 cluster.
+      // Marker flags: bit 0 selected, bit 1 engaged, bit 2 cluster, bit 3 waiting.
       armyMarkerScratch[cursor + 6] = (selected ? 1 : 0)
         | (army.status === 'engaged' ? 2 : 0)
-        | (clusterSum !== undefined ? 4 : 0);
+        | (clusterSum !== undefined ? 4 : 0)
+        | (waiting ? 8 : 0);
       armyMarkerScratch[cursor + 7] = Math.min(6, compositionRows.length);
       for (let row = 0; row < 6; row += 1) {
         const lane = row < 4 ? row : row - 4;
@@ -418,7 +421,7 @@ export function createArmyPresentation(
       if (identified && formation.length) {
         const firstModelCursor=modelCursor;
         const target = army.moveOrder;
-        const marching = Boolean(target) && army.status !== 'engaged';
+        const marching = Boolean(target) && !wait && army.status !== 'engaged';
         // Head along the actual first leg of the authoritative road route (own
         // armies only) so the column sits on the road even where it bends;
         // fall back to a straight line at the destination.

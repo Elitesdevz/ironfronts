@@ -217,6 +217,22 @@ export class UnitMap {
         ctx.fillRect(width / 2 - 4, top - 4, 6, 6);
         ctx.globalAlpha = 1;
       }
+      if ((flags & 8) !== 0) {
+        const cx = width / 2 - 9;
+        const cy = top + 1;
+        ctx.fillStyle = '#24231b';
+        ctx.strokeStyle = '#dab67a';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 3);
+        ctx.lineTo(cx, cy);
+        ctx.lineTo(cx + 2.5, cy);
+        ctx.stroke();
+      }
     }
     const rows = selected && !contact && distance < 1_900 ? this.markers[i + 7] : 0;
     for (let row = 0; row < rows; row++) {

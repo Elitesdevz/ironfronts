@@ -3,6 +3,7 @@ import { GameConnection } from '../../src/client/game-connection';
 import { connectGame } from '../../src/client/auth-api';
 import { ArmyMotionInterpolator } from '../../src/rendering/army-motion';
 import { PROTOCOL_VERSION } from '@ironfronts/protocol';
+import type { ProjectedArmy } from '@ironfronts/protocol';
 vi.mock('../../src/client/auth-api',()=>({connectGame:vi.fn()}));
 class Socket extends EventTarget {
   static CONNECTING=0; static OPEN=1; static instances:Socket[]=[];
@@ -15,11 +16,12 @@ class Socket extends EventTarget {
 }
 const state = () => ({ simulationTick:0,viewerCountryId:1,startCamera:{x:0,z:0,distance:1},countries:{1:{id:1,name:'A',color:'#fff',controller:'player',alive:true}},
   provinceOwners:{},provinceBuildings:{},provinceActions:{},productionQueues:{},constructionQueues:{},rallyPoints:{},armies:{},ownCountry:null,relations:{} });
-function handshake(socket: Socket, revision=0, debugEnabled=false, capabilities: string[] = []) {
+function handshake(socket: Socket, revision=0, debugEnabled=false, capabilities: string[] = [],
+  armies: Record<string, ProjectedArmy> = {}) {
   socket.open();
   socket.message({type:'hello',gameId:'world-at-war-2',gameVersion:'world-at-war@4',protocolVersion:PROTOCOL_VERSION,capabilities,
     world:{version:'12',hash:'a'.repeat(64),assetBaseUrl:'http://world',artifactHashes:{}},countryId:1,debugEnabled});
-  socket.message({type:'baseline',revision,state:state(),catalogs:{units:[],buildings:[]},clock:{gameStartedAtEpochMs:0,gameEpochMs:0,serverEpochMs:0,speed:1,generation:0,utcOffsetMinutes:120}});
+  socket.message({type:'baseline',revision,state:{ ...state(), armies },catalogs:{units:[],buildings:[]},clock:{gameStartedAtEpochMs:0,gameEpochMs:0,serverEpochMs:0,speed:1,generation:0,utcOffsetMinutes:120}});
 }
 beforeEach(()=>{
   vi.useFakeTimers();vi.stubGlobal('window',globalThis);vi.stubGlobal('WebSocket',Socket);Socket.instances=[];
@@ -79,12 +81,20 @@ describe('connection handshake cleanup',()=>{
     Socket.instances[0].close();
     await vi.advanceTimersByTimeAsync(1_000); await Promise.resolve();
     expect(Socket.instances).toHaveLength(2);
-    handshake(Socket.instances[1],7);
+    const wait = { scheduledAtEpochMs: 1_000, resumeAtEpochMs: 61_000 };
+    const delayed: ProjectedArmy = {
+      id: 'a', name: 'Army', x: 101, z: 100, own: true, ownerCountryId: 1, ownerName: 'A', ownerColor: '#fff',
+      status: 'moving', contact: 'visible', composition: null, moveOrder: { x: 300, z: 100 },
+      movementDelay: { orderSerial: 9, wait }, arrival: { travelRemainingMs: 100_000, remainingMs: 160_000, sampledAtEpochMs: 1_000 },
+    };
+    handshake(Socket.instances[1],7,false,[],{ a: delayed });
     await Promise.resolve();
     expect(connectGame).toHaveBeenCalledTimes(2);
     expect(connection.status).toBe('ready');
     expect(connection.revision).toBe(7);
     expect(connection.baselineGeneration).toBe(2);
+    expect(connection.state.armies.a).toMatchObject({ x: delayed.x, movementDelay: { wait } });
+    expect(connection.state.armies.a.motion).toBeUndefined();
     connection.close();
   });
   it('exposes debug access only when the authenticated hello grants it',async()=>{

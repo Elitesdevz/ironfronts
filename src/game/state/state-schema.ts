@@ -7,6 +7,7 @@ import { TECHNOLOGY_BRANCHES } from '../technology-branches';
 import { BUILDING_IDS } from '../building-ids';
 import { qualifyingPhaseFromBuildings } from '../phase';
 import { createTransportManifestation, transportType } from '../naval/transport';
+import { MAX_ARMY_WAIT_MS } from '../movement/delay-schedule';
 import { SUPPLY_CAPACITY_PER_UNIT, type ArmyStack } from '../units/army';
 import { rebuildMarketReservations } from '../economy/market';
 import { marketFillSchema, marketOrderSchema, marketPricesSchema } from '../economy/market-schema';
@@ -27,6 +28,11 @@ const unit = z.string().refine(value => UNIT_TYPE_BY_ID.has(value) || legacyEngi
 const activeUnitId = (id: string): string => legacyEngineer.test(id) ? id.replace('engineer', 'infantry') : id;
 const building = z.enum([...BUILDING_IDS, 'fields', 'quarry', 'mine', 'oilPump']);
 const order = z.object({ path: z.array(id), destX: number, destZ: number, intent: z.enum(['move', 'attack']), edgeProgress: positive,
+  serial: id.optional(),
+  wait: z.object({ scheduledAtEpochMs: id, resumeAtEpochMs: id }).refine(
+    wait => wait.resumeAtEpochMs >= wait.scheduledAtEpochMs
+      && wait.resumeAtEpochMs - wait.scheduledAtEpochMs <= MAX_ARMY_WAIT_MS, 'Invalid movement wait.',
+  ).optional(),
   roadDestination: z.object({ edgeId: id, from: id, to: id, distanceAlongEdge: positive }).optional(),
   seaDestination: point.extend({ anchorNodeId: id }).optional(),
   target: z.discriminatedUnion('kind', [point.extend({ kind: z.literal('position') }),
@@ -210,6 +216,9 @@ export function parseGameState(input: unknown, initialEpochMs = INITIAL_GAME_EPO
       army.supply = Math.min(capacity, Object.values(army.supplyStores).reduce((sum, value) => sum + value, 0));
     }
     delete army.supplyStores;
+    for (const movement of [army.order, army.suspendedOrder]) {
+      if (movement && movement.serial === undefined) movement.serial = parsed.nextOrderId++;
+    }
     army.navalCrossing ??= null;
     const native = army.units.every((group) => UNIT_TYPE_BY_ID.get(group.typeId)?.domain === 'naval');
     if (army.units.some((group) => UNIT_TYPE_BY_ID.get(group.typeId)?.domain === 'naval') && !native) throw new Error('Mixed land and naval army.');

@@ -40,7 +40,9 @@ export class GameRuntime {
     }
   }
 
-  tick(hours: number): void { this.session.tick(hours); }
+  tick(hours: number, movementWallInterval?: import('../../../src/game/movement/delay').MovementWallInterval): void {
+    this.session.tick(hours, { movementWallInterval });
+  }
 
   lobby(accountId?: string): GameLobby {
     const cityCounts = new Map<number, number>();

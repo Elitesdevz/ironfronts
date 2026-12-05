@@ -5,6 +5,7 @@ import type { WorldRenderer } from '../../../src/renderer';
 import type { AudioManager } from '../../../src/audio/audio-manager';
 import { createInitialState, createUiStore } from '../../../src/ui/ui-state';
 import { chooseArmyUpgrade } from '../../../src/ui/army-upgrade-dialog';
+import { showArmyDelayDialog } from '../../../src/ui/army-delay-dialog';
 import { projectFor } from '../../../apps/game-server/src/projection';
 import { army, fixture } from '../../helpers/simulation';
 import { unitType } from '../../../src/game/units/unit-catalog';
@@ -14,6 +15,7 @@ import type { GameCommand } from '../../../src/game/commands/types';
 import { createTransportManifestation } from '../../../src/game/naval/transport';
 
 vi.mock('../../../src/ui/army-upgrade-dialog', () => ({ chooseArmyUpgrade: vi.fn() }));
+vi.mock('../../../src/ui/army-delay-dialog', () => ({ showArmyDelayDialog: vi.fn() }));
 
 function setup() {
   const context = fixture();
@@ -44,6 +46,7 @@ function setup() {
     queueArmyOrder: vi.fn(() => ({ ok: true })),
     orderMove: vi.fn(() => ({ ok: true })),
     orderStop: vi.fn(), orderStance: vi.fn(),
+    orderArmyDelay: vi.fn(async () => ({ ok: true })),
   };
   const renderer = {
     pickArmyAt: (x: number) => hits[x]?.[0] ?? null,
@@ -52,6 +55,7 @@ function setup() {
     provinceIdAtWorld: (x: number) => x === 500 ? 13 : 10,
     pickProvinceCenterAt: (x: number) => x === 40 ? 13 : null,
     provinceCenter: () => [500, 100], clearProvinceSelection: vi.fn(),
+    provinceName: (id: number) => `Province ${id}`,
   } as unknown as WorldRenderer;
   const store = createUiStore(createInitialState());
   const notify = vi.fn(), cue = vi.fn();
@@ -63,6 +67,34 @@ function setup() {
 }
 
 describe('army selection and order queue', () => {
+  it('reports Delay eligibility and locks the live dialog to the original orders and selection', async () => {
+    const { click, select, store, testSession, context, reproject } = setup();
+    click(10);
+    expect(store.get().selectedArmy).toMatchObject({ canDelay: false, delayDisabledReason: 'Issue a movement order first.' });
+    expect(applyCommand(context, { type: 'moveArmy', armyId: 'a', x: 300, z: 100, countryId: 1 }).ok).toBe(true);
+    reproject();
+    click(20, true);
+    click(30, true);
+    expect(store.get().selectedArmy).toMatchObject({ canDelay: true });
+    select.handleArmyCommand('delay');
+    const modal = vi.mocked(showArmyDelayDialog).mock.lastCall![0];
+    expect(modal.read().rows).toMatchObject([{ id: 'a', travelMs: expect.any(Number) },
+      { id: 'b', reason: 'Issue a movement order first.' }, { id: 'c', reason: 'Issue a movement order first.' }]);
+    const orderSerial = modal.read().rows[0].orderSerial!;
+    await modal.submit([{ armyId: 'a', orderSerial }], { kind: 'offset', waitMs: 0 });
+    expect(testSession.orderArmyDelay).toHaveBeenCalledWith([{ armyId: 'a', orderSerial }], { kind: 'offset', waitMs: 0 });
+    expect(applyCommand(context, { type: 'moveArmy', armyId: 'a', x: 400, z: 100, countryId: 1 }).ok).toBe(true);
+    delete context.state.armies.b;
+    reproject();
+    expect(modal.signal.aborted).toBe(false);
+    expect(modal.read().rows[0].reason).toMatch(/Movement order changed/);
+    expect(modal.read().rows[1].reason).toMatch(/no longer available/);
+    testSession.fresh = false;
+    expect(modal.read().rows[0].reason).toMatch(/game server/);
+    click(30);
+    expect(modal.signal.aborted).toBe(true);
+  });
+
   it('toggles three owned armies, preserves overlap cycling and province selection, and inspects foreigners individually', () => {
     const { click, select, store } = setup();
     expect(click(10)).toBe(true);

@@ -3,10 +3,11 @@ import counterIcons from '../ui/assets/army-counter-icons.json';
 
 /** Do not keep drawing cached bombardment shots after the target leaves range. */
 export function canPresentArtilleryFire(
-  shooter: { x:number; z:number; status:string; artillery?: { range:number } | null },
+  shooter: { x:number; z:number; status:string; movementDelay?: { wait?: unknown }; artillery?: { range:number } | null },
   target: { x:number; z:number; status:string; composition?: { domain?:string } | null }, width:number,
 ): boolean {
-  return (shooter.status === 'idle' || shooter.status === 'atSea') && !!shooter.artillery
+  return (shooter.status === 'idle' || shooter.status === 'atSea'
+    || (shooter.status === 'moving' && shooter.movementDelay?.wait !== undefined)) && !!shooter.artillery
     && wrappedDistance(shooter.x,shooter.z,target.x,target.z,width) <= shooter.artillery.range;
 }
 

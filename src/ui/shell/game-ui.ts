@@ -377,6 +377,8 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
       army.ownerUsername,
       army.activityKind ?? '', Math.floor((army.activityProgress ?? 0) * 20),
       Math.round(army.activityDurationSeconds ?? 0),
+      army.canDelay, army.delayActive, army.delayDisabledReason,
+      Math.round((army.delayedArrivalEpochMs ?? 0) / 10_000),
       army.speed, army.combatSpeed, army.resourceSpeed, Math.round(army.supply?.current ?? 0), army.supply?.connected,
       Math.round((army.health ?? 0) * 100), Math.round((army.strength ?? 0) * 100),
       Math.round(army.hp ?? 0), Math.round(army.maxHp ?? 0),

@@ -250,7 +250,7 @@ export interface GameNotification {
 
 export type CombatStatus = 'idle' | 'moving' | 'engaged' | 'retreating';
 export type ArmyActivityKind = 'holding' | 'moving' | 'embarking' | 'atSea'
-  | 'disembarking' | 'combat' | 'retreating';
+  | 'disembarking' | 'combat' | 'retreating' | 'delayed';
 
 export interface ArmyUnitGroupView {
   readonly camouflageLevel?: number;
@@ -312,6 +312,8 @@ export interface ArmyStackView {
   readonly activitySampledAtEpochMs?: number;
   /** Current movement-leg estimate, when the army is marching. */
   readonly arrivalSeconds?: number;
+  readonly delayActive?: boolean;
+  readonly delayedArrivalEpochMs?: number;
   /** 0..1 progress through the current movement leg. */
   readonly movementProgress?: number;
   readonly dailyProduction?: import('@ironfronts/protocol').ProvinceDailyProduction;
@@ -333,6 +335,8 @@ export interface ArmyStackView {
   readonly canRetreat?: boolean;
   readonly canSplit?: boolean;
   readonly canStop?: boolean;
+  readonly canDelay?: boolean;
+  readonly delayDisabledReason?: string;
   readonly supply?: {
     readonly capacity: number;
     readonly current: number;

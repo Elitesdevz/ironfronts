@@ -124,7 +124,14 @@ export interface ProjectedArmy {
   }>;
   moveIntent?: 'move' | 'attack';
   /** Full authoritative wall-clock estimate to the final order destination. */
-  arrival?: { remainingMs: number; sampledAtEpochMs: number };
+  arrival?: { remainingMs: number; sampledAtEpochMs: number; travelRemainingMs?: number };
+  /** Private to the order's owner, even when the army is visible to an ally. */
+  movementDelay?: {
+    orderSerial?: number;
+    destinationProvinceId?: number;
+    unavailable?: string;
+    wait?: { scheduledAtEpochMs: number; resumeAtEpochMs: number };
+  };
   /** Next authoritative movement waypoint and wall-clock time remaining. */
   motion?: {
     targetX: number; targetZ: number; durationMs: number;

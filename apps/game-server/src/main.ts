@@ -75,9 +75,11 @@ try {
 }
 let offlineCatchupHours = 0;
 if (persisted) {
-  offlineCatchupHours = offlineSimulationHours(persisted.savedAtEpochMs);
+  const restartAt = Date.now();
+  offlineCatchupHours = offlineSimulationHours(persisted.savedAtEpochMs, restartAt);
   if (offlineCatchupHours > 0) {
-    runtime.session.tick(offlineCatchupHours, { planAi: false });
+    runtime.session.tick(offlineCatchupHours, { planAi: false, wallTimeMs: restartAt,
+      movementWallInterval: { startEpochMs: persisted.savedAtEpochMs, endEpochMs: restartAt } });
     runtime.session.pendingCompletions.length = 0;
     runtime.session.pendingBuildings.length = 0;
     runtime.session.pendingCaptures.length = 0;
@@ -86,8 +88,8 @@ if (persisted) {
   }
 }
 const gameClock = new AuthoritativeGameClock(() => runtime.session.state);
-const scheduler = new SimulationScheduler((hours) =>
-  runtime.tick(hours * runtime.session.campaignMultiplier / runtime.session.fastestMultiplier));
+const scheduler = new SimulationScheduler((hours, wallInterval) =>
+  runtime.tick(hours * runtime.session.campaignMultiplier / runtime.session.fastestMultiplier, wallInterval));
 runtime.updateWeather();
 
 function persistedGame(): PersistedGame {

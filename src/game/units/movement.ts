@@ -20,6 +20,7 @@ import { breakCeasefire } from '../diplomacy/war';
 import { GAME_PACE } from '../pacing';
 import { captureAlongRoad, captureProvinceAtArmyPosition, type CaptureEvent } from '../combat/capture';
 import { edgeDistanceAtPoint, edgeIdBetween, edgePolyline, edgePositionFrom } from '../movement/graph';
+import { movementHoursAfterWait, type MovementWallInterval } from '../movement/delay';
 export {
   currentMovementLeg, remainingOrderTravelHours, movementEdgeTravelCost,
   ENEMY_LAND_SPEED_MULTIPLIER, type CurrentMovementLeg,
@@ -64,20 +65,34 @@ function mergeArrivedStacks(session: SimContext, arrivedIds: ReadonlySet<string>
 }
 
 /** Advance every ordered stack, including explicit timed naval crossings. */
-export function stepMovement(session: SimContext, dtHours: number, contactTimes?: Map<string, number>): CaptureEvent[] {
+export function stepMovement(
+  session: SimContext, dtHours: number, contactTimes?: Map<string, number>, wallInterval?: MovementWallInterval,
+): CaptureEvent[] {
   const { graph, world } = session;
   const captures: CaptureEvent[] = [];
   const positions = new SpatialIndex(Object.values(session.state.armies), world.width);
   const arrivedIds = new Set<string>();
   const visibilityByCountry = new Map<number, ReturnType<typeof computeArmyVisibility>>();
+  const endEpochMs = session.wallTimeMs ?? Date.now();
+  const interval = wallInterval ?? {
+    endEpochMs, startEpochMs: endEpochMs - dtHours * 3_600_000 / (session.simulationSpeeds?.movement ?? 1),
+  };
   for (const army of Object.values(session.state.armies)) {
     ensureArmyRuntimeState(army);
-    if (isNativeNavy(army)) { const moving = Boolean(army.order); if (!army.upgrade) stepFleetMovement(session, army, dtHours); if (moving && !army.order && !army.navalTargetArmyId) arrivedIds.add(army.id); positions.update(army); continue; }
     const order = army.order;
-    if (!order || army.upgrade || army.status === 'engaged') continue;
+    if (army.upgrade || army.status === 'engaged') continue;
+    const travelHours = order?.wait ? movementHoursAfterWait(order, dtHours, interval) : dtHours;
+    if (order?.wait && travelHours <= 0) continue;
+    if (isNativeNavy(army)) {
+      stepFleetMovement(session, army, travelHours);
+      if (order && !army.order && !army.navalTargetArmyId) arrivedIds.add(army.id);
+      positions.update(army);
+      continue;
+    }
+    if (!order) continue;
     if (isNavalStatus(army.status)) {
       const previousOwner = hasCeasefire(session.state, army.ownerCountryId) ? ownerAt(session, army) : undefined;
-      stepNavalCrossing(session, army, order, dtHours);
+      stepNavalCrossing(session, army, order, travelHours);
       if (previousOwner !== undefined) breachOnTerritorialArrival(session, army.ownerCountryId, previousOwner, army);
       if (!army.order) arrivedIds.add(army.id);
       positions.update(army);
@@ -93,7 +108,7 @@ export function stepMovement(session: SimContext, dtHours: number, contactTimes?
     const baseSpeed = stackBaseSpeed(army) * STRATEGIC_MOVEMENT_SCALE
       * (army.status === 'retreating' ? GAME_PACE.movement.retreatMultiplier : 1)
       * supplyEffectiveness(army);
-    let budget = baseSpeed * dtHours;
+    let budget = baseSpeed * travelHours;
     let contactAt: number | undefined;
 
     while (budget > 1e-9 && order.path.length > 0) {

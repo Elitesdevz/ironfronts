@@ -41,6 +41,14 @@ export function combineArmyViews(
   }
   const mixedStance = views.some(view => view.stance !== first.stance);
   const sharedActivity = views.every(view => view.activity === first.activity);
+  const delayed = views.filter(view => view.activityKind === 'delayed').length;
+  const moving = views.filter(view => view.combat === 'moving'
+    || (view.activityKind === 'atSea' && view.moveOrder)).length;
+  const other = views.length - delayed - moving;
+  const arrivalTimes = armies.map(army => army.arrival && army.arrival.sampledAtEpochMs + army.arrival.remainingMs);
+  const arrivals = arrivalTimes.filter((epoch): epoch is number => epoch !== undefined);
+  const sharedArrival = delayed && arrivals.length === armies.length && Math.max(...arrivals) - Math.min(...arrivals) <= 1_000
+    ? Math.max(...arrivals) : undefined;
   return {
     kind: 'group', armyIds: armies.map(army => army.id),
     name: `${armies.length} armies selected`,
@@ -51,13 +59,20 @@ export function combineArmyViews(
     groups: [...groups.values()],
     ...totals, combatSpeed: first.combatSpeed,
     combat: views.every(view => view.combat === first.combat) ? first.combat : 'idle',
-    activity: sharedActivity ? first.activity : views.every(view => view.upgrading) ? 'Upgrading' : 'Mixed activities',
-    activityKind: sharedActivity ? first.activityKind : 'holding',
+    activity: delayed === views.length ? 'Delayed' : delayed
+      ? [`${delayed} delayed`, moving && `${moving} moving`, other && `${other} other`].filter(Boolean).join(' · ')
+      : sharedActivity ? first.activity : views.every(view => view.upgrading) ? 'Upgrading' : 'Mixed activities',
+    activityKind: delayed ? 'delayed' : sharedActivity ? first.activityKind : 'holding',
+    delayActive: views.some(view => view.delayActive),
+    delayedArrivalEpochMs: sharedArrival,
     stance: mixedStance ? undefined : first.stance, mixedStance, canSetStance,
     targetingMode: first.targetingMode,
     canMove: views.some(view => view.canMove),
     canAttack: views.some(view => view.canAttack),
     canStop: views.some(view => view.canStop),
+    canDelay: views.some(view => view.canDelay),
+    delayDisabledReason: views.every(view => view.delayDisabledReason === first.delayDisabledReason)
+      ? first.delayDisabledReason : 'No selected army has movement that can be delayed.',
     canUpgrade: views.some(view => view.canUpgrade),
     canRetreat: false, canSplit: false,
   };

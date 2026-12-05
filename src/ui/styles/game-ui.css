@@ -895,6 +895,10 @@
 .ifg-army-panel__header-activity.is-embarking .ifg-army-panel__activity-icon,
 .ifg-army-panel__header-activity.is-disembarking .ifg-army-panel__activity-icon { color: #83b8dc; }
 .ifg-army-panel__header-activity.is-combat .ifg-army-panel__activity-icon { color: #df7558; }
+.ifg-army-panel__activity-timing { display: grid; justify-items: end; min-width: 0; }
+.ifg-army-panel__header-activity.is-delayed .ifg-army-panel__activity-time { color: #e4bd7b; }
+.ifg-army-panel__header-activity.is-delayed:has(.ifg-army-panel__delayed-arrival) .ifg-army-panel__activity-time { line-height: 1.15; }
+.ifg-army-panel__delayed-arrival { color: #e4bd7b; font-size: 9px; white-space: nowrap; }
 .ifg-army-panel__operation { min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 5px; }
 .ifg-army-panel__operation small { color: var(--ifg-dim); font-size: 7px; letter-spacing: .11em; text-transform: uppercase; }
 .ifg-army-panel__operation strong { overflow: hidden; color: #ece3ce; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }

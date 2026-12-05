@@ -47,6 +47,8 @@ export function sideHpRetreatThreshold(session: SimContext, side: BattleFrontSid
 }
 
 function roleOf(army: ArmyStack, provinceId: number | null): BattleRole {
+  // Movement keeps the wait until this integration slice can actually advance the order.
+  if (army.order?.wait) return 'defense';
   if (provinceId !== null
     && (army.order === null || army.status === 'idle')) return 'defense';
   return army.status === 'moving' ? 'attack' : 'defense';

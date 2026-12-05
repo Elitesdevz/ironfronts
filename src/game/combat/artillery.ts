@@ -17,7 +17,8 @@ const landArtilleryFire = new WeakMap<ArmyStack, { targetArmyId: string; outgoin
 
 export function activeLandArtilleryFire(state: GameState, army: ArmyStack) {
   const fire = landArtilleryFire.get(army);
-  if (!fire || army.status !== 'idle' || army.order || army.upgrade || army.navalCombatTargetArmyId
+  if (!fire || army.upgrade || army.navalCombatTargetArmyId
+    || ((army.status !== 'idle' || army.order) && !army.order?.wait)
     || army.artillery?.targetArmyId !== fire.targetArmyId) return undefined;
   const target = state.armies[fire.targetArmyId];
   return target && !target.retreat?.protected && areHostile(state, army.ownerCountryId, target.ownerCountryId)
@@ -42,8 +43,9 @@ export function stepArtillery(session: SimContext, dtHours: number, events: Comb
   for (const army of armies) {
     landArtilleryFire.delete(army);
     ensureArmyRuntimeState(army);
-    if (army.upgrade || army.order || closeFired.has(army.id)) continue;
-    if (army.status !== 'idle' && army.status !== 'atSea') continue;
+    if (army.upgrade || closeFired.has(army.id)) continue;
+    const waiting = army.order?.wait;
+    if (!waiting && (army.order || (army.status !== 'idle' && army.status !== 'atSea'))) continue;
     const artillery = army.units.filter((group) => unitType(group.typeId).engagementRange > 0);
     if (artillery.length === 0) continue;
     const range = Math.max(...artillery.map((group) => unitType(group.typeId).engagementRange));

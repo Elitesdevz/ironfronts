@@ -10,16 +10,24 @@ const NAVAL_TRANSIT_STATUSES = new Set(['embarking', 'atSea', 'disembarking']);
 
 export type TargetingMode = 'move' | 'attack' | 'retreat' | 'split' | 'strike' | null;
 
-export function armyCommandAvailability(view: ProjectedArmy, fresh: boolean, targetingMode: TargetingMode) {
+export function armyCommandAvailability(view: ProjectedArmy, fresh: boolean, targetingMode: TargetingMode, now = Date.now()) {
   const inCloseCombat = view.status === 'engaged' && Boolean(view.battleFronts?.length);
   const nativeFleet = view.composition?.domain === 'naval' && !view.composition.transport;
   const inTransit = NAVAL_TRANSIT_STATUSES.has(view.status) && !nativeFleet;
   const anchoredAtSea = view.status === 'atSea' && !view.moveOrder;
   const ready = fresh && view.own && !view.upgrade;
   const canAct = ready && view.status !== 'engaged' && view.status !== 'retreating' && !inTransit;
+  const delayActive = (view.movementDelay?.wait?.resumeAtEpochMs ?? 0) > now;
+  const delayDisabledReason = !fresh ? 'Waiting for an update from the game server.'
+    : !view.own ? 'Only your armies can receive orders.'
+      : view.movementDelay?.unavailable ?? (view.movementDelay?.orderSerial === undefined
+        ? 'Issue a movement order first.' : undefined);
   return {
     canMove: ready && !inCloseCombat && view.status !== 'retreating' && (!inTransit || anchoredAtSea),
-    canAttack: canAct, canSplit: canAct,
+    canAttack: canAct, canSplit: canAct && !delayActive,
+    canDelay: !delayDisabledReason,
+    delayDisabledReason,
+    delayActive,
     canRetreat: ready && view.status === 'engaged' && Boolean(view.legalRetreatExits?.length),
     canStop: canAct && Boolean(view.moveOrder || view.artillery?.targetArmyId || view.queuedOrders?.length || targetingMode),
     canUpgrade: ready && view.upgradeQuote?.canStart === true,
@@ -38,12 +46,17 @@ export function createSelectionViews(session: RemoteGameSession) {
     targetingMode: TargetingMode,
     showQueueCount = true,
   ): ArmyStackView {
+    const now = session.serverNow();
+    const wait = view.movementDelay?.wait;
+    const isWaiting = wait !== undefined && wait.resumeAtEpochMs > now && view.status !== 'engaged';
+    const waitRemainingMs = isWaiting ? wait.resumeAtEpochMs - now : 0;
+    const waitDurationMs = isWaiting ? wait.resumeAtEpochMs - wait.scheduledAtEpochMs : 0;
     const comp = view.composition;
     const artillery = view.artillery;
     const artilleryTarget = artillery?.outgoingDamagePerGameHour !== undefined && artillery.targetArmyId
       ? session.army(artillery.targetArmyId)?.composition : undefined;
     const inCloseCombat = view.status === 'engaged' && Boolean(view.battleFronts?.length);
-    const combat = view.status === 'moving' ? 'moving'
+    const combat = view.status === 'moving' && !isWaiting ? 'moving'
       : inCloseCombat ? 'engaged'
       : view.status === 'retreating' ? 'retreating' : 'idle';
     const displayedGroups = comp?.transport?.cargo ?? comp?.groups;
@@ -63,7 +76,7 @@ export function createSelectionViews(session: RemoteGameSession) {
         ship: (profile.ship ?? 0) * (comp?.unitCount ?? 0),
         submarine: (profile.submarine ?? 0) * (comp?.unitCount ?? 0),
       } : undefined;
-    const baseActivity = [armyActivityLabel(view.status, awaitingMoveTarget, view.own),
+    const baseActivity = [isWaiting ? 'Delayed' : armyActivityLabel(view.status, awaitingMoveTarget, view.own),
       showQueueCount && view.queuedOrders?.length
         ? `${view.queuedOrders.length} ${view.queuedOrders.length === 1 ? 'order' : 'orders'} queued` : null].filter(Boolean).join(' · ');
     const activity = !session.fresh ? 'Reconnecting ? state may be stale'
@@ -94,20 +107,21 @@ export function createSelectionViews(session: RemoteGameSession) {
         battle.enemy.baselineHp > 0 ? 1 - battle.enemy.hp / battle.enemy.baselineHp : 0,
       ))) : undefined;
     const activityKind = view.status === 'engaged' ? 'combat'
+      : isWaiting ? 'delayed'
       : view.status === 'retreating' ? 'retreating'
       : view.status === 'embarking' ? 'embarking'
       : view.status === 'atSea' ? 'atSea'
       : view.status === 'disembarking' ? 'disembarking'
       : view.status === 'moving' ? 'moving'
       : 'holding';
-    const activityRemainingSeconds = battle?.estimatedRealSeconds
+    const activityRemainingSeconds = isWaiting ? waitRemainingMs / 1_000 : battle?.estimatedRealSeconds
       ?? (arrivalRemainingMs !== undefined ? arrivalRemainingMs / 1_000
         : view.navalPhase ? navalRemainingMs / 1_000
           : view.motion ? movementRemainingMs / 1_000 : undefined);
-    const activityProgress = view.navalPhase
+    const activityProgress = isWaiting ? 1 - waitRemainingMs / waitDurationMs : view.navalPhase
       ? Math.min(1, Math.max(0, 1 - navalRemainingMs / Math.max(1, view.navalPhase.durationMs)))
       : battle ? combatProgress : movementProgress;
-    const activityDurationSeconds = view.navalPhase ? view.navalPhase.durationMs / 1_000
+    const activityDurationSeconds = isWaiting ? waitDurationMs / 1_000 : view.navalPhase ? view.navalPhase.durationMs / 1_000
       : battle?.estimatedRealSeconds !== null && battle?.estimatedRealSeconds !== undefined
         ? battle.estimatedRealSeconds / Math.max(0.0001, 1 - (combatProgress ?? 0))
         : view.motion && movementRemainingMs > 0
@@ -161,13 +175,14 @@ export function createSelectionViews(session: RemoteGameSession) {
       activityProgress,
       activitySampledAtEpochMs: Date.now(),
       arrivalSeconds: arrivalRemainingMs !== undefined ? arrivalRemainingMs / 1_000 : undefined,
+      delayedArrivalEpochMs: isWaiting && view.arrival ? view.arrival.sampledAtEpochMs + view.arrival.remainingMs : undefined,
       movementProgress,
       own: view.own,
       awaitingMoveTarget: view.own && awaitingMoveTarget,
       // 'strike' is a nation-level order, not an army targeting mode — the army
       // card never reflects it.
       targetingMode: view.own && targetingMode !== 'strike' ? targetingMode : null,
-      ...armyCommandAvailability(view, session.fresh, targetingMode),
+      ...armyCommandAvailability(view, session.fresh, targetingMode, now),
       moveDisabledReason: view.upgrade ? 'This army is upgrading and cannot move yet.' : moveDisabledReason,
       supply: view.supply,
       legalRetreatExits: view.legalRetreatExits,

@@ -3,6 +3,7 @@ import { PROTOCOL_VERSION } from './version';
 import { SIMULATION_SPEED_TRACKS } from '../../../src/game/session/simulation-speeds';
 import { TECHNOLOGY_BRANCHES } from '../../../src/game/technology-branches';
 import { BUILDING_IDS } from '../../../src/game/building-ids';
+import { MAX_ARMY_WAIT_MS } from '../../../src/game/movement/delay-schedule';
 import { treatyIdSchema, treatyTermsSchema } from '../../../src/game/treaty-schema';
 import { marketAmountSchema, marketOrderIdSchema, marketPriceSchema, marketResourceSchema, marketSideSchema } from '../../../src/game/economy/market-schema';
 
@@ -18,6 +19,16 @@ const attackTargetSchema = z.discriminatedUnion('kind', [
 export const commandPayloadSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('moveArmy'), armyId: z.string(), x: z.number().finite(), z: z.number().finite(), confirmedWarCountryIds: confirmedWars, enqueue: z.boolean().optional() }),
   z.object({ type: z.literal('attackArmy'), armyId: z.string(), target: attackTargetSchema, confirmedWarCountryIds: confirmedWars, enqueue: z.boolean().optional() }),
+  z.object({
+    type: z.literal('delayArmies'),
+    armies: z.array(z.object({ armyId: z.string().min(1).max(100), orderSerial: z.number().int().nonnegative() }))
+      .min(1).max(10_000),
+    schedule: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('offset'), waitMs: z.number().int().min(0).max(MAX_ARMY_WAIT_MS) }),
+      z.object({ kind: z.literal('arrival'), arrivalEpochMs: z.number().int().positive() }),
+      z.object({ kind: z.literal('resume') }),
+    ]),
+  }),
   z.object({ type: z.literal('retreatArmy'), armyId: z.string(), x: z.number().finite(), z: z.number().finite() }),
   z.object({
     type: z.literal('splitArmy'), armyId: z.string(),

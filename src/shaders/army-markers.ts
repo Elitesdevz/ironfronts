@@ -62,7 +62,7 @@ struct ArmyOut {
   @location(11) @interpolate(flat) kindsA: vec4f,
   @location(12) @interpolate(flat) kindsB: vec4f,
   @location(13) @interpolate(flat) panelHalf: vec2f,
-  @location(14) @interpolate(flat) cluster: f32,
+  @location(14) @interpolate(flat) markerStatus: u32,
 };
 
 fn unpackRgb(packed: f32) -> vec3f {
@@ -145,7 +145,7 @@ fn armyMarkerVertex(
   let markerFlags = u32(marker.b.z + 0.5);
   output.selected = f32(markerFlags & 1u);
   output.engaged = f32((markerFlags >> 1u) & 1u);
-  output.cluster = f32((markerFlags >> 2u) & 1u);
+  output.markerStatus = markerFlags >> 2u;
   output.rows = marker.b.w;
   output.countsA = marker.countsA;
   output.countsB = marker.countsB;
@@ -408,7 +408,10 @@ fn armyMarkerFragment(input: ArmyOut) -> @location(0) vec4f {
   let expandedAlpha = textureSampleLevel(armyMarkerPlate, armyMarkerPlateSampler, expandedUv, 0.0).a;
   let selectedRing = max(0.0, expandedAlpha - plate.a) * input.selected;
   let plateCoverage = plate.a;
-  if (plateCoverage + selectedRing < 0.02) { discard; }
+  let clock = squareLocal(uv, vec2f(0.66, 0.72), input.panelHalf, 7.0 * uniforms.viewport.z);
+  let waiting = (input.markerStatus & 2u) != 0u;
+  let clockDisk = select(0.0, 1.0 - smoothstep(0.85, 1.0, length(clock)), waiting);
+  if (plateCoverage + selectedRing + clockDisk < 0.02) { discard; }
 
   // The painted texture provides the physical counter. Country colour is an
   // inset signal rather than the entire background, so pale flags cannot wash
@@ -469,7 +472,7 @@ fn armyMarkerFragment(input: ArmyOut) -> @location(0) vec4f {
   // Cluster marker: a small brass "stack" mark (three short bars) in the
   // top-left corner so an aggregated count reads as "more than one stack"
   // rather than a single very large force (F2).
-  if (input.cluster > 0.5) {
+  if ((input.markerStatus & 1u) != 0u) {
     let s = uniforms.viewport.z;
     let p = (uv - vec2f(-0.62, 0.5)) * input.panelHalf;
     let inBox = step(abs(p.x), 6.0 * s) * step(abs(p.y), 6.0 * s);
@@ -479,7 +482,13 @@ fn armyMarkerFragment(input: ArmyOut) -> @location(0) vec4f {
     rgb = mix(rgb, vec3f(0.98, 0.84, 0.42), cue);
   }
 
-  let coverage = max(plateCoverage, selectedRing);
+  let clockRim = smoothstep(0.60, 0.80, length(clock));
+  let clockHands = max(
+    step(abs(clock.x), 0.10) * step(0.0, clock.y) * step(clock.y, 0.47),
+    step(abs(clock.y), 0.10) * step(0.0, clock.x) * step(clock.x, 0.38),
+  );
+  rgb = mix(rgb, mix(vec3f(0.13, 0.11, 0.08), vec3f(0.91, 0.74, 0.45), max(clockRim, clockHands)), clockDisk);
+  let coverage = max(max(plateCoverage, selectedRing), clockDisk);
 
   return vec4f(rgb, coverage * 0.98 * input.alpha);
 }
