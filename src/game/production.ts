@@ -3,9 +3,9 @@ import { armyCamouflageLevel, isNativeNavy } from './units/army';
 import { wrappedDistance } from './geometry';
 import { armyAtNode } from './movement/position';
 /**
- * Urban unit production.
+ * Provincial unit production.
  *
- * A player-owned urban province with the right building can queue units. Cost
+ * A player-owned province with the right building can queue units. Cost
  * is paid up front; the active order advances in game time; on completion the
  * unit spawns at the province's movement node and auto-stacks with any friendly
  * army already there.
@@ -19,6 +19,7 @@ import { TECHNOLOGY_LABELS, technologyLevels } from './technology';
 import { generatedArmyName, makeGroup, mergeStacks, type ArmyStack } from './units/army';
 import { nearestNode } from './movement/graph';
 import { issueMoveOrder } from './units/movement';
+import { provinceQueueLimitReason } from './province-queue-limit';
 
 
 export interface ProduceResult {
@@ -45,7 +46,7 @@ export function unitProductionWorkRate(
   return base * UNIT_PRODUCTION_RATE_BY_LEVEL[level];
 }
 
-/** Units `countryId` can produce in this province now. */
+/** Unit levels supported by the province's facilities and the country's research. */
 export function producibleUnits(
   session: SimContext, provinceId: number, countryId: number,
 ): string[] {
@@ -71,6 +72,8 @@ export function queueUnit(
   }
   const type = UNIT_TYPE_BY_ID.get(unitTypeId);
   if (!type) return { ok: false, reason: 'Unknown unit.' };
+  const limit = provinceQueueLimitReason('training', session.state.productionQueues[provinceId]?.length ?? 0);
+  if (limit) return { ok: false, reason: limit };
   const facilityLevel = buildingLevel(session, provinceId, type.requiredBuilding);
   if (type.domain === 'naval' && (facilityLevel < type.level || !shipyardLaunchPoint(session.world, provinceId))) {
     return { ok: false, reason: `Requires a Level ${type.level} Shipyard or higher in a city with navigable sea access.` };

@@ -14,6 +14,7 @@ import { initialTechnologyLevels, TECHNOLOGY_BRANCHES, type TechnologyBranch, ty
 import type { ProvinceBuildings } from '../../game/state/game-state';
 import type { PlayerProjection } from '@ironfronts/protocol';
 import type { Treaty, TreatyKind, TreatyQuotes } from '../../game/treaty-rules';
+import type { UnitCategory } from '../../game/units/unit-types';
 
 export type { TechnologyBranch } from '../../game/technology-branches';
 
@@ -78,6 +79,26 @@ export interface QueueItem {
   readonly paused?: boolean;
 }
 
+export interface ProvinceWorkOption {
+  readonly id: string;
+  readonly name: string;
+  readonly costLabel: string;
+  readonly costItems: readonly { readonly resource: TradeResourceKey; readonly amount: number }[];
+  readonly affordable: boolean;
+  readonly available: boolean;
+  readonly reason?: string;
+  /** Estimated real seconds of work once this order starts. */
+  readonly etaSeconds?: number;
+}
+
+export interface ProvinceTrainingOption extends ProvinceWorkOption {
+  readonly category: UnitCategory;
+}
+
+export interface ProvinceBuildingOption extends ProvinceWorkOption {
+  readonly targetTier?: number;
+}
+
 export interface SelectedProvince {
   /** 0-based province id (matches FrameStats.hoveredProvince / renderer ids). */
   readonly id: number;
@@ -98,33 +119,12 @@ export interface SelectedProvince {
   /** Units this province could ever build here. Locked ones (missing building)
    *  and unaffordable ones are both included (rendered disabled) so the
    *  player can see what exists and why it's out of reach right now. */
-  readonly producible?: readonly {
-    readonly id: string;
-    readonly name: string;
-    /** Accessible/tooltip-fallback text only — render `costItems` (icon + number) to sighted users. */
-    readonly costLabel: string;
-    readonly costItems: readonly { readonly resource: TradeResourceKey; readonly amount: number }[];
-    readonly affordable: boolean;
-    readonly available: boolean;
-    readonly reason?: string;
-  }[];
+  readonly producible?: readonly ProvinceTrainingOption[];
   /** Current production queue, own provinces only. Only the head order (index
    *  0) is actively being worked and carries live progress/eta. */
   readonly queue?: readonly QueueItem[];
-  /** Buildings this own urban province could ever take. Locked ones (already
-   *  built/queued/unavailable here) and unaffordable ones are both included
-   *  (rendered disabled) so the cost/reason is visible before it can be met. */
-  readonly buildable?: readonly {
-    readonly id: string;
-    readonly name: string;
-    /** Accessible/tooltip-fallback text only — render `costItems` (icon + number) to sighted users. */
-    readonly costLabel: string;
-    readonly costItems: readonly { readonly resource: TradeResourceKey; readonly amount: number }[];
-    readonly affordable: boolean;
-    readonly available: boolean;
-    readonly reason?: string;
-    readonly targetTier?: number;
-  }[];
+  /** Catalogue with the server's placement, eligibility, and affordability. */
+  readonly buildable?: readonly ProvinceBuildingOption[];
   /** Buildings currently under construction here, own provinces only. Only the
    *  head order (index 0) is actively being worked. */
   readonly construction?: readonly QueueItem[];

@@ -4,7 +4,7 @@ import { aggregateTroopStat, armyActivityLabel, summarizeBattleFronts } from '..
 import type { ArmyStackView, SelectedProvince } from '../ui/ui-state';
 import { formatEta } from '../ui/shell/dom';
 import { realSecondsForHours } from '../game/session/simulation-speeds';
-import { createCatalogPresentation, costLabelFrom, type BuildingId, type WorkOrderView } from './catalog-presentation';
+import { createCatalogPresentation, type BuildingId, type WorkOrderView } from './catalog-presentation';
 
 const NAVAL_TRANSIT_STATUSES = new Set(['embarking', 'atSea', 'disembarking']);
 
@@ -37,7 +37,7 @@ export function armyCommandAvailability(view: ProjectedArmy, fresh: boolean, tar
 
 /** Builds HUD views from the fog-filtered session and local selection details. */
 export function createSelectionViews(session: RemoteGameSession) {
-  const { gameUnit, gameUnitLabel, unitCostItems, buildingLabel, buildingCostItems, orderPercent, orderEtaSeconds } =
+  const { gameUnit, gameUnitLabel, buildingLabel, orderPercent, orderEtaSeconds, trainingCatalogue, constructionCatalogue } =
     createCatalogPresentation(session);
 
   function projectSelectedArmy(
@@ -219,14 +219,7 @@ export function createSelectionViews(session: RemoteGameSession) {
         ? (session.state.provinceBuildings[provinceId] ?? { barracks: 0, tankPlant: 0, ordnance: 0, missileSite: 0 })
         : null,
       producible: summary.isOwn
-        ? session.productionOptions(provinceId).map((option) => {
-            const costItems = unitCostItems(option.unitTypeId);
-            return {
-              id: option.unitTypeId, name: gameUnitLabel(option.unitTypeId),
-              costItems, costLabel: costLabelFrom(costItems),
-              affordable: option.affordable, available: option.available, reason: option.reason,
-            };
-          })
+        ? trainingCatalogue(provinceId)
         : [],
       // Only the head order is being worked; it carries live progress/eta.
       queue: summary.isOwn
@@ -237,14 +230,7 @@ export function createSelectionViews(session: RemoteGameSession) {
             paused: i === 0 && o.workRate === 0,
           }))
         : [],
-      buildable: summary.isOwn
-        ? session.buildable(provinceId).map(({ id, available, affordable, reason, targetTier }) => {
-            const tier = targetTier ?? 1;
-            const costItems = buildingCostItems(id, tier);
-            return { id, name: `${buildingLabel(id)}${tier > 1 ? ` Level ${tier}` : ''}`,
-              costItems, costLabel: costLabelFrom(costItems), affordable, available, reason, targetTier: tier };
-          })
-        : [],
+      buildable: summary.isOwn ? constructionCatalogue(provinceId) : [],
       construction: summary.isOwn
         ? (session.state.constructionQueues[provinceId] as Array<WorkOrderView & { id: string; buildingId: BuildingId; targetTier?: number }> ?? []).map((o, i) => ({
             orderId: o.id, id: o.buildingId, label: `${buildingLabel(o.buildingId)}${(o.targetTier ?? 1) > 1 ? ` Level ${o.targetTier}` : ''}`,

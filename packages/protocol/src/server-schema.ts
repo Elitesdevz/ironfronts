@@ -104,8 +104,10 @@ export const projectionSchema = z.object({ simulationTick: integer, timeline: ti
   visionCountryIds: z.array(integer).nullable().optional(),
   startCamera: point.extend({ distance: finite.positive() }), countries: record(country), provinceOwners: record(integer),
   provinceBuildings: record(buildings), provinceActions: record(z.object({
-    production: z.array(z.object({ unitTypeId: z.string(), available: z.boolean(), affordable: z.boolean(), reason: z.string().optional() })),
+    production: z.array(z.object({ unitTypeId: z.string(), available: z.boolean(), affordable: z.boolean(),
+      reason: z.string().optional(), workRate: nonnegative.optional() })),
     construction: z.array(z.object({ buildingId, available: z.boolean(), affordable: z.boolean(), targetTier: integer.optional(), reason: z.string().optional() })),
+    constructionWorkRate: nonnegative.optional(),
     canSetRally: z.boolean(), rallyReason: z.string().optional(), occupied: z.boolean(),
   })), productionQueues: record(z.array(unitQueue)), constructionQueues: record(z.array(buildingQueue)),
   rallyPoints: record(point.extend({ route: z.array(point).optional() })), armies: record(army),

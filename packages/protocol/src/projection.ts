@@ -206,8 +206,9 @@ export interface PlayerProjection {
   provinceOwners: Record<number, number>;
   provinceBuildings: Record<number, ProvinceBuildings>;
   provinceActions: Record<number, {
-    production: ReadonlyArray<{ unitTypeId: string; available: boolean; affordable: boolean; reason?: string }>;
+    production: ReadonlyArray<{ unitTypeId: string; available: boolean; affordable: boolean; reason?: string; workRate?: number }>;
     construction: ReadonlyArray<{ buildingId: BuildingId; available: boolean; affordable: boolean; targetTier?: number; reason?: string }>;
+    constructionWorkRate?: number;
     canSetRally: boolean;
     rallyReason?: string;
     /** Held by someone other than its original owner — produces less (see

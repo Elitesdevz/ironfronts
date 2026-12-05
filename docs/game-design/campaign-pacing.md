@@ -28,7 +28,9 @@ The market lists buy and sell offers from commanders and automated national econ
 
 Occupied provinces produce 50% of their funds and resource output and 25% of their manpower. These rates apply until the original owner recaptures the province. The province panel shows gross output per real day. The top bar shows net income per real hour, with gross production and upkeep in the tooltip.
 
-Industry can be built in any owned province. It increases local resource and funds output while manpower follows the province's base rate. Each level requires more materials and work.
+Industry can be built in owned cities. It increases local resource and funds output while manpower follows the province's base rate. Each level requires more materials and work.
+
+Barracks and Ordnance Workshops can be built in any owned province. Tank Plants and Missile Sites require a city. Shipyards require a city with navigable sea access. Training and construction each hold up to eight orders per province, including the active job.
 
 | Industry level | Resource bonus | Funds bonus | Construction time |
 | --- | ---: | ---: | ---: |

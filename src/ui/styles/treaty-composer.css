@@ -4,7 +4,7 @@
   --treaty-brass: #bb9c65;
   --treaty-ink: #2f2c21;
   --treaty-paper-rule: #86704e70;
-  --treaty-grain: url('../assets/skins/treaty-paper-grain.svg');
+  --treaty-grain: url('../assets/skins/paper-grain.svg');
   width: min(1120px, calc(100vw - 28px));
   max-width: none;
   max-height: calc(100dvh - 28px);

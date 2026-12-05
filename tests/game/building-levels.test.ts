@@ -46,11 +46,10 @@ describe('eight-level building framework', () => {
     expect(unitProductionWorkRate(ctx, 10, 'infantry')).toBe(UNIT_PRODUCTION_RATE_BY_LEVEL[8]);
   });
 
-  it('builds Industry in rural provinces without research and caps upgrades at level five', () => {
+  it('builds Industry in cities without research and caps upgrades at level five', () => {
     const ctx = context();
     delete ctx.state.countries[1].technologies;
     ctx.state.countries[1].stockpile.oil = 1000;
-    Object.assign(ctx.world.provinces[0], { urban: false });
     for (const [index, tier] of BUILDINGS.industry.tiers.entries()) {
       expect(queueBuilding(ctx, 10, 'industry', 1).ok).toBe(true);
       stepConstruction(ctx, tier.work - 1);

@@ -270,6 +270,8 @@ describe('single authoritative game runtime', () => {
       runtime.session.state.provinceOwners[Number(id)] === 1)!);
     const first = runtime.projection(1).provinceActions[provinceId];
     expect(first.production.some((option) => option.available)).toBe(true);
+    expect(first.production.some(option => (option.workRate ?? 0) > 0)).toBe(true);
+    expect(first.constructionWorkRate).toBeGreaterThan(0);
     expect(first.construction.every((option) => typeof option.available === 'boolean')).toBe(true);
     expect(first.canSetRally).toBe(true);
     runtime.session.state.countries[1].stockpile.funds = 0;
@@ -277,6 +279,20 @@ describe('single authoritative game runtime', () => {
     expect(second.production.filter((option) => option.available).some((option) => !option.affordable)).toBe(true);
     (second.production as Array<unknown>).splice(0);
     expect(runtime.projection(1).provinceActions[provinceId].production.length).toBeGreaterThan(0);
+
+    const country = runtime.session.state.countries[1];
+    for (const resource of Object.keys(country.stockpile) as Array<keyof typeof country.stockpile>) {
+      country.stockpile[resource] = 50_000;
+    }
+    const unitTypeId = first.production.find(option => option.available)!.unitTypeId;
+    for (let i = 0; i < 8; i++) {
+      expect(runtime.command(1, { type: 'produce', provinceId, unitTypeId }).ok).toBe(true);
+    }
+    const full = runtime.projection(1).provinceActions[provinceId];
+    expect(full.production.find(option => option.unitTypeId === unitTypeId)).toMatchObject({
+      available: false, affordable: true, reason: expect.stringContaining('Training queue is full'),
+    });
+    expect(full.construction.some(option => option.available)).toBe(true);
   });
 
   it('projects daily production with Industry and redacts it when the province is lost', () => {

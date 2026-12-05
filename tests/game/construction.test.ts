@@ -11,7 +11,10 @@ import type { WorldData } from '../../src/game/world-data';
 import {
   BUILDINGS, buildOptions, buildableBuildings, queueBuilding, stepConstruction,
 } from '../../src/game/construction';
-import { producibleUnits } from '../../src/game/production';
+import { producibleUnits, queueUnit } from '../../src/game/production';
+import { cancelProvinceOrder } from '../../src/game/commands/cancel-province-order';
+import { PROVINCE_QUEUE_LIMIT } from '../../src/game/province-queue-limit';
+import { initialTechnologyLevels } from '../../src/game/technology';
 
 function world(urban = true): WorldData {
   return {
@@ -59,11 +62,15 @@ describe('queueBuilding', () => {
     expect(s.constructionQueues[10][0].ownerCountryId).toBe(1);
   });
 
-  it('refuses a non-urban province', () => {
+  it('allows barracks and ordnance in rural provinces and refuses city-only projects', () => {
     const s = state();
-    const res = queueBuilding(ctx(s, false), 10, 'barracks', 1);
-    expect(res.ok).toBe(false);
-    expect(s.constructionQueues[10]).toBeUndefined();
+    const c = ctx(s, false);
+    for (const id of ['tankPlant', 'shipyard', 'industry', 'missileSite'] as const) {
+      expect(queueBuilding(c, 10, id, 1)).toMatchObject({ ok: false, reason: expect.stringMatching(/city/i) });
+    }
+    expect(queueBuilding(c, 10, 'barracks', 1).ok).toBe(true);
+    expect(queueBuilding(c, 10, 'ordnance', 1).ok).toBe(true);
+    expect(s.constructionQueues[10].map(order => order.buildingId)).toEqual(['barracks', 'ordnance']);
   });
 
   it('refuses a second copy of a building already built or queued', () => {
@@ -81,6 +88,36 @@ describe('queueBuilding', () => {
     s.countries[1].stockpile.metal = 0;
     const res = queueBuilding(ctx(s), 10, 'tankPlant', 1); // tankPlant needs metal
     expect(res.ok).toBe(false);
+  });
+
+  it('enforces independent eight-order caps before taking payment and reopens slots as orders leave', () => {
+    const s = state();
+    const c = ctx(s);
+    const country = s.countries[1];
+    country.technologies = { ...initialTechnologyLevels(), infantry: 2, barracks: 8 };
+    for (const resource of Object.keys(country.stockpile) as Array<keyof typeof country.stockpile>) {
+      country.stockpile[resource] = 100_000;
+    }
+    s.provinceBuildings[10] = { barracks: 1, tankPlant: 0, ordnance: 0, missileSite: 0 };
+    for (let index = 0; index < PROVINCE_QUEUE_LIMIT - 1; index++) expect(queueBuilding(c, 10, 'barracks', 1).ok).toBe(true);
+    expect(queueBuilding(c, 10, 'ordnance', 1).ok).toBe(true);
+    for (let index = 0; index < PROVINCE_QUEUE_LIMIT; index++) expect(queueUnit(c, 10, 'infantry', 1).ok).toBe(true);
+
+    const balance = { ...country.stockpile };
+    const nextOrderId = s.nextOrderId;
+    expect(queueBuilding(c, 10, 'industry', 1)).toMatchObject({ ok: false, reason: expect.stringMatching(/Construction queue is full/) });
+    expect(queueUnit(c, 10, 'infantry', 1)).toMatchObject({ ok: false, reason: expect.stringMatching(/Training queue is full/) });
+    expect(country.stockpile).toEqual(balance);
+    expect(s.nextOrderId).toBe(nextOrderId);
+    expect(s.constructionQueues[10]).toHaveLength(8);
+    expect(s.productionQueues[10]).toHaveLength(8);
+
+    stepConstruction(c, BUILDINGS.barracks.tiers[1].work);
+    expect(queueBuilding(c, 10, 'industry', 1).ok).toBe(true);
+    const activeTraining = s.productionQueues[10][0];
+    expect(cancelProvinceOrder(c, { type: 'cancelProvinceOrder', provinceId: 10, countryId: 1,
+      queue: 'training', orderId: activeTraining.id }).ok).toBe(true);
+    expect(queueUnit(c, 10, 'infantry-l2', 1).ok).toBe(true);
   });
 });
 
@@ -149,9 +186,9 @@ describe('buildOptions', () => {
     });
   });
 
-  it('keeps military choices visible but unavailable in a rural province', () => {
+  it('keeps city-only projects visible with an explanation in the rural catalogue', () => {
     const options = buildOptions(ctx(state(), false), 10, 1);
-    expect(options.filter((option) => ['barracks', 'tankPlant', 'ordnance'].includes(option.id))
-      .every((option) => option.reason?.includes('urban'))).toBe(true);
+    expect(options.filter(option => !option.reason).map(option => option.id)).toEqual(['barracks', 'ordnance']);
+    expect(options.filter(option => option.reason).every(option => option.reason?.includes('city'))).toBe(true);
   });
 });

@@ -2,13 +2,15 @@ import type { RemoteGameSession } from '../client/remote-session';
 import { realSecondsForHours } from '../game/session/simulation-speeds';
 
 import type { BuildingId } from '../game/building-ids';
+import type { UnitCategory } from '../game/units/unit-types';
+import type { ProvinceBuildingOption, ProvinceTrainingOption } from '../ui/ui-state';
 export type { BuildingId } from '../game/building-ids';
 
 type CostItem = { resource: 'funds' | 'manpower' | 'food' | 'stone' | 'metal' | 'oil'; amount: number };
 const costItemsFrom = (cost: Record<string, number>): CostItem[] => Object.entries(cost)
   .filter(([, amount]) => amount > 0)
   .map(([resource, amount]) => ({ resource: resource as CostItem['resource'], amount }));
-export const costLabelFrom = (items: readonly CostItem[]): string => items.map((item) => `${item.amount} ${item.resource}`).join(' · ');
+const costLabelFrom = (items: readonly CostItem[]): string => items.map((item) => `${item.amount} ${item.resource}`).join(' · ');
 export type WorkOrderView = { progressWork?: number; totalWork?: number; progressHours?: number; totalHours?: number; workRate?: number };
 
 export function createCatalogPresentation(session: RemoteGameSession) {
@@ -17,10 +19,13 @@ export function createCatalogPresentation(session: RemoteGameSession) {
   const unitCostItems = (typeId: string): CostItem[] =>
     costItemsFrom((gameUnit(typeId).buildCost ?? gameUnit(typeId).cost ?? {}) as Record<string, number>);
   const buildingLabel = (id: BuildingId): string => String(session.building(id)?.label ?? id);
-  const buildingCostItems = (id: BuildingId, tier = 1): CostItem[] => {
+  const buildingRecipe = (id: BuildingId, tier: number): { work?: number; cost?: Record<string, number> } | undefined => {
     const definition = session.building(id);
-    const tiers = definition?.tiers as Array<{ cost?: Record<string, number> }> | undefined;
-    const cost = tiers?.[tier - 1]?.cost ?? definition?.cost ?? {};
+    const tiers = definition?.tiers as Array<{ work?: number; cost?: Record<string, number> }> | undefined;
+    return tiers?.[tier - 1];
+  };
+  const buildingCostItems = (id: BuildingId, tier = 1): CostItem[] => {
+    const cost = buildingRecipe(id, tier)?.cost ?? session.building(id)?.cost ?? {};
     return costItemsFrom(cost as Record<string, number>);
   };
   const orderPercent = (o: WorkOrderView): number => {
@@ -34,5 +39,47 @@ export function createCatalogPresentation(session: RemoteGameSession) {
     return realSecondsForHours(hours, session.speedFor(track));
   };
 
-  return { gameUnit, gameUnitLabel, unitCostItems, buildingLabel, buildingCostItems, orderPercent, orderEtaSeconds };
+  function trainingCatalogue(provinceId: number): ProvinceTrainingOption[] {
+    const options = new Map(session.productionOptions(provinceId).map(option =>
+      [option.unitTypeId.replace(/-l[2-8]$/, ''), option]));
+    // The wire carries eligible families and their actual tier/work rate. Show
+    // missing facilities from the shared catalogue without projecting them for every province.
+    const families = session.catalogs.units.filter(unit => unit.level === 1 && unit.requiredBuilding);
+    return families.map(base => {
+      const baseId = String(base.id);
+      const option = options.get(baseId);
+      const id = option?.unitTypeId ?? baseId;
+      const costItems = unitCostItems(id);
+      const facility = base.requiredBuilding as BuildingId;
+      const lockedReason = facility === 'shipyard' ? 'Requires a Shipyard in a city with navigable sea access.'
+        : `Requires ${buildingLabel(facility)}.`;
+      const unit = gameUnit(id);
+      const totalWork = Number(unit.buildWork ?? unit.buildTimeHours);
+      return {
+        id, name: String(base.name), category: base.category as UnitCategory,
+        costItems, costLabel: costLabelFrom(costItems),
+        available: option?.available ?? false, affordable: option?.affordable ?? false,
+        reason: option ? option.reason : lockedReason,
+        etaSeconds: option && totalWork > 0 && option.workRate !== 0
+          ? orderEtaSeconds({ totalWork, workRate: option.workRate }, 'training') : undefined,
+      };
+    });
+  }
+
+  function constructionCatalogue(provinceId: number): ProvinceBuildingOption[] {
+    const workRate = session.state.provinceActions[provinceId]?.constructionWorkRate;
+    return session.buildable(provinceId).map(({ id, available, affordable, reason, targetTier }) => {
+      const tier = targetTier ?? 1;
+      const costItems = buildingCostItems(id, tier);
+      const totalWork = Number(buildingRecipe(id, tier)?.work ?? session.building(id)?.buildWork);
+      return {
+        id, name: buildingLabel(id), targetTier: tier,
+        costItems, costLabel: costLabelFrom(costItems), affordable, available, reason,
+        etaSeconds: totalWork > 0 && workRate !== 0 && reason !== 'Maximum level reached.'
+          ? orderEtaSeconds({ totalWork, workRate }, 'construction') : undefined,
+      };
+    });
+  }
+
+  return { gameUnit, gameUnitLabel, buildingLabel, orderPercent, orderEtaSeconds, trainingCatalogue, constructionCatalogue };
 }

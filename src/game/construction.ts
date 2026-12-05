@@ -5,6 +5,7 @@ import type { BuildingId } from './building-ids';
 import { BUILDING_REQUIRED_PHASE } from './phase';
 import { TECHNOLOGY_LABELS, technologyLevels } from './technology';
 import { shipyardLaunchPoint } from './naval/navigation';
+import { provinceQueueLimitReason } from './province-queue-limit';
 
 interface TierRecipe { readonly cost: Partial<Stockpile>; readonly work: number }
 interface BuildingDef {
@@ -83,7 +84,7 @@ function nextTier(ctx: SimContext, provinceId: number, buildingId: BuildingId): 
     .reduce((max, order) => Math.max(max, order.targetTier ?? 1), 0);
   return Math.max(currentTier(ctx, provinceId, buildingId), queued) + 1;
 }
-function eligibility(ctx: SimContext, provinceId: number, buildingId: BuildingId, countryId: number): BuildOption {
+function eligibility(ctx: SimContext, provinceId: number, buildingId: BuildingId, countryId: number, urban: boolean): BuildOption {
   const def = BUILDINGS[buildingId];
   const targetTier = nextTier(ctx, provinceId, buildingId);
   if (ctx.state.provinceOwners[provinceId] !== countryId) return { id: buildingId, targetTier, affordable: false, reason: 'Not your province.' };
@@ -91,11 +92,14 @@ function eligibility(ctx: SimContext, provinceId: number, buildingId: BuildingId
   if (targetTier > maxTier) {
     return { id: buildingId, targetTier: maxTier, affordable: false, reason: 'Maximum level reached.' };
   }
+  if (buildingId === 'shipyard' && (!urban || !shipyardLaunchPoint(ctx.world, provinceId))) {
+    return { id: buildingId, targetTier, affordable: false, reason: 'Shipyards require a city with navigable sea access.' };
+  }
+  if (!urban && buildingId !== 'barracks' && buildingId !== 'ordnance') {
+    return { id: buildingId, targetTier, affordable: false, reason: `${def.label} can only be built in a city.` };
+  }
   if (buildingId !== 'industry') {
     const technology = technologyLevels(ctx.state.countries[countryId]);
-    if (buildingId === 'shipyard' && !shipyardLaunchPoint(ctx.world, provinceId)) {
-      return { id: buildingId, targetTier, affordable: false, reason: 'Shipyards require a city with navigable sea access.' };
-    }
     if (buildingId === 'missileSite' && targetTier === 1 && technology.hybrid < 8) {
       return { id: buildingId, targetTier, affordable: false, reason: 'Requires Mobile Support Level 8.' };
     }
@@ -103,19 +107,21 @@ function eligibility(ctx: SimContext, provinceId: number, buildingId: BuildingId
     if (targetTier > technology[branch]) {
       return { id: buildingId, targetTier, affordable: false, reason: `Requires ${TECHNOLOGY_LABELS[branch]} research Level ${targetTier}.` };
     }
-    if (buildingId !== 'shipyard' && !isUrban(ctx, provinceId)) return { id: buildingId, targetTier, affordable: false, reason: 'Military buildings require an urban province.' };
     const required = BUILDING_REQUIRED_PHASE[buildingId];
     if ((ctx.state.countries[countryId]?.phase ?? 1) < required) return { id: buildingId, targetTier, affordable: false, reason: `Requires phase ${required}.` };
   }
   const recipe = def.tiers[targetTier - 1];
   const country = ctx.state.countries[countryId];
   const canPay = Boolean(recipe && country && affordable(country.stockpile, recipe.cost));
-  return { id: buildingId, targetTier, affordable: canPay, ...(!canPay ? { reason: 'Insufficient resources.' } : {}) };
+  const reason = provinceQueueLimitReason('construction', ctx.state.constructionQueues[provinceId]?.length ?? 0)
+    ?? (!canPay ? 'Insufficient resources.' : undefined);
+  return { id: buildingId, targetTier, affordable: canPay, reason };
 }
 
 export function buildOptions(ctx: SimContext, provinceId: number, countryId: number): BuildOption[] {
   if (ctx.state.provinceOwners[provinceId] !== countryId) return [];
-  return (Object.keys(BUILDINGS) as BuildingId[]).map((id) => eligibility(ctx, provinceId, id, countryId));
+  const urban = isUrban(ctx, provinceId);
+  return (Object.keys(BUILDINGS) as BuildingId[]).map((id) => eligibility(ctx, provinceId, id, countryId, urban));
 }
 export function buildableBuildings(ctx: SimContext, provinceId: number, countryId: number): BuildingId[] {
   return buildOptions(ctx, provinceId, countryId).filter((option) => option.affordable && !option.reason).map((option) => option.id);
@@ -126,7 +132,7 @@ export function costLabel(building: BuildingId, tier = 1): string {
 
 export function queueBuilding(ctx: SimContext, provinceId: number, buildingId: BuildingId, countryId: number): BuildResult {
   if (!Object.hasOwn(BUILDINGS, buildingId)) return { ok: false, reason: 'Unknown building.' };
-  const option = eligibility(ctx, provinceId, buildingId, countryId);
+  const option = eligibility(ctx, provinceId, buildingId, countryId, isUrban(ctx, provinceId));
   if (option.reason) return { ok: false, reason: option.reason };
   const recipe = BUILDINGS[buildingId].tiers[option.targetTier - 1];
   const country = ctx.state.countries[countryId]!;

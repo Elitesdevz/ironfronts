@@ -17,11 +17,11 @@ export const BUILDING_ICON: Record<BuildingId, IconName> = {
 
 const BUILDING_DESCRIPTION: Record<BuildingId, string> = {
   barracks: 'Trains infantry and militia. Higher tiers support the matching unit level.',
-  tankPlant: 'Produces reconnaissance vehicles and tanks. Higher tiers support more advanced vehicles.',
+  tankPlant: 'Produces reconnaissance vehicles and tanks in cities. Higher tiers support more advanced vehicles.',
   ordnance: 'Produces artillery. Ordnance research also caps Missile Site upgrades.',
   shipyard: 'Builds battleships, destroyers and submarines. Requires an urban province with navigable sea access.',
   missileSite: 'Stores strategic warheads and enables long-range strikes.',
-  industry: 'Increases local funds and resource production. Available in any owned province, up to level 5.',
+  industry: 'Increases local funds and resource production in cities, up to level 5.',
 };
 const BUILDING_UNLOCKS: Partial<Record<BuildingId, readonly [string, string][]>> = {
   barracks: [['infantry', 'Infantry'], ['militia', 'Militia']],

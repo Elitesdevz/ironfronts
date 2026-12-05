@@ -1,9 +1,9 @@
 import {
   armyUpgradeQuote, computeArmyVisibility, friendlyVisionSources, projectArmyView, sharesVision,
-  currentMovementLeg, remainingOrderTravelHours, legalRetreatPaths, UNIT_TYPES, BUILDINGS, buildOptions, producibleUnits,
+  currentMovementLeg, remainingOrderTravelHours, legalRetreatPaths, unitType, buildOptions, producibleUnits,
   activeMovementWait, delayUnavailable,
   provinceHourlyOutput, marketFillableAmount, treatyQuotesFor,
-  unitProductionWorkRate,
+  unitProductionWorkRate, provinceQueueLimitReason,
   GAME_PACE, initialTechnologyLevels,
   type GameState, type LandGraph, type SimulationSpeeds, type WorldData
 } from '@ironfronts/game-core';
@@ -157,22 +157,22 @@ export function projectFor(
   const own = state.countries[viewerCountryId];
   const owned = world.provinces.filter((province) => state.provinceOwners[province.id] === viewerCountryId);
   const provinceActions = Object.fromEntries(owned.map((province) => {
-    const productionAvailable = new Set(producibleUnits({ state, world, graph: graph! }, province.id, viewerCountryId));
-    const constructionOptions = new Map(buildOptions({ state, world, graph: graph! }, province.id, viewerCountryId).map((option) => [option.id, option]));
+    const context = { state, world, graph };
+    const trainingOptions = producibleUnits(context, province.id, viewerCountryId);
+    const trainingLimit = provinceQueueLimitReason('training', state.productionQueues[province.id]?.length ?? 0);
     return [province.id, {
-      production: UNIT_TYPES.filter((unit) => productionAvailable.has(unit.id)).map((unit) => {
-        const available = productionAvailable.has(unit.id);
+      production: trainingOptions.map(id => {
+        const unit = unitType(id);
         const affordable = Object.entries(unit.buildCost).every(([key, value]) => (own?.stockpile[key as keyof typeof own.stockpile] ?? 0) >= (value ?? 0));
-        return { unitTypeId: unit.id, available, affordable,
-          ...(!available ? { reason: `Requires a ${unit.requiredBuilding}.` } : !affordable ? { reason: 'Insufficient resources.' } : {}) };
+        return { unitTypeId: unit.id, available: !trainingLimit, affordable,
+          workRate: unitProductionWorkRate(context, province.id, unit.id),
+          reason: trainingLimit ?? (affordable ? undefined : 'Insufficient resources.') };
       }),
-      construction: Object.keys(BUILDINGS).map((buildingId) => {
-        const id = buildingId as keyof typeof BUILDINGS;
-        const option = constructionOptions.get(id);
-        return { buildingId: id, available: Boolean(option && !option.reason), affordable: option?.affordable ?? false,
-          targetTier: option?.targetTier,
-          ...(option?.reason ? { reason: option.reason } : {}) };
-      }),
+      construction: buildOptions(context, province.id, viewerCountryId).map(option => ({
+        buildingId: option.id, available: !option.reason, affordable: option.affordable,
+        targetTier: option.targetTier, reason: option.reason,
+      })),
+      constructionWorkRate: state.provinceEconomies?.[province.id]?.constructionCapacity ?? 1,
       canSetRally: Boolean(graph), ...(!graph ? { rallyReason: 'Movement network unavailable.' } : {}),
       // Anti-snowball economy penalty (see economy.ts) — surfaced here so the
       // player can see *why* a captured city's output is discounted.

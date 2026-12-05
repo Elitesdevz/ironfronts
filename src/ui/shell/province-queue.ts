@@ -7,6 +7,7 @@ export function createProvinceQueue(
   emptyIcon: ReturnType<typeof createIcon>,
   portraitFor: (item: QueueItem) => HTMLElement,
   onCancel: (orderId: string) => void,
+  showUpcoming = true,
 ) {
   const element = el('section', 'ifg-province-queue');
   const heading = el('h3', 'ifg-card__restitle', label);
@@ -40,6 +41,7 @@ export function createProvinceQueue(
   const previews = el('div', 'ifg-province-queue__previews');
   next.append(el('span', 'ifg-province-queue__next-label', 'Next'), previews);
   body.append(active, next);
+  next.hidden = true;
   element.append(heading, body);
 
   let previewOrders: readonly QueueItem[] = [];
@@ -68,6 +70,7 @@ export function createProvinceQueue(
     }
 
     // At most six thumbnails can fit. CSS clips all full rows after the first.
+    if (!showUpcoming) return;
     const upcoming = current ? items.slice(1, 7) : [];
     next.hidden = upcoming.length === 0;
     if (upcoming.length === previewOrders.length
