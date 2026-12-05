@@ -14,6 +14,7 @@ on:
       - "tests/performance/**"
       - "scripts/qa/browser.mjs"
       - "scripts/qa/performance-check.mjs"
+      - "scripts/qa/performance-ranking.mjs"
       - "scripts/qa/visibility-browser-playtest.mjs"
       - "src/app/session-presentation.ts"
       - "tests/rendering/**"
@@ -56,6 +57,7 @@ jobs:
             tests/rendering/graphics-quality.test.ts \
             tests/rendering/performance-monitor.test.ts \
             tests/integration/menu-interaction-stability.test.ts \
+            tests/performance/performance-ranking.test.ts \
             --reporter=verbose
 
       - name: Benchmark synthetic 3303-province replica updates
