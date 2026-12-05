@@ -158,7 +158,8 @@ export interface RespondResourceTradeCommand {
 
 export type GameCommand =
   | MoveArmyCommand | AttackCommand | RetreatArmyCommand | SplitArmyCommand
-  | { readonly type: 'upgradeArmy'; readonly countryId: number; readonly armyId: string; readonly quoteKey: string }
+  | { readonly type: 'upgradeArmy'; readonly countryId: number; readonly armyId: string; readonly quoteKey: string;
+    readonly groups?: ReadonlyArray<{ typeId: string; count: number }> }
   | StopArmyCommand | RenameArmyCommand | SetStanceCommand | ProduceCommand | BuildCommand | ResearchCommand | RallyCommand
   | CancelProvinceOrderCommand
   | SendDiplomaticMessageCommand | ProposeDiplomacyCommand | RespondDiplomacyCommand

@@ -103,7 +103,7 @@ function applyImmediateCommand(ctx: SimContext, command: GameCommand): CommandRe
   }
   switch (command.type) {
     case 'upgradeArmy':
-      return startArmyUpgrade(ctx, ctx.state.armies[command.armyId], command.quoteKey);
+      return startArmyUpgrade(ctx, ctx.state.armies[command.armyId], command.quoteKey, command.groups);
     case 'moveArmy':
       return issueMoveOrder(
         ctx, command.armyId, command.x, command.z, 'move',

@@ -380,8 +380,11 @@ export function renderSelectedArmyPanel(
         description: 'Cancel the current movement or order and hold position.',
         disabledReason: 'No active order to cancel.',
       }),
+      command('Upgrade', 'cmd-upgrade', 'upgrade', army.upgradeQuote?.canStart === true && !army.upgrading, false, {
+        description: 'Choose troops to refit and review the cost and time.',
+        disabledReason: army.upgradeQuote?.reason,
+      }),
     );
-    if (army.upgradeQuote?.entries.length) commands.append(command('Upgrade', 'cmd-upgrade', 'upgrade', !army.upgrading, false, { description: 'Review the whole-army refit, total cost and time. Split first to upgrade fewer troops.' }));
   }
 
   const composition = node('section', 'ifg-army-panel__composition');

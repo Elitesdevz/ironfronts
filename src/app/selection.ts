@@ -1,7 +1,6 @@
 import { showGameConfirmation } from './game-confirmation';
-import { confirmArmyUpgrade } from '../ui/army-upgrade-dialog';
+import { chooseArmyUpgrade } from '../ui/army-upgrade-dialog';
 import { chooseSplitArmy, type SplitSelection } from '../ui/split-army-dialog';
-import { realSecondsForHours } from '../game/session/simulation-speeds';
 import { describeOrderFailure } from '../ui/order-feedback';
 import { AudioManager } from '../audio/audio-manager';
 import type { UiStore } from '../ui/ui-state';
@@ -358,11 +357,16 @@ export function createSelection(
     if (command === 'deselect') { deselectArmy(); return; }
     if (command === 'upgrade') {
       const armyId = selectedArmyId;
-      const quote = session.army(armyId)?.upgradeQuote;
-      if (!quote?.entries.length) return;
-      const eta = realSecondsForHours(quote.totalHours, session.speedFor('training'));
-      void confirmArmyUpgrade(quote, gameUnitLabel, eta, signal).then((accepted) => {
-        if (accepted && !signal.aborted) session.orderUpgrade(armyId, quote.key);
+      const army = session.army(armyId);
+      const quote = army?.upgradeQuote;
+      if (!army?.composition || !quote?.canStart) return;
+      void chooseArmyUpgrade({
+        armyName: army.name, quote, signal,
+        healthByType: new Map(army.composition.groups.map(group => [group.typeId, group.health])),
+        stockpile: session.ownCountry.stockpile,
+        trainingSpeed: session.speedFor('training'),
+      }).then((groups) => {
+        if (groups && !signal.aborted) session.orderUpgrade(armyId, quote.key, groups);
       });
       return;
     }

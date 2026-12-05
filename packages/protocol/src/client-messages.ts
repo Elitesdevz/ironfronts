@@ -27,7 +27,8 @@ export const commandPayloadSchema = z.discriminatedUnion('type', [
   }).refine(command => command.attackTarget
     ? command.x === undefined && command.z === undefined
     : command.x !== undefined && command.z !== undefined, 'Choose one destination or attack target.'),
-  z.object({ type: z.literal('upgradeArmy'), armyId: z.string(), quoteKey: z.string().min(1).max(8192) }),
+  z.object({ type: z.literal('upgradeArmy'), armyId: z.string(), quoteKey: z.string().min(1).max(8192),
+    groups: z.array(z.object({ typeId: z.string(), count: z.number().int().positive() })).min(1).optional() }),
   z.object({ type: z.literal('stopArmy'), armyId: z.string() }),
   z.object({ type: z.literal('renameArmy'), armyId: z.string(), name: z.string().trim().min(1).max(24) }),
   z.object({

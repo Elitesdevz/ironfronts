@@ -328,7 +328,9 @@ export class RemoteGameSession extends EventTarget {
         : { kind: 'province' as const, provinceId: order.provinceId, x: order.x, z: order.z } };
     return this.send({ ...split, ...target }, onAccepted);
   }
-  orderUpgrade(armyId: string, quoteKey: string) { return this.send({ type: 'upgradeArmy', armyId, quoteKey }); }
+  orderUpgrade(armyId: string, quoteKey: string, groups: Array<{ typeId: string; count: number }>) {
+    return this.send({ type: 'upgradeArmy', armyId, quoteKey, groups });
+  }
   orderStop(armyId: string): boolean { this.send({ type: 'stopArmy', armyId }); return true; }
   renameArmy(armyId: string, name: string): void { this.send({ type: 'renameArmy', armyId, name }); }
   orderStance(armyId: string, stance: ArmyStance): boolean {

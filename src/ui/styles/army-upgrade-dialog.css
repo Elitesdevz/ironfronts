@@ -1,0 +1,47 @@
+.ifg-upgrade-dialog__levels {
+  display: block;
+  margin-top: 2px;
+  color: #d7bc83;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.ifg-upgrade-dialog__level {
+  position: absolute;
+  z-index: 1;
+  top: 4px;
+  left: 6px;
+  padding: 0 3px;
+  background: #151910;
+  color: #e8c988;
+  font-size: 10px;
+}
+.ifg-upgrade-dialog__cost {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+}
+.ifg-upgrade-dialog__cost small {
+  color: var(--split-muted);
+  font-size: 10px;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+.ifg-upgrade-dialog__cost-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  color: #f1dfb8;
+}
+.ifg-upgrade-dialog__cost-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--split-rule);
+  padding: 3px 6px;
+  font-variant-numeric: tabular-nums;
+}
+.ifg-upgrade-dialog__cost-chip.is-short { color: #f2a28a; }
+.ifg-upgrade-dialog__cost-chip .ifg-icon { width: 17px; height: 17px; }
+.ifg-upgrade-dialog .ifg-upgrade-dialog__select { color: var(--split-muted); }
