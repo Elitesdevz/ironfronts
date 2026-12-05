@@ -4,6 +4,7 @@ import { RemoteGameSession } from '../client/remote-session';
 import { realSecondsForHours } from '../game/session/simulation-speeds';
 import { initialTechnologyLevels, legacyFleetResearchCovers, TECHNOLOGY_BRANCHES, TECHNOLOGY_HOURS_BY_LEVEL, TECHNOLOGY_LABELS, technologyCost } from '../game/technology';
 import { required } from './dom';
+import { createProvinceOwnerPatchCollector } from './province-owner-patches';
 import { createDiplomacyPresentation } from './diplomacy-presentation';
 import type { Selection } from './selection';
 import type { ArmyPresentation } from './army-presentation';
@@ -31,9 +32,12 @@ export function bindSessionPresentation(
   // The world package contains scenario-start ownership. A continued session
   // must apply its authoritative snapshot before the first rendered frame;
   // capture events only cover changes that happen after this connection.
-  renderer.setProvinceOwners(Object.entries(session.state.provinceOwners).map(([provinceId, countryId]) => ({
-    provinceId: Number(provinceId), countryId,
-  })));
+  const provincePatches = createProvinceOwnerPatchCollector();
+  const syncProvinceOwners = (): void => {
+    const changes = provincePatches(session.state.provinceOwners);
+    if (changes.length) renderer.setProvinceOwners(changes);
+  };
+  syncProvinceOwners();
   renderer.setPlayerCountryByName(player.name);
   renderer.setDiplomaticRelations(session.state.relations);
   const { x, z, distance } = session.state.startCamera;
@@ -63,7 +67,7 @@ export function bindSessionPresentation(
     // presentation data to the GPU until the player returns.
     if (document.hidden) return;
     renderer.setDiplomaticRelations(session.state.relations);
-    renderer.setProvinceOwners(Object.entries(session.state.provinceOwners).map(([provinceId, countryId]) => ({ provinceId: Number(provinceId), countryId })));
+    syncProvinceOwners();
     if (presentationGeneration !== session.baselineGeneration) {
       presentation.resetBaseline(); presentationGeneration = session.baselineGeneration;
     }
