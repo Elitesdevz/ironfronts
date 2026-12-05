@@ -106,6 +106,10 @@ export function createSelection(
   ): QueuedAttackOrder | { kind: 'invalid'; reason: string } {
     const targetArmyId = attackArmyAt(clientX, clientY);
     const groups = detachment ?? (selectedArmyId ? session.army(selectedArmyId)?.composition?.groups : undefined);
+    if (groups?.length && groups.every(group => session.unit(group.typeId)?.domain === 'naval')) {
+      return targetArmyId ? { kind: 'attackArmy', targetArmyId }
+        : { kind: 'invalid', reason: 'Choose an enemy army for this fleet to attack.' };
+    }
     if (groups?.length && groups.every(group => session.unit(group.typeId)?.category === 'artillery')) {
       return targetArmyId ? { kind: 'attackArmy', targetArmyId }
         : { kind: 'invalid', reason: 'Choose an enemy army within artillery range.' };

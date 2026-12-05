@@ -3,6 +3,7 @@ import { fixture, army } from '../helpers/simulation';
 import { initialTechnologyLevels, stepTechnology } from '../../src/game/technology';
 import { BUILDINGS, queueBuilding, stepConstruction } from '../../src/game/construction';
 import { unitType, UNIT_TYPES } from '../../src/game/units/unit-catalog';
+import { makeGroup } from '../../src/game/units/army';
 import { computeArmyVisibility } from '../../src/game/visibility';
 import { stepCombat } from '../../src/game/combat';
 import { applyCommand } from '../../src/game/commands';
@@ -91,6 +92,22 @@ describe('native fleet and stealth rules', () => {
     stepCombat(c,.1);expect(c.state.armies.d.units[0].hp).toBeLessThan(300);expect(c.state.armies.b.units[0].hp).toBe(700);
     const near=setup();near.state.armies.b=ship('b',1,700,'battleship');near.state.armies.d=ship('d',2,720,'destroyer');
     stepCombat(near,.1);expect(near.state.armies.d.units[0].hp).toBeCloseTo(300-unitType('battleship').defense.ship!*.1);
+  });
+
+  it('lets a mixed fleet manually bombard a city garrison while another enemy is at contact range', () => {
+    const c = setup();
+    const fleet = ship('fleet', 1, 675, 'battleship');
+    fleet.units.push(makeGroup('destroyer', 1));
+    const escort = ship('escort', 2, 695, 'destroyer');
+    const garrison = army('garrison', 2, 575, 100, 0, 'infantry', 1);
+    c.state.armies = { fleet, escort, garrison };
+    const attack = applyCommand(c, { type: 'attackArmy', countryId: 1, armyId: fleet.id,
+      target: { kind: 'army', armyId: garrison.id } });
+    expect(attack.ok).toBe(true);
+    stepCombat(c, .01);
+    expect(fleet.artillery?.targetArmyId).toBe(garrison.id);
+    expect(garrison.units[0].hp).toBeLessThan(100);
+    expect(escort.units[0].hp).toBe(300);
   });
 
   it('damages fragile convoy hulls instead of applying land troop hit points at sea', () => {

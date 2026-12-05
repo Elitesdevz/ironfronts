@@ -41,6 +41,7 @@ interface Clip { name: string; start: number; duration: number; tracks: Track[];
 
 export interface LandModel {
   readonly lods: readonly LandMesh[];
+  readonly hullRadius?: number;
   readonly resources: GPUBindGroup;
   readonly metadata: LandMetadata;
   readonly fireMuzzle: readonly number[];
@@ -332,12 +333,20 @@ export async function loadLandModel(
     { binding: 2, resource: textures[0].createView({ dimension: '2d-array' }) },
     { binding: 3, resource: device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', maxAnisotropy: 4 }) },
   ] });
+  let hullRadiusSquared = 0;
   const lods = glbs.map((glb): LandMesh => {
     const primitive = glb.json.meshes[0]?.primitives[0];
     if (!primitive) throw new Error(`${family} contains no mesh`);
     const indices = readIndices(glb, primitive.indices);
+    const positions = readAccessor(glb, primitive.attributes.POSITION);
+    if (naval) {
+      for (let index = 0; index < positions.length; index += 3) {
+        const radiusSquared = positions[index] ** 2 + positions[index + 1] ** 2 + positions[index + 2] ** 2;
+        hullRadiusSquared = Math.max(hullRadiusSquared, radiusSquared);
+      }
+    }
     return {
-      positions: uploadBuffer(device, family+' positions', readAccessor(glb, primitive.attributes.POSITION), GPUBufferUsage.VERTEX),
+      positions: uploadBuffer(device, family+' positions', positions, GPUBufferUsage.VERTEX),
       normals: uploadBuffer(device, family+' normals', readAccessor(glb, primitive.attributes.NORMAL), GPUBufferUsage.VERTEX),
       texcoords: uploadBuffer(device, family+' UV', readAccessor(glb, primitive.attributes.TEXCOORD_0), GPUBufferUsage.VERTEX),
       joints: uploadBuffer(device, family+' joints', readUint8Accessor(glb, primitive.attributes.JOINTS_0), GPUBufferUsage.VERTEX),
@@ -346,7 +355,9 @@ export async function loadLandModel(
       indexCount: indices.length, indexFormat: indices instanceof Uint32Array ? 'uint32' : 'uint16',
     };
   });
-  return { lods, resources, metadata, fireMuzzle: palettes.fireMuzzle, turretPivot: palettes.turretPivot };
+  // Allow for turret movement and the slight roll and pitch at sea.
+  const hullRadius = naval ? Math.sqrt(hullRadiusSquared) * metadata.scale + 1 : undefined;
+  return { lods, resources, metadata, hullRadius, fireMuzzle: palettes.fireMuzzle, turretPivot: palettes.turretPivot };
 }
 
 export async function loadLandEffects(device: GPUDevice, layout: GPUBindGroupLayout): Promise<GPUBindGroup> {

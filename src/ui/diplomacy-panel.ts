@@ -14,6 +14,7 @@ export interface DiplomacyPanelActions {
   selectCountry(countryId: number): void;
   sendMessage(countryId: number, body: string): void;
   submitTreaty: TreatySubmit;
+  declareWar(countryId: number, countryName: string): void;
   now(): number;
   resources(): readonly ResourceLine[];
   respondTrade(proposalId: string, accept: boolean): void;
@@ -345,7 +346,12 @@ export function createDiplomacyPanel(actions: DiplomacyPanelActions): DiplomacyP
       propose.prepend(createIcon('nav-diplomacy'));
       propose.disabled = !country.alive;
       propose.addEventListener('click', () => showTreaty(country, null));
-      relationshipActions.append(propose);
+      const declareWar = treatyButton('Declare War');
+      declareWar.classList.add('is-danger');
+      declareWar.prepend(createIcon('cmd-attack'));
+      declareWar.disabled = busy || !country.alive || country.relation === 'war';
+      declareWar.addEventListener('click', () => actions.declareWar(country.id, country.name));
+      relationshipActions.append(propose, declareWar);
       controls.append(relationshipActions);
       treatyFeedback = node('p', 'ifg-dip__feedback ifg-dip__treaty-feedback');
       treatyFeedback.setAttribute('role', 'status');

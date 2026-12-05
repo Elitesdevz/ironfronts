@@ -12,6 +12,7 @@ export interface GameUiActions {
   selectDiplomacyCountry(countryId: number): void;
   sendDiplomaticMessage(countryId: number, body: string): void;
   submitTreaty(command: TreatyCommandPayload): Promise<{ ok: boolean; reason?: string }>;
+  declareWar(countryId: number, countryName: string): void;
   diplomacyNow(): number;
   respondResourceTrade(proposalId: string, accept: boolean): void;
   marketOrder(command: MarketCommandPayload): Promise<{ ok: boolean; reason?: string }>;

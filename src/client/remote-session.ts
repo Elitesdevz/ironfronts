@@ -248,6 +248,10 @@ export class RemoteGameSession extends EventTarget {
     return new Promise((resolve) => this.connection.command(command, (ok, reason) => resolve({ ok, reason })));
   }
 
+  declareWar(targetCountryId: number, onResult?: (ok: boolean) => void): { ok: true } {
+    return this.sendDiplomacyCommand({ type: 'declareWar', targetCountryId }, onResult);
+  }
+
   respondResourceTrade(proposalId: string, accept: boolean, onResult?: (ok: boolean) => void) {
     return this.sendDiplomacyCommand({ type: 'respondResourceTrade', proposalId, accept }, onResult);
   }

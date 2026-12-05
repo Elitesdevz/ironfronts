@@ -64,6 +64,7 @@
   cursor: pointer;
 }
 :is(.ifg-dip, .ifg-treaty) .ifg-treaty-button.is-primary { background: linear-gradient(#707d4c, #4b5934); border-color: #8d955e; }
+.ifg-dip .ifg-treaty-button.is-danger { background: linear-gradient(#774339, #4f2c26); border-color: #a9765f; }
 :is(.ifg-dip, .ifg-treaty) .ifg-treaty-button:hover:not(:disabled) { filter: brightness(1.22); }
 :is(.ifg-dip, .ifg-treaty) .ifg-treaty-button:disabled { opacity: .52; cursor: default; }
 :is(.ifg-dip, .ifg-treaty) .ifg-treaty-button:focus-visible { outline: 2px solid #dfbf72; outline-offset: -2px; }

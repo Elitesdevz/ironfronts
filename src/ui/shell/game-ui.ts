@@ -129,6 +129,7 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
     selectCountry: actions.selectDiplomacyCountry,
     sendMessage: actions.sendDiplomaticMessage,
     submitTreaty: actions.submitTreaty,
+    declareWar: actions.declareWar,
     now: actions.diplomacyNow,
     resources: () => store.get().resources,
     respondTrade: actions.respondResourceTrade,

@@ -189,6 +189,17 @@ export async function startCampaign(
       diplomacyCommand(session, 'message', (done) => session.sendDiplomaticMessage(countryId, body, done));
     },
     submitTreaty: (command) => session.submitTreaty(command),
+    declareWar: (countryId, countryName) => {
+      void showGameConfirmation(
+        `Declare war on ${countryName}?`,
+        'Confirm to begin hostilities.',
+        attempt.signal,
+      ).then((confirmed) => {
+        if (confirmed && !attempt.signal.aborted) {
+          diplomacyCommand(session, 'declare-war', (done) => session.declareWar(countryId, done));
+        }
+      });
+    },
     diplomacyNow: () => session.serverNow(),
     respondResourceTrade: (proposalId, accept) => {
       diplomacyCommand(session, 'trade-response', (done) => session.respondResourceTrade(proposalId, accept, done));

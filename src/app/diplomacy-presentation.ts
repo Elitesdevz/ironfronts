@@ -100,8 +100,8 @@ export function createDiplomacyPresentation(uiStore: UiStore, pushNotification: 
   ): void {
     uiStore.patch({ diplomacy: { ...uiStore.get().diplomacy, busy: action, feedback: null } });
     send(ok => {
-      const feedback = !ok ? 'Command rejected.' : action === 'message' ? 'Cable sent.'
-        : action === 'trade-offer' ? 'Trade offer sent.' : 'Trade response sent.';
+      const feedback = !ok ? 'Command rejected.' : action === 'declare-war' ? 'War declared.'
+        : action === 'message' ? 'Cable sent.' : action === 'trade-offer' ? 'Trade offer sent.' : 'Trade response sent.';
       uiStore.patch({ diplomacy: { ...uiStore.get().diplomacy, busy: null, feedback } });
       syncDiplomacyView(session);
     });

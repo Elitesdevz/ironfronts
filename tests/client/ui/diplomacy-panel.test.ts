@@ -47,7 +47,8 @@ describe('diplomacy side drawer', () => {
   it('opens treaty proposals from chat and exposes recipient and signatory actions', () => {
     for (const label of ['Propose Treaty', 'View Treaty', 'Send cable']) expect(panel).toContain(`'${label}'`);
     for (const label of ['Accept Treaty', 'Withdraw', 'Cancel Treaty', 'Propose Amendments', 'AI acceptance']) expect(treaty).toContain(`'${label}'`);
-    expect(panel).not.toContain("'Declare war'");
+    expect(panel).toContain("treatyButton('Declare War')");
+    expect(panel).toContain('relationshipActions.append(propose, declareWar)');
     expect(panel).toContain("setAttribute('role', 'log')");
     expect(panel).toContain('text.maxLength = 500');
   });

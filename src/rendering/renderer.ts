@@ -44,6 +44,7 @@ import {
   extractFrustumPlanes, sphereIntersectsFrustum, sphereIntersectsHorizontalWorldWindow, WORLD_COPY_INDICES, worldCopies,
 } from './visibility';
 import { sampleWrappedField } from './world-sampling';
+import { NavalModelWater, type NavalModelLeg } from './naval-model-placement';
 import { defaultWorldAssetReader, type CanvasWorldAssetBuffers, type WorldAssetBuffers, type WorldAssetReader } from './world-assets';
 import { getVisibleInstanceView, updateVisibleInstanceView } from './visible-instance-cache';
 
@@ -171,6 +172,7 @@ export class WorldRenderer {
   private waterwayMask!: Uint8Array;
   private provinceOwners!: Uint32Array;
   private campaignFog!: CampaignFog;
+  private navalModelWater!: NavalModelWater;
   private campaignFogTexture?: GPUTexture;
   private provinceById = new Map<number, ProvinceRecord>();
   private countryById = new Map<number, CountryRecord>();
@@ -506,6 +508,9 @@ export class WorldRenderer {
     this.camera.minimumAltitude = Math.max(80,this.heightData.reduce((peak,height)=>Math.max(peak,height),0)+24);
     this.roadCenterlines = new Float32Array(roadCenterlineBuffer);
     this.provinceData = new Uint16Array(provinceBuffer);
+    this.navalModelWater = new NavalModelWater(
+      this.manifest.world, this.manifest.fields.coast, new Uint8Array(buffers.coastBuffer),
+    );
     const [network, connections, details] = await Promise.all([
       this.assets.fetchWorldJson<CanonicalRoadNetworkMetadata>(this.manifest.sidecars.roadNetwork.url),
       this.assets.fetchWorldBinary(this.manifest.buffers.connections.url).catch(() => undefined),
@@ -1133,6 +1138,12 @@ export class WorldRenderer {
   setArtilleryTargets(records: Float32Array, count: number): void {
     this.canvas2d?.units.setArtilleryTargets(records, count);
     this.armyOverlays?.setArtilleryTargets(records, count);
+  }
+
+  placeNavalModel(
+    kind: number, preferred: NavalModelLeg, anchor: NavalModelLeg, forward: { x: number; z: number },
+  ): NavalModelLeg | null {
+    return this.navalModelWater.place(preferred, anchor, forward, this.armyOverlays?.navalHullRadius(kind) ?? 12);
   }
 
   setSelectedArmyCenter(sample: ArmyMotionSample | undefined): void {

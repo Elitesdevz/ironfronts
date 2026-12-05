@@ -507,10 +507,19 @@ export function createArmyPresentation(
           const startOffset = stoppingAt ? stoppedColumnOffset(armyMotion, stoppingAt, forwardX, forwardZ, forward, index, group.kind, worldW) : forward;
           const motionTarget = { x: armyMotion.targetX, z: armyMotion.targetZ };
           const endOffset = stoppingAt ? stoppedColumnOffset(motionTarget, stoppingAt, forwardX, forwardZ, forward, index, group.kind, worldW) : forward;
-          const x = armyMotion.x + rightX * right + forwardX * startOffset;
-          const z = armyMotion.z + rightZ * right + forwardZ * startOffset;
-          const targetX = motionTarget.x + rightX * right + forwardX * endOffset;
-          const targetZ = motionTarget.z + rightZ * right + forwardZ * endOffset;
+          let x = armyMotion.x + rightX * right + forwardX * startOffset;
+          let z = armyMotion.z + rightZ * right + forwardZ * startOffset;
+          let targetX = motionTarget.x + rightX * right + forwardX * endOffset;
+          let targetZ = motionTarget.z + rightZ * right + forwardZ * endOffset;
+          if (!land) {
+            const placement = renderer.placeNavalModel(group.kind,
+              { start: { x, z }, end: { x: targetX, z: targetZ } },
+              { start: armyMotion, end: motionTarget },
+              { x: forwardX, z: forwardZ });
+            if (!placement) continue;
+            ({ x, z } = placement.start);
+            ({ x: targetX, z: targetZ } = placement.end);
+          }
           const modelMarching = marching && (!stoppingAt || Math.hypot(targetX - x, targetZ - z) > .05);
           const modelKey = `${army.id}:${index}`;
           activeModelKeys.add(modelKey);
@@ -675,7 +684,8 @@ export function createArmyPresentation(
     const now = Date.now();
     for (const army of armies) {
       if (targetCount >= ArmyOverlays.ARTILLERY_TARGET_CAPACITY) break;
-      if (army.moveOrder || army.upgrade || army.composition?.domain !== 'land' || !army.artillery) continue;
+      if (army.moveOrder || army.upgrade || !army.artillery) continue;
+      if (army.composition?.domain === 'naval' && army.artillery.range <= NAVAL_CONTACT_RADIUS) continue;
       const observed = landBombardmentTargets.get(army.id);
       const targetId = army.own ? army.artillery.targetArmyId
         : observed && now - observed.at < 2_500 ? observed.target : undefined;
