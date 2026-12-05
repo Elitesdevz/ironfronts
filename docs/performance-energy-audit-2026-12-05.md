@@ -136,3 +136,24 @@ Reference documentation:
 - [Microsoft: Caring for your battery in Windows (powercfg battery report)](https://support.microsoft.com/en-us/windows/experience/power-battery/caring-for-your-battery-in-windows)
 - [Chrome DevTools: Analyze runtime performance](https://developer.chrome.com/docs/devtools/performance)
 - [Chrome DevTools: Performance monitor](https://developer.chrome.com/docs/devtools/performance-monitor)
+
+## Benchmark validity: prevent false GPU bottleneck rankings
+
+An earlier GitHub Actions artifact (`performance-report.json`, December 5, run 47560759979) ran headless Chromium with a software/virtual GPU. It recorded **zero frame samples** for several scenes, 2–3 frames for others and no GPU timestamp samples. Some p95 values exceeded two seconds while main-thread work was typically much smaller. That result cannot identify which rendering layer consumes the most laptop power; it primarily exposes slow scheduling/graphics virtualization in CI.
+
+The browser benchmark is therefore divided into two distinct uses:
+
+- **CI smoke / playtest:** short scenes and a minimum of two completed render frames verify that the map loads, responds to pan/zoom and preserves the visibility lifecycle; the report explicitly **does not rank** GPU or per-layer costs.
+- **Performance profiling:** normal-length scenes with **at least 30 completed frames each** can produce tentative frame-time rankings. GPU layer cost is identified as a GPU median only when both baseline and variant have at least 10 GPU timestamp readings; otherwise comparisons are labeled as vsync-limited frame intervals, not GPU compute cost.
+- Scenes with zero/insufficient frames are shown as **insufficient**, never falsely interpreted as 0 ms / infinitely fast.
+- For trustworthy GPU/battery comparisons, repeat each baseline/ablation several times on the **same real laptop** and examine the actual GPU Activity track in Chrome DevTools. Thermal state, battery mode, GPU adapter and FPS cap must match.
+
+Chrome's performance guidance recommends reading the CPU main-thread flamechart, FPS and GPU tracks together rather than inferring the cause of lag from a single frame-time statistic. [Chrome Performance panel](https://developer.chrome.com/docs/devtools/performance), [Chrome GPU performance reference](https://developer.chrome.com/docs/devtools/performance/reference).
+
+### Browser scheduling caveat
+
+The [MDN Page Visibility API documentation](https://developer.mozilla.org/en-US/docs/Web/API/Page_Visibility_API) confirms that browsers often throttle background timers and pause requestAnimationFrame, but pages using WebSockets or playing audio can be exempt from some throttling. Explicitly avoiding HUD/renderer work therefore remains useful even when the browser already throttles it. The game intentionally keeps its networking and background soundtrack active.
+
+### Menu scroll design kept
+
+[web.dev's high-performance CSS animation guide](https://web.dev/articles/animations-guide) supports animating `transform` and `opacity` instead of properties that trigger layout/paint, and warns against holding large layers with unnecessary permanent `will-change`. The current 420 ms desk-pan is already transform-based. Keep the visual animation and investigate its frame trace only if it actually produces long paint/raster events; the 2.98 MB compressed JPEG size alone is not proof of continuous GPU drain.
