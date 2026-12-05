@@ -181,9 +181,8 @@ export class WorldRenderer {
   private frameHandle = 0;
   private previousTime = performance.now();
   private elapsed = 0;
-  /** While the tab is hidden the rAF loop keeps ticking (to resume instantly)
-   *  but does no GPU/pick/uniform work — the WS session and audio are elsewhere
-   *  and keep running. */
+  /** Hidden tabs schedule no render frames at all. The visibility listener
+   *  restarts the loop on return; network and audio run independently. */
   private renderingSuspended = typeof document !== 'undefined' && document.hidden;
   private quality: QualityLevel = DEFAULT_QUALITY;
   /** 0 = uncapped. Battery-saving opt-in independent of graphics quality.
@@ -725,7 +724,8 @@ export class WorldRenderer {
     this.attachRuntimeBindings();
     this.running = true;
     this.previousTime = performance.now();
-    this.frameHandle = requestAnimationFrame(this.frame);
+    // Hidden tabs need zero rendering callbacks; visibilitychange resumes.
+    if (!this.renderingSuspended) this.frameHandle = requestAnimationFrame(this.frame);
   }
 
   stop(): void {
@@ -1337,19 +1337,25 @@ export class WorldRenderer {
   }
 
   private onVisibilityChange = (): void => {
-    this.renderingSuspended = document.hidden;
-    if (!document.hidden) this.previousTime = performance.now();
+    const hidden = document.hidden;
+    if (hidden === this.renderingSuspended) return;
+    this.renderingSuspended = hidden;
+    if (hidden) {
+      // Cancelling the queued callback prevents idle wakeups and GPU work.
+      cancelAnimationFrame(this.frameHandle);
+      this.frameHandle = 0;
+      return;
+    }
+    // Returning after minutes in the background must not advance animation by
+    // the whole hidden interval. The next frame starts from the current time.
+    this.previousTime = performance.now();
+    if (this.running && !this.frameHandle) this.frameHandle = requestAnimationFrame(this.frame);
   };
 
   private frame = (time: number): void => {
     if (!this.running) return;
-    // Tab hidden: keep the loop alive so a return to the tab resumes with the
-    // same camera/state and no reload, but skip all rendering and picking.
-    if (this.renderingSuspended) {
-      this.previousTime = time;
-      this.frameHandle = requestAnimationFrame(this.frame);
-      return;
-    }
+    this.frameHandle = 0;
+    if (this.renderingSuspended) return;
     if (this.frameRateCap > 0 && time - this.previousTime < 1_000 / this.frameRateCap) {
       this.frameHandle = requestAnimationFrame(this.frame);
       return;
