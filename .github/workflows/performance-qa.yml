@@ -9,7 +9,7 @@ on:
       - "src/app/province-owner-patches.ts"
       - "tests/client/**"
       - "tests/integration/lobby-startup.test.ts"
-      - "scripts/qa/replica-benchmark.mjs"
+      - "tests/performance/replica-benchmark.mjs"
       - "perf-harness.html"
       - "tests/performance/**"
       - "scripts/qa/browser.mjs"
@@ -59,7 +59,7 @@ jobs:
             --reporter=verbose
 
       - name: Benchmark synthetic 3303-province replica updates
-        run: node --import tsx scripts/qa/replica-benchmark.mjs
+        run: node --import tsx tests/performance/replica-benchmark.mjs
       - name: Upload replica benchmark
         uses: actions/upload-artifact@v4
         with:
