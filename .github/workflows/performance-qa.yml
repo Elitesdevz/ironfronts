@@ -1,0 +1,44 @@
+name: Rendering and battery regression tests
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/performance-qa.yml"
+      - "src/rendering/**"
+      - "src/app/session-presentation.ts"
+      - "tests/rendering/**"
+      - "tests/integration/menu-interaction-stability.test.ts"
+      - "package.json"
+      - "package-lock.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: performance-qa-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  focused-rendering:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Check TypeScript
+        run: npx tsc --noEmit
+      - name: Check background battery use, GPU idle writes and graphics behavior
+        run: |
+          npx vitest run \
+            tests/rendering/renderer-background-tab.test.ts \
+            tests/rendering/army-overlay-idle-gpu.test.ts \
+            tests/rendering/renderer-canvas-reuse.test.ts \
+            tests/rendering/graphics-quality.test.ts \
+            tests/rendering/performance-monitor.test.ts \
+            tests/integration/menu-interaction-stability.test.ts \
+            --reporter=verbose
