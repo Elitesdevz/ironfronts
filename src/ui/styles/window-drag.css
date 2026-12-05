@@ -1,0 +1,14 @@
+:where([data-window-moved]) {
+  translate: var(--ifg-window-drag-x, 0px) var(--ifg-window-drag-y, 0px);
+}
+
+[data-window-drag-handle] {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+[data-window-dragging],
+[data-window-dragging] [data-window-drag-handle] {
+  cursor: grabbing;
+}

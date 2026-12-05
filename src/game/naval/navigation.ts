@@ -47,6 +47,11 @@ export function navalLaunchPoint(world: WorldData, provinceId: number): Point | 
   }
   cache.set(provinceId, found); return found;
 }
+export function shipyardLaunchPoint(world: WorldData, provinceId: number): Point | null {
+  return world.provinces.find((province) => province.id === provinceId)?.urban
+    ? navalLaunchPoint(world, provinceId) : null;
+}
+
 /** Water-only A*. Direct routes stay exact; the coarse grid routes around continents/islands. */
 export function waterRoute(world: WorldData, start: Point, goal: Point): Point[] | null {
   if (!isWater(world, start) || !isWater(world, goal)) return null;

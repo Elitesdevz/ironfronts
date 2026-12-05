@@ -10,6 +10,7 @@ import type { QueueItem, StrategicUiState, UiStore } from '../ui-state';
 import type { GameUiActions } from './actions';
 import { el, formatEta, numberFormat } from './dom';
 import { createProvinceQueue } from './province-queue';
+import { bindWindowDrag } from '../window-drag';
 
 /** Mirrors game/phase.ts's PHASE_LABELS — kept local rather than imported
  *  since the UI only ever sees the projected tier number, never game-core. */
@@ -24,6 +25,7 @@ const FACILITY_CHIPS: ReadonlyArray<{
   { key: 'barracks', label: 'Barracks' },
   { key: 'tankPlant', label: 'Tank plant' },
   { key: 'ordnance', label: 'Ordnance works' },
+  { key: 'shipyard', label: 'Shipyard' },
   { key: 'missileSite', label: 'Missile site' },
   { key: 'industry', label: 'Industry' },
 ];
@@ -43,6 +45,7 @@ const FACILITY_NOTE: Record<string, string> = {
   barracks: 'Trains infantry and militia.',
   tankPlant: 'Builds armoured cars and tanks.',
   ordnance: 'Builds artillery and heavy ordnance.',
+  shipyard: 'Builds warships in cities with navigable sea access.',
   missileSite: 'Stockpiles strategic warheads and launches strikes within range.',
 };
 
@@ -196,7 +199,8 @@ export function createProvincePanel(
         if (detail.textContent !== active.label) detail.textContent = active.label;
         detail.title = active.label;
         fill.style.width = `${percent}%`;
-        button.setAttribute('aria-label', `${label}: ${active.label}, ${percent} percent, ${formatEta(active.etaSeconds)} remaining`);
+        const status = active.paused ? 'paused' : `${formatEta(active.etaSeconds)} remaining`;
+        button.setAttribute('aria-label', `${label}: ${active.label}, ${percent} percent, ${status}`);
       } else {
         button.removeAttribute('aria-label');
       }
@@ -207,6 +211,7 @@ export function createProvincePanel(
   const buildCommand = makeProvinceCommand('Build', 'structure-plant');
   pvCommandBar.append(trainCommand.button, buildCommand.button);
   selection.append(pvCommandBar, provinceCard);
+  bindWindowDrag(selection, pvHead);
 
   const pvPicker = el('div', 'ifg-province-picker');
   pvPicker.hidden = true;
@@ -223,6 +228,7 @@ export function createProvincePanel(
   const pvPickerList = el('div', 'ifg-province-picker__list');
   pvPickerCard.append(pvPickerHead, pvPickerList);
   pvPicker.append(pvPickerCard);
+  bindWindowDrag(pvPickerCard, pvPickerHead);
   const closeProvincePicker = (): void => { pvPicker.hidden = true; };
   pvPickerClose.addEventListener('click', closeProvincePicker);
   pvPicker.addEventListener('click', (event) => { if (event.target === pvPicker) closeProvincePicker(); });

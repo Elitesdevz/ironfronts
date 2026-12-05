@@ -213,8 +213,8 @@ describe('naval crossing (embark / at sea / disembark)', () => {
     const army = seaArmy();
     const c = ctx(army);
     c.state.countries[1].technologies = {
-      infantry: 1, training: 1,
-      hybrid: 1, armored: 1, navy: 3, battleship: 1, destroyer: 1,
+      infantry: 1, hybrid: 1, armored: 1, navy: 3, battleship: 1, destroyer: 1,
+      barracks: 1, tankPlant: 1, ordnance: 1, shipyard: 1,
     };
     issueMoveOrder(c, 'a1', 1000, 0);
     stepMovement(c, 1);

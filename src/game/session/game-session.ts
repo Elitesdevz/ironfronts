@@ -36,6 +36,8 @@ import { stepWarheads } from '../strike';
 import { stepTechnology } from '../technology';
 import { stepAi } from '../ai/simple-ai';
 import { canAiIssueMovement, dueAiChecks, staggerOverdueAiChecks } from '../ai/schedule';
+import { stepAiMarket } from '../ai/policies/market';
+import { cancelCountryMarketOrders } from '../economy/market';
 import { advanceQueuedArmyOrders, applyCommand as runCommand, type CommandResult, type GameCommand } from '../commands';
 import { wrappedDistance } from '../geometry';
 
@@ -53,6 +55,7 @@ export class GameSession {
   private speeds: SimulationSpeeds;
   private tickWallTimeMs?: number;
   private startedAiPlanning = false;
+  private nextMarketPassAtMs?: number;
   readonly state: GameState;
   readonly graph: LandGraph;
   readonly world: WorldData;
@@ -153,6 +156,10 @@ export class GameSession {
         }
         const due = dueAiChecks(this.state, wallTimeMs, this.speeds.combat);
         if (due.size) stepAi(this, due, canAiIssueMovement(wallTimeMs));
+        if (wallTimeMs >= (this.nextMarketPassAtMs ?? 0)) {
+          stepAiMarket(this.state, wallTimeMs, this.nextMarketPassAtMs === undefined);
+          this.nextMarketPassAtMs = wallTimeMs + 5_000;
+        }
       }
     } finally {
       this.tickWallTimeMs = undefined;
@@ -334,6 +341,7 @@ export class GameSession {
   claimCountry(countryId: number): boolean {
     const country = this.state.countries[countryId];
     if (!country) return false;
+    if (country.controller !== 'player') cancelCountryMarketOrders(this.state, countryId);
     country.controller = 'player';
     return true;
   }

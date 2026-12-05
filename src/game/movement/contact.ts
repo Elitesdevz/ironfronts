@@ -2,7 +2,7 @@ import type { SpatialIndex } from '../spatial-index';
 import type { SimContext } from '../sim-context';
 import type { ArmyStack } from '../units/army';
 import { relationOf } from '../game-state';
-import { COMBAT_SNAP } from '../combat/constants';
+import { LAND_CONTACT_RADIUS } from '../combat/constants';
 import { edgePolyline } from './graph';
 import { armiesInContact, canEnterCloseCombat } from '../combat/contact';
 
@@ -20,7 +20,7 @@ export function sweptContact(
   if (path.length < 2) return { distance:0 };
   let allowed = limit;
   let armyId: string | undefined;
-  const candidates = index?.query(army.x, army.z, limit + COMBAT_SNAP)
+  const candidates = index?.query(army.x, army.z, limit + LAND_CONTACT_RADIUS)
     ?? Object.values(ctx.state.armies);
   for (const other of candidates) {
     if (other === army || !canEnterCloseCombat(other) || relationOf(ctx.state, army.ownerCountryId, other.ownerCountryId) !== 'war') continue;
@@ -35,7 +35,7 @@ export function sweptContact(
       const ox = wrap(other.x - a.x), oz = other.z - a.z;
       const projected = ox * ux + oz * uz;
       const perpendicularSq = Math.max(0, ox * ox + oz * oz - projected * projected);
-      const radiusSq = COMBAT_SNAP * COMBAT_SNAP;
+      const radiusSq = LAND_CONTACT_RADIUS ** 2;
       if (perpendicularSq <= radiusSq) {
         const root = Math.sqrt(radiusSq - perpendicularSq);
         const entry = projected - root;

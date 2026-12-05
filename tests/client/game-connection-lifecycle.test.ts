@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameConnection } from '../../src/client/game-connection';
 import { connectGame } from '../../src/client/auth-api';
 import { ArmyMotionInterpolator } from '../../src/rendering/army-motion';
+import { PROTOCOL_VERSION } from '@ironfronts/protocol';
 vi.mock('../../src/client/auth-api',()=>({connectGame:vi.fn()}));
 class Socket extends EventTarget {
   static CONNECTING=0; static OPEN=1; static instances:Socket[]=[];
@@ -16,14 +17,14 @@ const state = () => ({ simulationTick:0,viewerCountryId:1,startCamera:{x:0,z:0,d
   provinceOwners:{},provinceBuildings:{},provinceActions:{},productionQueues:{},constructionQueues:{},rallyPoints:{},armies:{},ownCountry:null,relations:{} });
 function handshake(socket: Socket, revision=0, debugEnabled=false, capabilities: string[] = []) {
   socket.open();
-  socket.message({type:'hello',gameId:'world-at-war-2',gameVersion:'world-at-war@4',protocolVersion:7,capabilities,
+  socket.message({type:'hello',gameId:'world-at-war-2',gameVersion:'world-at-war@4',protocolVersion:PROTOCOL_VERSION,capabilities,
     world:{version:'12',hash:'a'.repeat(64),assetBaseUrl:'http://world',artifactHashes:{}},countryId:1,debugEnabled});
   socket.message({type:'baseline',revision,state:state(),catalogs:{units:[],buildings:[]},clock:{gameStartedAtEpochMs:0,gameEpochMs:0,serverEpochMs:0,speed:1,generation:0,utcOffsetMinutes:120}});
 }
 beforeEach(()=>{
   vi.useFakeTimers();vi.stubGlobal('window',globalThis);vi.stubGlobal('WebSocket',Socket);Socket.instances=[];
   vi.mocked(connectGame).mockClear();
-  vi.mocked(connectGame).mockResolvedValue({protocolVersion:7,websocketUrl:'ws://localhost',ticket:'ticket'} as Awaited<ReturnType<typeof connectGame>>);
+  vi.mocked(connectGame).mockResolvedValue({protocolVersion:PROTOCOL_VERSION,websocketUrl:'ws://localhost',ticket:'ticket'} as Awaited<ReturnType<typeof connectGame>>);
 });
 afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();});
 describe('connection handshake cleanup',()=>{

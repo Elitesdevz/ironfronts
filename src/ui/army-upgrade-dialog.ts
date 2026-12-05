@@ -1,6 +1,7 @@
 import type { ArmyUpgradeQuote } from '../../packages/protocol/src/index';
 import { createUnitPortrait } from './unit-portraits';
 import { formatEta } from './shell/dom';
+import { bindWindowDrag } from './window-drag';
 
 /** Review a server-priced refit; the server revalidates the quote on confirmation. */
 export function confirmArmyUpgrade(quote: ArmyUpgradeQuote, label: (id: string) => string, etaSeconds: number, signal?: AbortSignal): Promise<boolean> {
@@ -38,6 +39,7 @@ export function confirmArmyUpgrade(quote: ArmyUpgradeQuote, label: (id: string) 
     dialog.addEventListener('cancel', (event) => { event.preventDefault(); finish(false); });
     actions.append(cancel, confirm);
     dialog.append(title, explanation, list, total);
+    bindWindowDrag(dialog, title);
     if (quote.reason) { const reason = document.createElement('p'); reason.textContent = quote.reason; dialog.append(reason); }
     dialog.append(actions);
     document.body.append(dialog);

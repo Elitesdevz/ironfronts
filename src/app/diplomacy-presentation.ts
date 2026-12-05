@@ -203,12 +203,5 @@ export function createDiplomacyPresentation(uiStore: UiStore, pushNotification: 
     });
   }
 
-  function marketCommand(send: (done: (ok: boolean) => void) => { ok: true }): void {
-    uiStore.patch({ market: { busy: true, feedback: null } });
-    send((ok) => {
-      uiStore.patch({ market: { busy: false, feedback: ok ? null : 'Trade rejected.' } });
-    });
-  }
-
-  return { syncDiplomacyView, markDiplomacyRead, diplomacyCommand, marketCommand };
+  return { syncDiplomacyView, markDiplomacyRead, diplomacyCommand };
 }

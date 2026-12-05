@@ -1,5 +1,6 @@
 import { createFlag } from './flags';
 import { createIcon, type IconName } from './icons';
+import { bindWindowDrag } from './window-drag';
 import type {
   DiplomacyCountryView, DiplomacyProposalView, DiplomacyRelation, DiplomacyView,
   TradeLegView, TradeProposalView, TradeResourceKey,
@@ -208,6 +209,7 @@ export function createDiplomacyPanel(actions: DiplomacyPanelActions): DiplomacyP
 
   const body = node('div', 'ifg-dip__body');
   panel.append(header, body);
+  bindWindowDrag(panel, header);
 
   const drafts = new Map<number, string>();
   const tradeDrafts = new Map<number, { offerResource: TradeResourceKey; offerAmount: number; requestResource: TradeResourceKey; requestAmount: number }>();

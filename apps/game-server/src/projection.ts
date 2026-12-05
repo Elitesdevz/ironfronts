@@ -1,7 +1,7 @@
 import {
   armyUpgradeQuote, computeArmyVisibility, projectArmyView,
   currentMovementLeg, remainingOrderTravelHours, legalRetreatPaths, UNIT_TYPES, BUILDINGS, buildOptions, producibleUnits,
-  provinceHourlyOutput,
+  provinceHourlyOutput, marketFillableAmount,
   unitProductionWorkRate,
   GAME_PACE, initialTechnologyLevels,
   type GameState, type LandGraph, type SimulationSpeeds, type WorldData
@@ -69,7 +69,8 @@ export function projectFor(
           : orderRouteForClient(order, graph, army.x, army.z, source.edge, returnAnchor, source.graphNodeId);
         projected = {
           ...projected,
-          ...(roadRoute ? { moveRoadRoute: roadRoute } : {}),
+          ...(roadRoute && roadRoute.every(({ edgeId }) => edgeId < (world.roadNetwork?.edges.length ?? Infinity))
+            ? { moveRoadRoute: roadRoute } : {}),
           ...(route ? { moveRoute: compactOrderPolyline(route, world.width) } : {}),
           moveIntent: order.intent,
         };
@@ -215,6 +216,7 @@ export function projectFor(
       id: own.id, name: own.name, color: own.color, controller: own.controller,
       stockpile: { ...own.stockpile }, income: { ...own.income }, industryCapacity: own.industryCapacity,
       stockpileCap: own.stockpileCap ? { ...own.stockpileCap } : undefined,
+      marketReserved: own.marketReserved,
       upkeep: { ...(own.upkeep ?? {}) }, netIncome: { ...(own.netIncome ?? {}) },
       coverage: { ...(own.coverage ?? {}) }, reserveHours: { ...(own.reserveHours ?? {}) },
       shortages: structuredClone(own.shortages ?? {}),
@@ -227,6 +229,11 @@ export function projectFor(
     relations: { ...state.relations },
     weather: state.weather ? { ...state.weather } : undefined,
     diplomacy,
+    marketOrders: Object.fromEntries(Object.values(state.market?.orders ?? {}).flatMap((order) => {
+      const maker = state.countries[order.countryId];
+      return maker && countries[order.countryId]?.alive ? [[order.id, { ...order, fillable: marketFillableAmount(maker, order) }]] : [];
+    })),
+    marketSummary: { prices: state.market?.prices ?? {}, history: state.market?.history[viewerCountryId] ?? [] },
   });
 }
 

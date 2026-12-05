@@ -62,7 +62,7 @@ function ctx(devastatedUntilHours: number | undefined): SimContext {
         status: 'idle', order: null,
       },
       def: {
-        id: 'def', ownerCountryId: 2, name: 'Garrison', x: 118, z: 100, graphNodeId: 1,
+        id: 'def', ownerCountryId: 2, name: 'Garrison', x: 101, z: 100, graphNodeId: 0,
         units: [{ typeId: 'infantry', count: 3, hp: 240, experience: 0 }],
         status: 'idle', order: null,
       },

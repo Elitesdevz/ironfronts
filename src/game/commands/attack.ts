@@ -20,13 +20,16 @@ import { invasionEdgeAllowed, movementEdgeAllowed } from '../movement/policy';
 import { canAiEnterProvince, canAiTakeSeaRoute } from '../ai/invasion-policy';
 import { movementEdgeTravelCost } from '../movement/speed';
 import { combatDomain } from '../naval/transport';
+import { PROVINCE_CAPTURE_RADIUS } from '../combat/constants';
 
 function reachableProvinceNode(
-  ctx: SimContext, army: ArmyStack, provinceId: number, targetX: number, targetZ: number,
+  ctx: SimContext, army: ArmyStack, provinceId: number, targetX: number, targetZ: number, maxDistance = Infinity,
 ): ({ x: number; z: number } & ExactMoveGoal) | CommandResult {
   const nodes: number[] = [];
   for (let node = 0; node < ctx.graph.nodeCount; node += 1) {
-    if (ctx.world.provinceAt(ctx.graph.nodeX[node], ctx.graph.nodeZ[node]) === provinceId) nodes.push(node);
+    const x = ctx.graph.nodeX[node], z = ctx.graph.nodeZ[node];
+    if (wrappedDistance(x, z, targetX, targetZ, ctx.world.width) <= maxDistance
+      && (Number.isFinite(maxDistance) || ctx.world.provinceAt(x, z) === provinceId)) nodes.push(node);
   }
   if (!nodes.length) return { ok: false, reason: 'Target is not reachable.' };
   nodes.sort((a, b) => wrappedDistance(
@@ -95,23 +98,24 @@ export function issueAttack(ctx: SimContext, command: AttackCommand): CommandRes
     if (!canAiEnterProvince(ctx, army.ownerCountryId, provinceId)) {
       return { ok: false, reason: 'Invasion beyond the core border is restricted.' };
     }
-    const centerClick = hasClickPoint && wrappedDistance(
+    const centerClick = !hasClickPoint || wrappedDistance(
       destinationX, destinationZ, province.center[0], province.center[1], ctx.world.width,
     ) <= 0.01;
     const merged = combinedGraph(ctx.graph);
-    const exactRoad = hasClickPoint && !centerClick
+    const centerNode = centerClick ? reachableProvinceNode(ctx, army, province.id, destinationX, destinationZ, PROVINCE_CAPTURE_RADIUS) : null;
+    const exactRoad = !centerNode || 'ok' in centerNode
       ? nearestRoadPosition(
-        ctx.graph, destinationX, destinationZ, 600, -1,
+        ctx.graph, destinationX, destinationZ, centerClick ? PROVINCE_CAPTURE_RADIUS : 600, -1,
         (x, z) => ctx.world.provinceAt(x, z) === province.id,
       ) ?? nearestRoadPosition(
-        merged, destinationX, destinationZ, 600, -1,
+        merged, destinationX, destinationZ, centerClick ? PROVINCE_CAPTURE_RADIUS : 600, -1,
         (x, z) => ctx.world.provinceAt(x, z) === province.id,
       ) : null;
-    const destination = exactRoad
+    const destination = centerNode && !('ok' in centerNode) ? centerNode : exactRoad
       ? { graph: ctx.graph.component[army.graphNodeId] === ctx.graph.component[exactRoad.from]
           ? ctx.graph : merged,
         roadPosition: exactRoad, x: exactRoad.x, z: exactRoad.z }
-      : reachableProvinceNode(ctx, army, province.id, destinationX, destinationZ);
+      : centerNode ?? reachableProvinceNode(ctx, army, province.id, destinationX, destinationZ);
     if ('ok' in destination) return destination;
     return issueMoveOrder(
       ctx, army.id, destination.x, destination.z, 'attack',

@@ -173,6 +173,7 @@ export function renderSelectedArmyPanel(
   host.dataset.armyId = army.id;
   host.dataset.combat = army.combat;
   const header = node('header', 'ifg-army-panel__header');
+  header.dataset.windowDragHandle = '';
   const identity = node('span', 'ifg-army-panel__identity');
   const nameLabel = node('strong', 'ifg-army-panel__name', army.name);
   identity.append(nameLabel);
@@ -323,6 +324,7 @@ export function renderSelectedArmyPanel(
   summary.append(health, stats);
 
   const commands = node('div', 'ifg-army-panel__commands ifg-army-panel__commands--primary');
+  commands.dataset.windowDragToolbar = '';
   // Order tiles retain their full label; narrow layouts also show it below the icon.
 //   // label and explanation remain available to assistive tech and on hover/focus.
   interface CommandTip { description?: string; disabledReason?: string; }

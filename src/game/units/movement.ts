@@ -1,6 +1,6 @@
 import { armyCamouflageLevel, isNativeNavy } from './army';
 import { stepFleetMovement } from '../naval/navigation';
-import { COMBAT_SNAP } from '../combat/constants';
+import { LAND_CONTACT_RADIUS } from '../combat/constants';
 import { supplyEffectiveness } from '../combat/supply';
 import { SpatialIndex } from '../spatial-index';
 import type { SimContext } from '../sim-context';
@@ -16,7 +16,7 @@ import { wrappedDistance } from '../geometry';
 import { computeArmyVisibility } from '../visibility';
 import { relationOf } from '../game-state';
 import { GAME_PACE } from '../pacing';
-import { captureProvinceAtArmyNode, type CaptureEvent } from '../combat/capture';
+import { captureAlongRoad, captureProvinceAtArmyPosition, type CaptureEvent } from '../combat/capture';
 import { edgeDistanceAtPoint, edgeIdBetween, edgePositionFrom } from '../movement/graph';
 export {
   currentMovementLeg, remainingOrderTravelHours, movementEdgeTravelCost,
@@ -39,9 +39,9 @@ const EMPTY_VISIBILITY: ReturnType<typeof computeArmyVisibility> = new Map();
 // can land a few world units short of/past the exact node position (the last
 // movement step snaps to distance, not to the node) while another idle stack
 // sits right on it — visually on top of each other but on technically
-// different nodes, and previously never merging. MERGE_RADIUS matches
-// COMBAT_SNAP's "close enough to be the same spot" scale.
+// different nodes, and previously never merging.
 const MERGE_RADIUS = 26;
+const RETREAT_CLEARANCE = 26;
 
 function mergeArrivedStacks(session: SimContext, arrivedIds: ReadonlySet<string>): void {
   const worldWidth = session.world.width;
@@ -151,7 +151,7 @@ export function stepMovement(session: SimContext, dtHours: number, contactTimes?
         army.edge = null;
         order.path.shift();
         order.edgeProgress = 0;
-        const capture = captureProvinceAtArmyNode(session, army);
+        const capture = captureProvinceAtArmyPosition(session, army);
         if (capture) captures.push(capture);
         continue;
       }
@@ -175,6 +175,7 @@ export function stepMovement(session: SimContext, dtHours: number, contactTimes?
         contactTimes.set(key, Math.max(contactTimes.get(key) ?? 0, elapsed));
       }
       if (advance <= 1e-9) break;
+      captureAlongRoad(session, army, edgeId, travelFrom, travelStart, advance, captures);
       if (advance >= segmentLength - 1e-9) {
         army.x = targetX;
         army.z = targetZ;
@@ -190,8 +191,6 @@ export function stepMovement(session: SimContext, dtHours: number, contactTimes?
         army.graphNodeId = targetNode;
         order.path.shift();
         order.edgeProgress = 0;
-        const capture = captureProvinceAtArmyNode(session, army);
-        if (capture) captures.push(capture);
       } else {
         army.edge.distanceAlongEdge += increasing ? advance : -advance;
         const point = edgePositionFrom(
@@ -209,7 +208,7 @@ export function stepMovement(session: SimContext, dtHours: number, contactTimes?
     if (contactAt !== undefined && contactTimes) {
       // Co-located enemies can share a front. Every participant reached at
       // this stop has the same entry time, not just the closest sweep blocker.
-      for (const other of positions.query(army.x,army.z,COMBAT_SNAP + CONTACT_EPSILON)) {
+      for (const other of positions.query(army.x,army.z,LAND_CONTACT_RADIUS + CONTACT_EPSILON)) {
         if (other===army || !canEnterCloseCombat(other)
           || relationOf(session.state,army.ownerCountryId,other.ownerCountryId)!=='war'
           || !armiesInContact(army,other,world.width)) continue;
@@ -218,9 +217,9 @@ export function stepMovement(session: SimContext, dtHours: number, contactTimes?
       }
     }
     if (army.retreat?.protected && !order.path.includes(army.retreat.protectedUntilNodeId)
-      && !positions.query(army.x, army.z, COMBAT_SNAP).some((other) => other !== army
+      && !positions.query(army.x, army.z, RETREAT_CLEARANCE).some((other) => other !== army
         && relationOf(session.state, army.ownerCountryId, other.ownerCountryId) === 'war'
-        && wrappedDistance(army.x, army.z, other.x, other.z, world.width) <= COMBAT_SNAP)) {
+        && wrappedDistance(army.x, army.z, other.x, other.z, world.width) <= RETREAT_CLEARANCE)) {
       army.retreat.protected = false;
     }
     if (order.path.length === 0 && order.seaDestination) {

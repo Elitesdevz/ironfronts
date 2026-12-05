@@ -1,4 +1,7 @@
 import type { SimulationSpeeds } from '../../../src/game/session/simulation-speeds';
+import type { BuildingId } from '../../../src/game/building-ids';
+import type { ProvinceBuildings } from '../../../src/game/state/game-state';
+import type { MarketFill, MarketOrder, MarketResource } from '../../../src/game/economy/market-rules';
 
 export interface PublicCountry {
   id: number;
@@ -8,6 +11,8 @@ export interface PublicCountry {
   controller: 'player' | 'ai' | 'neutral';
   alive: boolean;
 }
+
+export type MarketOfferView = MarketOrder & { fillable: number };
 
 export interface DiplomacyMessage {
   id: string;
@@ -187,10 +192,10 @@ export interface PlayerProjection {
   startCamera: { x: number; z: number; distance: number };
   countries: Record<number, PublicCountry>;
   provinceOwners: Record<number, number>;
-  provinceBuildings: Record<number, { barracks: number; tankPlant: number; ordnance: number; missileSite: number; industry?: number }>;
+  provinceBuildings: Record<number, ProvinceBuildings>;
   provinceActions: Record<number, {
     production: ReadonlyArray<{ unitTypeId: string; available: boolean; affordable: boolean; reason?: string }>;
-    construction: ReadonlyArray<{ buildingId: 'barracks' | 'tankPlant' | 'ordnance' | 'missileSite' | 'industry'; available: boolean; affordable: boolean; targetTier?: number; reason?: string }>;
+    construction: ReadonlyArray<{ buildingId: BuildingId; available: boolean; affordable: boolean; targetTier?: number; reason?: string }>;
     canSetRally: boolean;
     rallyReason?: string;
     /** Held by someone other than its original owner — produces less (see
@@ -214,6 +219,8 @@ export interface PlayerProjection {
     proposals: DiplomacyProposal[];
     tradeProposals: ResourceTradeProposal[];
   };
+  marketOrders?: Record<string, MarketOfferView>;
+  marketSummary?: { prices: Partial<Record<MarketResource, number>>; history: MarketFill[] };
   /** Set once the campaign is decided from the viewer's point of view. */
 }
 
@@ -245,7 +252,7 @@ export interface WorldDescriptor {
   assetBaseUrl: string;
 }
 
-export type ProjectionCollection = 'countries' | 'provinceOwners' | 'provinceBuildings' | 'provinceEconomies' | 'provinceActions' | 'productionQueues' | 'constructionQueues' | 'rallyPoints' | 'armies' | 'relations';
+export type ProjectionCollection = 'countries' | 'provinceOwners' | 'provinceBuildings' | 'provinceEconomies' | 'provinceActions' | 'productionQueues' | 'constructionQueues' | 'rallyPoints' | 'armies' | 'relations' | 'marketOrders';
 export type ProjectionDelta = {
   changed: Partial<Omit<PlayerProjection, ProjectionCollection>>;
   upserts: Partial<{ [K in ProjectionCollection]: Record<string, unknown> }>;

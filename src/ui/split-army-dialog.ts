@@ -2,6 +2,7 @@ import { createIcon, type IconName } from './icons';
 import { createUnitPortrait } from './unit-portraits';
 import { el, numberFormat } from './shell/dom';
 import './styles/split-army-dialog.css';
+import { bindWindowDrag } from './window-drag';
 
 export interface SplitUnit {
   readonly typeId: string;
@@ -181,6 +182,7 @@ export function chooseSplitArmy(
     dialog.addEventListener('cancel', (event) => { event.preventDefault(); finish(null); });
     signal.addEventListener('abort', abort, { once: true });
     dialog.append(header, preview, list, footer);
+    bindWindowDrag(dialog, header);
     refresh();
     document.body.append(dialog);
     dialog.showModal();

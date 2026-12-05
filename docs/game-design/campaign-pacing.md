@@ -14,6 +14,8 @@ AI land forces can invade a player's starting provinces along a shared land bord
 
 Every province produces funds, manpower, and one of food, stone, metal, or oil. Output varies by population and geography. Nations with at least four provinces start with a producer for each resource. Smaller nations can buy resources they lack through the market.
 
+The market lists buy and sell offers from commanders and automated national economies. Posting an offer reserves the funds or goods until the order fills or is cancelled. Compatible offers match at the best available price, with older offers first at the same price. Offers can also be taken in part. The seller pays a 10% tax on each fill. AI and neutral economies review offers every two to three and a half real minutes on staggered schedules. They can reserve a small portion of their own funds or stock for offers even when their supplies are healthy.
+
 Occupied provinces produce 50% of their funds and resource output and 25% of their manpower. These rates apply until the original owner recaptures the province. The province panel shows gross output per real day. The top bar shows net income per real hour, with gross production and upkeep in the tooltip.
 
 Industry can be built in any owned province. It increases local resource and funds output while manpower follows the province's base rate. Each level requires more materials and work.

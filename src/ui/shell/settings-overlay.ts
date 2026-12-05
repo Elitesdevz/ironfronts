@@ -2,6 +2,7 @@ import { FRAME_RATE_CAPS, QUALITY_LEVELS, QUALITY_PRESETS, type FrameRateCap, ty
 import type { StrategicUiState } from '../ui-state';
 import type { GameUiActions } from './actions';
 import { el } from './dom';
+import { bindWindowDrag } from '../window-drag';
 
 
 export function createSettingsOverlay(
@@ -13,8 +14,10 @@ export function createSettingsOverlay(
   overlay.setAttribute('aria-modal', 'true');
   overlay.setAttribute('aria-label', 'System menu');
   const overlayCard = el('div', 'ifg-overlay__card');
-  overlayCard.innerHTML =
-    '<header class="ifg-overlay__head"><small>Local Controls</small><h2>System &amp; Settings</h2></header>';
+  const header = el('header', 'ifg-overlay__head');
+  header.append(el('small', undefined, 'Local Controls'), el('h2', undefined, 'System & Settings'));
+  overlayCard.append(header);
+  bindWindowDrag(overlayCard, header);
 
   const resumeButton = el('button', 'ifg-overlay__primary', 'Return to Map');
   resumeButton.type = 'button';

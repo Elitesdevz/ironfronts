@@ -2,7 +2,7 @@ import type { ResourceLine, TechnologyBranch, UiStore } from '../ui/ui-state';
 import type { WorldRenderer } from '../renderer';
 import { RemoteGameSession } from '../client/remote-session';
 import { realSecondsForHours } from '../game/session/simulation-speeds';
-import { initialTechnologyLevels, legacyFleetResearchCovers, TECHNOLOGY_BRANCHES, TECHNOLOGY_HOURS_BY_LEVEL, TECHNOLOGY_LABELS, technologyCost } from '../game/technology';
+import { initialTechnologyLevels, legacyResearchCovers, researchProjectLabel, TECHNOLOGY_BRANCHES, TECHNOLOGY_HOURS_BY_LEVEL, TECHNOLOGY_LABELS, technologyCost } from '../game/technology';
 import { required } from './dom';
 import { createDiplomacyPresentation } from './diplomacy-presentation';
 import type { Selection } from './selection';
@@ -11,6 +11,7 @@ import { showGameConfirmation } from './game-confirmation';
 import type { CampaignLaunch } from './launch-attempt';
 import type { Notify } from './notifications';
 import type { bindCampaignInspector } from './campaign-inspector';
+import { ARMY_INTERPOLATION_DELAY_MS } from '../rendering/army-motion';
 
 export function bindSessionPresentation(
   renderer: WorldRenderer, session: RemoteGameSession, uiStore: UiStore,
@@ -31,9 +32,11 @@ export function bindSessionPresentation(
   // The world package contains scenario-start ownership. A continued session
   // must apply its authoritative snapshot before the first rendered frame;
   // capture events only cover changes that happen after this connection.
-  renderer.setProvinceOwners(Object.entries(session.state.provinceOwners).map(([provinceId, countryId]) => ({
-    provinceId: Number(provinceId), countryId,
-  })));
+  const showProvinceOwners = (owners: RemoteGameSession['state']['provinceOwners']): void => {
+    renderer.setProvinceOwners(Object.entries(owners).map(([provinceId, countryId]) => ({ provinceId: Number(provinceId), countryId })));
+  };
+  let observedOwners = session.state.provinceOwners;
+  showProvinceOwners(observedOwners);
   renderer.setPlayerCountryByName(player.name);
   renderer.setDiplomaticRelations(session.state.relations);
   const { x, z, distance } = session.state.startCamera;
@@ -58,11 +61,28 @@ export function bindSessionPresentation(
     ).then(detail.respond);
   }, attemptListener);
   let presentationGeneration = session.baselineGeneration;
+  const pendingOwnerFrames = new Set<number>();
+  const clearOwnerFrames = (): void => {
+    for (const timer of pendingOwnerFrames) window.clearTimeout(timer);
+    pendingOwnerFrames.clear();
+  };
   const syncDiplomaticRelations = (): void => {
     renderer.setDiplomaticRelations(session.state.relations);
-    renderer.setProvinceOwners(Object.entries(session.state.provinceOwners).map(([provinceId, countryId]) => ({ provinceId: Number(provinceId), countryId })));
+    const owners = session.state.provinceOwners;
     if (presentationGeneration !== session.baselineGeneration) {
       presentation.resetBaseline(); presentationGeneration = session.baselineGeneration;
+      clearOwnerFrames();
+      observedOwners = owners;
+      showProvinceOwners(owners);
+    } else if (owners !== observedOwners && Object.keys(owners).some((id) => owners[Number(id)] !== observedOwners[Number(id)])) {
+      observedOwners = owners;
+      // Ownership and troop motion use the same presentation delay.
+      const timer = window.setTimeout(() => {
+        pendingOwnerFrames.delete(timer);
+        presentation.syncArmyMarkers();
+        showProvinceOwners(owners);
+      }, ARMY_INTERPOLATION_DELAY_MS);
+      pendingOwnerFrames.add(timer);
     }
     presentation.syncArmyMarkers();
   };
@@ -70,6 +90,17 @@ export function bindSessionPresentation(
   const onDiplomacySessionChange = (): void => syncDiplomacyView(session);
   session.addEventListener('change', onDiplomacySessionChange, attemptListener);
   syncDiplomacyView(session);
+
+  const syncMarket = (): void => {
+    const projection = session.state;
+    uiStore.patch({ market: {
+      viewerCountryId: projection.viewerCountryId,
+      orders: projection.marketOrders ?? {},
+      summary: projection.marketSummary ?? { prices: {}, history: [] },
+    } });
+  };
+  session.addEventListener('change', syncMarket, attemptListener);
+  syncMarket();
 
   uiStore.patch({
     playerCountry: playerIdentity(),
@@ -128,6 +159,7 @@ export function bindSessionPresentation(
   window.addEventListener('keydown', selection.onKey, attemptListener);
 
   attempt.onDispose(() => {
+    clearOwnerFrames();
     window.clearInterval(hudTimer);
     window.clearInterval(civilClockTimer);
   });
@@ -148,11 +180,11 @@ const technologyView = (session: RemoteGameSession) => {
     const cost = technologyCost(branch, targetLevel);
     const affordable = Object.entries(cost).every(([resource, amount]) =>
       stockpile[resource as keyof typeof stockpile] >= (amount ?? 0));
+    const covering = slots.find((project) => project && project.targetLevel >= targetLevel && legacyResearchCovers(project, branch));
     return {
       level: targetLevel, etaSeconds: realSecondsForHours(TECHNOLOGY_HOURS_BY_LEVEL[targetLevel], speed),
       cost: cost as Partial<Record<'funds' | 'food' | 'metal' | 'oil', number>>, affordable,
-      lockedReason: slots.some((project) => legacyFleetResearchCovers(project, branch) && project?.targetLevel === targetLevel)
-        ? 'Covered by current Naval Logistics research' : undefined,
+      lockedReason: covering ? `Covered by current ${researchProjectLabel(covering)} research` : undefined,
     };
   };
   const levelQuotes = Object.fromEntries(TECHNOLOGY_BRANCHES.map((branch) => [branch,
@@ -169,6 +201,7 @@ const technologyView = (session: RemoteGameSession) => {
     quotes, levelQuotes,
     slots: slots.map((research) => research ? {
       branch: research.branch,
+      label: research.legacyFacilityUnlock ? researchProjectLabel(research) : undefined,
       targetLevel: research.targetLevel,
       progress: Math.min(1, research.progressHours / research.totalHours),
       etaSeconds: realSecondsForHours(Math.max(0, research.totalHours - research.progressHours), speed),
@@ -192,6 +225,7 @@ function playerResourceLines(session: RemoteGameSession): ResourceLine[] {
   ): ResourceLine => ({
     id, label, value: Math.round(value),
     stockpileCap: key ? country.stockpileCap?.[key] : undefined,
+    marketReserved: key ? country.marketReserved?.[key] : undefined,
     delta: key ? Number(((inc[key] - (country.upkeep?.[key] ?? 0)) * speed).toFixed(1)) : undefined,
     production: key ? Number((inc[key] * speed).toFixed(1)) : undefined,
     upkeep: key ? Number(((country.upkeep?.[key] ?? 0) * speed).toFixed(1)) : undefined,

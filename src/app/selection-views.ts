@@ -190,9 +190,7 @@ export function createSelectionViews(session: RemoteGameSession) {
       occupied: summary.occupied,
       coastal: false,
       buildings: summary.isOwn
-        ? ((session.state.provinceBuildings[provinceId] as {
-            barracks: number; tankPlant: number; ordnance: number; missileSite: number; industry?: number;
-          } | undefined) ?? { barracks: 0, tankPlant: 0, ordnance: 0, missileSite: 0 })
+        ? (session.state.provinceBuildings[provinceId] ?? { barracks: 0, tankPlant: 0, ordnance: 0, missileSite: 0 })
         : null,
       producible: summary.isOwn
         ? session.productionOptions(provinceId).map((option) => {
@@ -208,7 +206,9 @@ export function createSelectionViews(session: RemoteGameSession) {
       queue: summary.isOwn
         ? (session.state.productionQueues[provinceId] as Array<WorkOrderView & { id: string; unitTypeId: string }> ?? []).map((o, i) => ({
             orderId: o.id, id: o.unitTypeId, label: gameUnitLabel(o.unitTypeId),
-            progress: i === 0 ? orderPercent(o) / 100 : 0, etaSeconds: i === 0 ? orderEtaSeconds(o, 'training') : 0,
+            progress: i === 0 ? orderPercent(o) / 100 : 0,
+            etaSeconds: i === 0 && o.workRate !== 0 ? orderEtaSeconds(o, 'training') : 0,
+            paused: i === 0 && o.workRate === 0,
           }))
         : [],
       buildable: summary.isOwn

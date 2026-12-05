@@ -7,7 +7,7 @@ import type { ArmyStack } from '../units/army';
 import { ensureArmyRuntimeState, stackHp, stackMaxHp } from '../units/army';
 import { wrappedDistance } from '../geometry';
 import { stanceModifiers } from './stance';
-import { COMBAT_SNAP } from './constants';
+import { BATTLE_FRONT_RADIUS, LAND_CONTACT_RADIUS } from './constants';
 import { provinceAtPoint } from './location';
 import type { CombatEvent } from './events';
 import { armyParticipatesInFront } from './membership';
@@ -114,9 +114,9 @@ function contactLocation(session: SimContext, a: ArmyStack, b: ArmyStack): Conta
 function sameContact(session: SimContext, front: BattleFrontState, contact: ContactLocation): boolean {
   if (front.edgeId !== undefined && contact.edgeId !== undefined) {
     return front.edgeId === contact.edgeId
-      && Math.abs((front.distanceAlongEdge ?? 0) - (contact.distanceAlongEdge ?? 0)) <= COMBAT_SNAP;
+      && Math.abs((front.distanceAlongEdge ?? 0) - (contact.distanceAlongEdge ?? 0)) <= BATTLE_FRONT_RADIUS;
   }
-  return wrappedDistance(front.x, front.z, contact.x, contact.z, session.world.width) <= COMBAT_SNAP;
+  return wrappedDistance(front.x, front.z, contact.x, contact.z, session.world.width) <= BATTLE_FRONT_RADIUS;
 }
 
 function joinArmy(army: ArmyStack, frontId: string): void {
@@ -237,7 +237,7 @@ export function detectEngagements(session: SimContext, events: CombatEvent[], co
   for (let i = 0; i < armies.length; i += 1) {
     const a = armies[i];
     if (!canEnterCloseCombat(a)) continue;
-    for (const b of index.query(a.x,a.z,COMBAT_SNAP + CONTACT_EPSILON)) {
+    for (const b of index.query(a.x,a.z,LAND_CONTACT_RADIUS + CONTACT_EPSILON)) {
       if (order.get(b.id)! <= i) continue;
       if (!canEnterCloseCombat(b) || a.ownerCountryId === b.ownerCountryId) continue;
       if (relationOf(session.state, a.ownerCountryId, b.ownerCountryId) !== 'war') continue;

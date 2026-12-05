@@ -1,7 +1,8 @@
 import type { RemoteGameSession } from '../client/remote-session';
 import { realSecondsForHours } from '../game/session/simulation-speeds';
 
-export type BuildingId = 'barracks' | 'tankPlant' | 'ordnance' | 'missileSite' | 'industry';
+import type { BuildingId } from '../game/building-ids';
+export type { BuildingId } from '../game/building-ids';
 
 type CostItem = { resource: 'funds' | 'manpower' | 'food' | 'stone' | 'metal' | 'oil'; amount: number };
 const costItemsFrom = (cost: Record<string, number>): CostItem[] => Object.entries(cost)

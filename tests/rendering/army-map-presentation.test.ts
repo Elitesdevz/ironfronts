@@ -1,10 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { drawOrderRoute, orderRoutePoints } from '../../src/rendering/order-route';
+import { battleLineSlot, stoppedColumnOffset } from '../../src/rendering/land-contact-formation';
 import {
   buildArmyCompositionRows, buildArmyFormation, dominantVisualKind, visualKindForUnit, canPresentArtilleryFire,
 } from '../../src/rendering/army-map-presentation';
 
 describe('army map presentation LOD data', () => {
+  it('halts the leading model at contact while the column still closes up behind it', () => {
+    const contact = { x: 5, z: 0 };
+    const position = (x: number, offset: number, index: number) =>
+      (x + stoppedColumnOffset({ x, z: 0 }, contact, 1, 0, offset, index, 0, 1000)) % 1000;
+    expect(position(992, 13.5, 0)).toBe(3);
+    expect(position(999, 13.5, 0)).toBe(3);
+    expect(position(992, -4.5, 2)).toBe(985);
+    expect(position(999, -4.5, 2)).toBe(985);
+    expect(position(970, -13.5, 3)).toBe(956.5);
+    expect(position(975, -13.5, 3)).toBe(961.5);
+    expect(battleLineSlot(0, 2)[1]).toBeLessThan(-8);
+    expect(battleLineSlot(4, 2)[1]).toBeLessThan(battleLineSlot(0, 2)[1]);
+  });
   it('draws the planned crossing across the seam', () => {
     const start = { x: 990, z: 10 };
     const end = { x: 25, z: 10 };

@@ -4,9 +4,13 @@ import { INITIAL_GAME_EPOCH_MS } from '../time';
 import { UNIT_TYPE_BY_ID } from '../units/unit-catalog';
 import { inferLegacyTechnologyLevels } from '../technology';
 import { TECHNOLOGY_BRANCHES } from '../technology-branches';
+import { BUILDING_IDS } from '../building-ids';
 import { qualifyingPhaseFromBuildings } from '../phase';
 import { createTransportManifestation, transportType } from '../naval/transport';
 import { SUPPLY_CAPACITY_PER_UNIT, type ArmyStack } from '../units/army';
+import { rebuildMarketReservations } from '../economy/market';
+import { marketFillSchema, marketOrderSchema, marketPricesSchema } from '../economy/market-schema';
+import { MARKET_HISTORY_SIZE } from '../economy/market-rules';
 
 const number = z.number().finite();
 const positive = number.nonnegative();
@@ -19,7 +23,7 @@ const signedStockpile = z.object({ funds: number, manpower: number, food: number
 const legacyEngineer = /^engineer(?:-l[2-8])?$/;
 const unit = z.string().refine(value => UNIT_TYPE_BY_ID.has(value) || legacyEngineer.test(value), 'Unknown unit type');
 const activeUnitId = (id: string): string => legacyEngineer.test(id) ? id.replace('engineer', 'infantry') : id;
-const building = z.enum(['barracks', 'tankPlant', 'ordnance', 'missileSite', 'industry', 'fields', 'quarry', 'mine', 'oilPump']);
+const building = z.enum([...BUILDING_IDS, 'fields', 'quarry', 'mine', 'oilPump']);
 const order = z.object({ path: z.array(id), destX: number, destZ: number, intent: z.enum(['move', 'attack']), edgeProgress: positive,
   roadDestination: z.object({ edgeId: id, from: id, to: id, distanceAlongEdge: positive }).optional(),
   seaDestination: point.extend({ anchorNodeId: id }).optional(),
@@ -29,15 +33,18 @@ const order = z.object({ path: z.array(id), destX: number, destZ: number, intent
 const side = z.object({ countryId: id, directionNodeId: id, role: z.enum(['attack', 'defense']), armyIds: z.array(z.string()), entryMaxHpByArmy: record(positive) });
 const queue = z.object({ id: z.string(), ownerCountryId: id, progressWork: positive.optional(), totalWork: number.positive().optional(), progressHours: positive.optional(), totalHours: number.positive().optional(), targetTier: id.optional() });
 const shortage = z.object({ severity: positive.max(100), notifiedThreshold: z.union([z.literal(0), z.literal(25), z.literal(50), z.literal(75)]) });
-const technologyBranch = z.enum([...TECHNOLOGY_BRANCHES, 'resources', 'resourceBuildings']);
+const technologyBranch = z.enum([...TECHNOLOGY_BRANCHES, 'training', 'resources', 'resourceBuildings']);
 const technologyLevel = id.min(1).max(8);
 const technologyLevelsSchema = z.object({
-  infantry: technologyLevel, training: technologyLevel, hybrid: technologyLevel, armored: technologyLevel,
+  infantry: technologyLevel, training: technologyLevel.optional(), hybrid: technologyLevel, armored: technologyLevel,
   navy: technologyLevel.optional(), battleship: technologyLevel.optional(), destroyer: technologyLevel.optional(),
+  barracks: technologyLevel.optional(), tankPlant: technologyLevel.optional(),
+  ordnance: technologyLevel.optional(), shipyard: technologyLevel.optional(),
 });
 const research = z.object({
   branch: technologyBranch, targetLevel: id.min(2).max(8), progressHours: positive, totalHours: number.positive(),
   legacyFleetUnlock: z.boolean().optional(),
+  legacyFacilityUnlock: z.boolean().optional(),
 });
 const stateSchema = z.object({ version: z.literal(4), seed: number, scenarioId: z.string(), mode: z.enum(['campaign', 'sandbox']),
   fogOfWar: z.boolean(), economyEnabled: z.boolean(),
@@ -60,7 +67,7 @@ const stateSchema = z.object({ version: z.literal(4), seed: number, scenarioId: 
   simulationTick: id,
   stockpileCapBaseline: z.object({ day: id, average: stockpile }).optional(),
   countries: record(z.object({ id, name: z.string(), color: z.string(), controller: z.enum(['player', 'ai', 'neutral']), stockpile, stockpileCap: stockpile.optional(), income: stockpile, industryCapacity: positive, upkeep: stockpile.optional(), netIncome: signedStockpile.optional(), coverage: z.object({ funds: positive.max(1), food: positive.max(1), metal: positive.max(1), oil: positive.max(1) }).optional(), reserveHours: z.object({ funds: positive.nullable(), food: positive.nullable(), metal: positive.nullable(), oil: positive.nullable() }).optional(), shortages: z.object({ funds: shortage, food: shortage, metal: shortage, oil: shortage }).optional(), warheads: positive.default(0), phase: id.optional(), technologies: technologyLevelsSchema.optional(), research: research.optional(), researchSlots: z.array(research.nullable()).max(2).optional() })),
-  provinceOwners: record(id), provinceBuildings: record(z.object({ barracks: id.max(8), tankPlant: id.max(8), ordnance: id.max(8), missileSite: id.max(8).default(0), industry: id.max(5).optional() })),
+  provinceOwners: record(id), provinceBuildings: record(z.object({ barracks: id.max(8), tankPlant: id.max(8), ordnance: id.max(8), missileSite: id.max(8).default(0), industry: id.max(5).optional(), shipyard: id.max(8).optional() })),
   productionQueues: record(z.array(queue.extend({ unitTypeId: unit }))), constructionQueues: record(z.array(queue.extend({ buildingId: building }))), rallyPoints: record(point),
   armies: record(point.extend({ queuedOrders: z.array(z.discriminatedUnion('kind', [point.extend({kind:z.literal('move')}),
   point.extend({kind:z.literal('attackProvince'),provinceId:z.number().int().nonnegative()}),
@@ -95,6 +102,8 @@ const stateSchema = z.object({ version: z.literal(4), seed: number, scenarioId: 
   resourceTradeProposals: record(z.object({ id: z.string(), fromCountryId: id, toCountryId: id,
     offer: z.object({ resource: resourceKey, amount: positive }), request: z.object({ resource: resourceKey, amount: positive }),
     status: z.enum(['pending', 'accepted', 'declined', 'withdrawn']), createdAtTick: id, resolvedAtTick: id.optional() })).default({}),
+  market: z.object({ orders: record(marketOrderSchema), history: record(z.array(marketFillSchema).max(MARKET_HISTORY_SIZE)),
+    prices: marketPricesSchema, nextSequence: id.positive(), nextAiAtMs: record(positive) }).optional(),
   nextDiplomacyId: id.default(1), nextArmyId: id, nextBattleId: id, nextFrontId: id.optional(), nextOrderId: id, nextEventId: id,
 });
 
@@ -134,9 +143,15 @@ export function parseGameState(input: unknown, initialEpochMs = INITIAL_GAME_EPO
     country.technologies.navy ??= 1;
     country.technologies.battleship ??= country.technologies.navy;
     country.technologies.destroyer ??= country.technologies.navy;
+    country.technologies.barracks ??= country.technologies.training ?? 1;
+    country.technologies.tankPlant ??= country.technologies.training ?? 1;
+    country.technologies.ordnance ??= country.technologies.training ?? 1;
+    country.technologies.shipyard ??= 1;
+    delete country.technologies.training;
     const slots = country.researchSlots ?? [country.research ?? null, null];
     const activeSlots = slots.map(project => {
       if (!project || project.branch === 'resources' || project.branch === 'resourceBuildings') return null;
+      if (project.branch === 'training') return { ...project, branch: 'barracks' as const, legacyFacilityUnlock: true };
       return {
         ...project, branch: project.branch,
         ...(sharedFleet && project.branch === 'navy' ? { legacyFleetUnlock: true } : {}),
@@ -231,5 +246,10 @@ export function parseGameState(input: unknown, initialEpochMs = INITIAL_GAME_EPO
   for (const [key, country] of Object.entries(parsed.countries)) if (String(country.id) !== key) throw new Error('Country key mismatch.');
   for (const [key, army] of Object.entries(parsed.armies)) if (army.id !== key) throw new Error('Army key mismatch.');
   for (const owner of Object.values(parsed.provinceOwners)) if (owner !== 0 && !parsed.countries[owner]) throw new Error('Unknown province owner.');
-  return { ...parsed, version: 4 } as GameState;
+  for (const [key, order] of Object.entries(parsed.market?.orders ?? {})) {
+    if (key !== order.id || !parsed.countries[order.countryId]) throw new Error('Invalid market order ownership.');
+  }
+  const state = { ...parsed, version: 4 } as GameState;
+  rebuildMarketReservations(state);
+  return state;
 }

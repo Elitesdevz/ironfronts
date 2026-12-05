@@ -4,7 +4,7 @@ import type { ArmyStack } from '../units/army';
 import { combatDomain } from '../naval/transport';
 import { relationOf } from '../game-state';
 import { wrappedDistance } from '../geometry';
-import { COMBAT_SNAP } from './constants';
+import { NAVAL_CONTACT_RADIUS } from './constants';
 import { mayInitiateCombat, revealFiringArmy } from './targeting';
 import { addDamage, applyPendingDamage, calculateDamage, type PendingDamage } from './damage';
 import type { CombatEvent } from './events';
@@ -19,7 +19,7 @@ export function stepNavalCombat(ctx: SimContext, dtHours: number, events: Combat
     && !other.retreat?.protected && !army.retreat?.protected
     && army.status !== 'embarking' && other.status !== 'embarking'
     && !army.battleFrontIds?.length && !other.battleFrontIds?.length
-    && wrappedDistance(army.x, army.z, other.x, other.z, ctx.world.width) <= COMBAT_SNAP)
+    && wrappedDistance(army.x, army.z, other.x, other.z, ctx.world.width) <= NAVAL_CONTACT_RADIUS)
     .sort((a, b) => Number(b.id === army.navalTargetArmyId) - Number(a.id === army.navalTargetArmyId)
       || wrappedDistance(army.x, army.z, a.x, a.z, ctx.world.width) - wrappedDistance(army.x, army.z, b.x, b.z, ctx.world.width)
       || a.id.localeCompare(b.id));

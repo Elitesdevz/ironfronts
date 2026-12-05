@@ -40,6 +40,7 @@ export {
 } from '../../../src/game/economy/resource-generation';
 export { provinceHourlyOutput } from '../../../src/game/economy/province-output';
 export { fitsStockpile } from '../../../src/game/economy/stockpile-cap';
+export { marketFillableAmount } from '../../../src/game/economy/market';
 export { RESOURCE_HUBS } from '../../../src/game/economy/resource-hubs';
 export { runEconomySimulation } from '../../../src/game/economy/simulator';
 export type { GameCommand, CommandResult } from '../../../src/game/commands';
@@ -64,4 +65,4 @@ export {
 
 export { armyUpgradeQuote } from '../../../src/game/units/upgrades';
 
-export { navalLaunchPoint } from '../../../src/game/naval/navigation';
+export { navalLaunchPoint, shipyardLaunchPoint } from '../../../src/game/naval/navigation';

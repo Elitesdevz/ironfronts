@@ -11,6 +11,7 @@
  */
 
 import { parseGameState } from './state-schema';
+import type { MarketState } from '../economy/market';
 import type { ArmyStack } from '../units/army';
 import type { TechnologyBranch, TechnologyLevels } from '../technology-branches';
 
@@ -36,6 +37,8 @@ export interface ResearchState {
   totalHours: number;
   /** Navy research purchased before Battleships and Destroyers became separate branches. */
   legacyFleetUnlock?: boolean;
+  /** Shared Military Facilities project paid for in a previous version. */
+  legacyFacilityUnlock?: boolean;
 }
 
 export interface ResourceShortageState {
@@ -68,6 +71,8 @@ export interface CountryState {
   controller: ControllerType;
   stockpile: Stockpile;
   stockpileCap?: Stockpile;
+  /** Offer escrow counts toward warehouse capacity and is unavailable for spending. */
+  marketReserved?: Stockpile;
   /** Passive per-game-hour income, recomputed by the economy system. */
   income: Stockpile;
   upkeep?: Stockpile;
@@ -105,6 +110,7 @@ export interface ProvinceBuildings {
   barracks: number;
   tankPlant: number;
   ordnance: number;
+  shipyard?: number;
   /** Rocket-launch site: accrues strategic warheads and defines the reach a
    *  strike can be aimed within. Additive field — pre-missile v2 saves default
    *  it to 0 on load (see GameSession.restore), no GAME_VERSION bump. */
@@ -301,6 +307,7 @@ export interface GameState {
   diplomacyProposals?: Record<string, DiplomacyProposal>;
   /** Optional additive field — absent on saves from before resource trading. */
   resourceTradeProposals?: Record<string, ResourceTradeProposal>;
+  market?: MarketState;
   /** Shared monotonic id source for diplomacy and trade records. */
   nextDiplomacyId?: number;
 

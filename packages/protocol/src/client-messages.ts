@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { PROTOCOL_VERSION } from './version';
 import { SIMULATION_SPEED_TRACKS } from '../../../src/game/session/simulation-speeds';
 import { TECHNOLOGY_BRANCHES } from '../../../src/game/technology-branches';
+import { BUILDING_IDS } from '../../../src/game/building-ids';
+import { marketAmountSchema, marketOrderIdSchema, marketPriceSchema, marketResourceSchema, marketSideSchema } from '../../../src/game/economy/market-schema';
 
 const confirmedWars = z.array(z.number().int().positive()).optional();
 const tradeLegSchema = z.object({
@@ -36,7 +38,7 @@ export const commandPayloadSchema = z.discriminatedUnion('type', [
     stance: z.enum(['attack', 'attack-defend', 'defend', 'defend-retreat', 'retreat']),
   }),
   z.object({ type: z.literal('produce'), provinceId: z.number().int().nonnegative(), unitTypeId: z.string() }),
-  z.object({ type: z.literal('build'), provinceId: z.number().int().nonnegative(), buildingId: z.enum(['barracks', 'tankPlant', 'ordnance', 'missileSite', 'industry']) }),
+  z.object({ type: z.literal('build'), provinceId: z.number().int().nonnegative(), buildingId: z.enum(BUILDING_IDS) }),
   z.object({
     type: z.literal('cancelProvinceOrder'), provinceId: z.number().int().nonnegative(),
     queue: z.enum(['training', 'construction']), orderId: z.string().min(1).max(100),
@@ -65,10 +67,11 @@ export const commandPayloadSchema = z.discriminatedUnion('type', [
     x: z.number().finite(), z: z.number().finite(),
   }),
   z.object({
-    type: z.literal('marketTrade'), action: z.enum(['buy', 'sell']),
-    resource: z.enum(['manpower', 'food', 'stone', 'metal', 'oil']),
-    amount: z.number().int().positive().max(5_000),
+    type: z.literal('marketPlaceOrder'), side: marketSideSchema, resource: marketResourceSchema,
+    amount: marketAmountSchema, priceCents: marketPriceSchema,
   }),
+  z.object({ type: z.literal('marketFillOrder'), orderId: marketOrderIdSchema, amount: marketAmountSchema }),
+  z.object({ type: z.literal('marketCancelOrder'), orderId: marketOrderIdSchema }),
   z.object({
     type: z.literal('proposeResourceTrade'), targetCountryId: z.number().int().positive(),
     offer: tradeLegSchema, request: tradeLegSchema,
@@ -78,6 +81,7 @@ export const commandPayloadSchema = z.discriminatedUnion('type', [
   }),
 ]);
 export type CommandPayload = z.infer<typeof commandPayloadSchema>;
+export type MarketCommandPayload = Extract<CommandPayload, { type: 'marketPlaceOrder' | 'marketFillOrder' | 'marketCancelOrder' }>;
 export type ProvinceQueueKind = Extract<CommandPayload, { type: 'cancelProvinceOrder' }>['queue'];
 
 export const clientMessageSchema = z.discriminatedUnion('type', [
@@ -105,7 +109,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('devLinkClockTimezone'), timeZone: z.string().min(1).max(100) }),
   z.object({ type: z.literal('devSetWeather'), mode: z.enum(['automatic', 'forced-clear', 'forced-rain']) }),
   z.object({ type: z.literal('devCheatBuild'), provinceId: z.number().int().nonnegative(),
-    buildingId: z.enum(['barracks', 'tankPlant', 'ordnance', 'missileSite', 'industry']),
+    buildingId: z.enum(BUILDING_IDS),
     level: z.number().int().min(1).max(8) }),
   z.object({ type: z.literal('devCheatSpawnUnit'), provinceId: z.number().int().nonnegative(),
     countryId: z.number().int().positive(), unitTypeId: z.string().min(1).max(50) }),

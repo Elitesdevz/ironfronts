@@ -1,4 +1,4 @@
-import { navalLaunchPoint } from './naval/navigation';
+import { shipyardLaunchPoint } from './naval/navigation';
 import { armyCamouflageLevel, isNativeNavy } from './units/army';
 import { wrappedDistance } from './geometry';
 import { armyAtNode } from './movement/position';
@@ -28,11 +28,7 @@ export interface ProduceResult {
 }
 
 function buildingLevel(session: SimContext, provinceId: number, building: BuildingId): number {
-  const b = session.state.provinceBuildings[provinceId];
-  if (!b) return 0;
-  return building === 'barracks' ? b.barracks
-    : building === 'tankPlant' ? b.tankPlant
-    : b.ordnance;
+  return session.state.provinceBuildings[provinceId]?.[building] ?? 0;
 }
 
 /** Unit work completed per real game hour by the required facility level. */
@@ -43,8 +39,8 @@ export function unitProductionWorkRate(
 ): number {
   const type = UNIT_TYPE_BY_ID.get(unitTypeId);
   if (!type) return 0;
-  const level = Math.max(0, Math.min(8,
-    session.state.provinceBuildings[provinceId]?.[type.requiredBuilding] ?? 0));
+  const level = Math.min(8, buildingLevel(session, provinceId, type.requiredBuilding));
+  if (type.domain === 'naval' && (level < type.level || !shipyardLaunchPoint(session.world, provinceId))) return 0;
   const base = session.state.provinceEconomies?.[provinceId]?.productionCapacity ?? 1;
   return base * UNIT_PRODUCTION_RATE_BY_LEVEL[level];
 }
@@ -59,8 +55,8 @@ export function producibleUnits(
   const tech = technologyLevels(country);
   for (const baseId of BASE_UNIT_IDS) {
     const base = UNIT_TYPE_BY_ID.get(baseId)!;
-    if (base.domain === 'naval' && !navalLaunchPoint(session.world, provinceId)) continue;
     const level = Math.min(tech[base.technology], buildingLevel(session, provinceId, base.requiredBuilding));
+    if (level > 0 && base.domain === 'naval' && !shipyardLaunchPoint(session.world, provinceId)) continue;
     if (level > 0) out.push(level === 1 ? baseId : `${baseId}-l${level}`);
   }
   return out;
@@ -75,8 +71,10 @@ export function queueUnit(
   }
   const type = UNIT_TYPE_BY_ID.get(unitTypeId);
   if (!type) return { ok: false, reason: 'Unknown unit.' };
-  if (type.domain === 'naval' && !navalLaunchPoint(session.world, provinceId)) return { ok: false, reason: 'Warships require a coastal province with a navigable launch and Ordnance Works.' };
   const facilityLevel = buildingLevel(session, provinceId, type.requiredBuilding);
+  if (type.domain === 'naval' && (facilityLevel < type.level || !shipyardLaunchPoint(session.world, provinceId))) {
+    return { ok: false, reason: `Requires a Level ${type.level} Shipyard or higher in a city with navigable sea access.` };
+  }
   if (facilityLevel < type.level) {
     return { ok: false, reason: `Requires a ${type.requiredBuilding}.` };
   }
@@ -175,7 +173,7 @@ function spawnUnit(
   // in the wrong place entirely.
   const node = nearestNode(session.graph, cx, cz);
   const fleet = unitType(unitTypeId).domain === 'naval';
-  const launch = fleet ? navalLaunchPoint(world, provinceId) : null;
+  const launch = fleet ? shipyardLaunchPoint(world, provinceId) : null;
   if (fleet && !launch) throw new Error('Queued warship lost its navigable launch.');
   const nx = launch?.x ?? (node >= 0 ? session.graph.nodeX[node] : cx);
   const nz = launch?.z ?? (node >= 0 ? session.graph.nodeZ[node] : cz);

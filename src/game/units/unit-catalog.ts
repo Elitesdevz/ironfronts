@@ -140,14 +140,14 @@ const LAND_UNIT_TYPES: readonly UnitType[] = [
   },
 ];
 
-/** Coastal Ordnance Works double as the fleet shipyard. */
+/** Warships launch from Shipyards in coastal cities. */
 function vessel(id: 'battleship' | 'destroyer' | 'submarine', name: string, hp: number, speed: number, range: number,
   attack: DamageProfile, cost: UnitType['buildCost'], work: number): UnitType {
   return { ...LAND_UNIT_TYPES[0], id, baseId: id, name, technology: id === 'submarine' ? 'navy' : id, category: 'naval',
     domain: 'naval', armorClass: id === 'submarine' ? 'submarine' : 'ship', icon: `unit-${id}`,
     maxHp: hp, speed, attack, defense: attack, visionOuter: id === 'destroyer' ? 280 : 220, visionInner: 120,
     engagementRange: range, buildCost: cost, cost, buildWork: work, buildTimeHours: work,
-    requiredBuilding: 'ordnance', stackPriority: id === 'battleship' ? 100 : 80,
+    requiredBuilding: 'shipyard', stackPriority: id === 'battleship' ? 100 : 80,
     upkeep: { fundsPerHour: work * 2, oilPerHour: work * .6, metalPerHour: work * .15 },
     ...(id === 'submarine' ? { camouflageLevel: 1 } : {}),
     ...(id === 'destroyer' ? { revealLevel: 1 } : {}),

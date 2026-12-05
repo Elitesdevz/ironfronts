@@ -6,7 +6,8 @@ import { GameRuntime } from '../../apps/game-server/src/runtime';
 import { GamePersistence } from '../../apps/game-server/src/persistence';
 import { diffProjection, projectFor } from '../../apps/game-server/src/projection';
 import type { WorldData, WorldProvince } from '../../src/game/world-data';
-import { projectionSchema } from '../../packages/protocol/src/server-schema';
+import { projectionSchema, serverMessageSchema } from '../../packages/protocol/src/server-schema';
+import { applyDelta } from '../../src/client/replica-store';
 import { commandPayloadSchema } from '../../packages/protocol/src/client-messages';
 import { BUILDINGS } from '../../src/game/construction';
 
@@ -35,6 +36,33 @@ function tinyWorld(): WorldData {
 }
 
 describe('single authoritative game runtime', () => {
+  it('replicates public market offers and partial removals with private fill history', () => {
+    const runtime = new GameRuntime(tinyWorld());
+    for (const country of Object.values(runtime.session.state.countries)) delete country.stockpileCap;
+    const buyerBefore = projectionSchema.parse(runtime.projection(2));
+    const order = runtime.command(1, commandPayloadSchema.parse({
+      type: 'marketPlaceOrder', side: 'sell', resource: 'oil', priceCents: 500, amount: 40, countryId: 2,
+    }));
+    expect(order.ok).toBe(true);
+    const orderId = order.orderId!;
+    const buyerWithOrder = projectionSchema.parse(runtime.projection(2));
+    const wire = (previous: typeof buyerBefore, next: typeof buyerBefore) => {
+      const envelope = serverMessageSchema.parse({ type: 'delta', fromRevision: 1, revision: 2,
+        delta: diffProjection(previous, next), events: [] });
+      if (envelope.type !== 'delta') throw new Error('Expected market delta.');
+      return applyDelta(previous, envelope.delta);
+    };
+    expect(wire(buyerBefore, buyerWithOrder).marketOrders?.[orderId]).toMatchObject({ countryId: 1, fillable: 40 });
+    expect(runtime.command(2, { type: 'marketFillOrder', orderId, amount: 25 }).ok).toBe(true);
+    const partial = projectionSchema.parse(runtime.projection(2));
+    expect(wire(buyerWithOrder, partial).marketOrders?.[orderId].remaining).toBe(15);
+    expect(partial.marketSummary?.history).toMatchObject([{ sellerId: 1, buyerId: 2, amount: 25 }]);
+    expect(runtime.projection(3).marketSummary?.history).toEqual([]);
+    expect(runtime.command(1, { type: 'marketCancelOrder', orderId }).ok).toBe(true);
+    const cancelled = projectionSchema.parse(runtime.projection(2));
+    expect(wire(partial, cancelled).marketOrders).toEqual({});
+  });
+
   it('cancels the projected active training order once and promotes the next order', () => {
     const runtime = new GameRuntime(tinyWorld());
     const { state } = runtime.session;
@@ -84,8 +112,8 @@ describe('single authoritative game runtime', () => {
     runtime.cheatSpawnUnit(0,1,'infantry');runtime.cheatSpawnUnit(1,2,'infantry');
     const [mover,defender]=Object.values(state.armies);
     state.relations['1:2']='war';
-    defender.x=mover.x+45;defender.graphNodeId=mover.graphNodeId;
-    defender.edge={edgeId:0,from:mover.graphNodeId,to:1,distanceAlongEdge:45};
+    defender.x=mover.x+21;defender.graphNodeId=mover.graphNodeId;
+    defender.edge={edgeId:0,from:mover.graphNodeId,to:1,distanceAlongEdge:21};
     expect(runtime.command(1,{type:'moveArmy',armyId:mover.id,x:150,z:100}).ok).toBe(true);
     runtime.tick(0.25);
     expect(mover.status).toBe('engaged');

@@ -44,10 +44,10 @@ export type IconName =
   | 'unit-fighter' | 'unit-bomber'
   | 'marker-infantry' | 'marker-armored-car'
   | 'marker-light-tank' | 'marker-medium-tank' | 'marker-artillery'
-  | 'tech-navy'
   | 'stat-health' | 'stat-attack' | 'stat-defence' | 'stat-speed' | 'stat-troops' | 'supply'
   | 'activity-embark' | 'activity-disembark'
   | 'structure-barracks' | 'structure-plant' | 'structure-ordnance' | 'structure-missile' | 'structure-industry'
+  | 'structure-shipyard'
   | 'stance-attack' | 'stance-attack-defend' | 'stance-defend'
   | 'stance-retreat' | 'stance-defend-retreat'
   | 'note-attacked';
@@ -118,7 +118,6 @@ const ICONS: Record<IconName, IconDef> = {
   'marker-light-tank': { kind: 'img', value: ironfrontsPng('marker-light-tank') },
   'marker-medium-tank': { kind: 'img', value: ironfrontsPng('marker-medium-tank') },
   'marker-artillery': { kind: 'img', value: ironfrontsPng('marker-artillery') },
-  'tech-navy': { kind: 'svg', value: svg('tech-navy') },
   'stat-health': { kind: 'img', value: ironfrontsPng('stat-health') },
   'stat-attack': { kind: 'svg', value: svg('crossed-blades') },
   'stat-defence': { kind: 'svg', value: svg('shield') },
@@ -130,6 +129,7 @@ const ICONS: Record<IconName, IconDef> = {
   'structure-barracks': { kind: 'img', value: ironfrontsPng('structure-barracks-icon') },
   'structure-plant': { kind: 'img', value: ironfrontsPng('structure-tank-plant-icon') },
   'structure-ordnance': { kind: 'img', value: ironfrontsPng('structure-ordnance-icon') },
+  'structure-shipyard': { kind: 'img', value: ironfrontsPng('structure-shipyard-icon') },
   'structure-missile': { kind: 'img', value: ironfrontsPng('structure-missile-icon') },
   'structure-industry': { kind: 'img', value: ironfrontsPng('structure-industry-icon') },
   'stance-attack': { kind: 'img', value: ironfrontsPng('stance-attack') },

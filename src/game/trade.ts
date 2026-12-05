@@ -1,55 +1,12 @@
 import {
   RESOURCE_KEYS, relationOf,
-  type GameState, type ResourceKey, type ResourceTradeProposal, type TradeLeg,
+  type GameState, type ResourceTradeProposal, type TradeLeg,
 } from './game-state';
 import type { CommandResult } from './commands/types';
 import { fitsStockpile } from './economy/stockpile-cap';
 import {
-  isAlive, nextRecordId, samePair, validateCountries, validatePlayerRecipient,
+  nextRecordId, samePair, validateCountries, validatePlayerRecipient,
 } from './diplomacy';
-
-export type MarketResource = Exclude<ResourceKey, 'funds'>;
-
-/** Funds price to BUY one unit of the resource. Selling pays `MARKET_SELL_SPREAD`
- *  of this — a fixed, stateless spread (not a decaying/recovering rate): buying
- *  then immediately reselling always loses 25% of the funds spent, so there is
- *  no way to generate funds by round-tripping the market. */
-export const MARKET_BUY_PRICE: Record<MarketResource, number> = {
-  manpower: 6, food: 4, stone: 4, metal: 8, oil: 10,
-};
-export const MARKET_SELL_SPREAD = 0.75;
-export const MARKET_MAX_TRADE_AMOUNT = 5_000;
-
-function isMarketResource(resource: string): resource is MarketResource {
-  return resource !== 'funds' && (RESOURCE_KEYS as readonly string[]).includes(resource);
-}
-
-export function marketTrade(
-  state: GameState, countryId: number, action: 'buy' | 'sell', resource: MarketResource, amount: number,
-): CommandResult {
-  const country = state.countries[countryId];
-  if (!country || !isAlive(state, countryId)) return { ok: false, reason: 'Your country is unavailable.' };
-  if (!isMarketResource(resource)) return { ok: false, reason: 'Unknown resource.' };
-  if (!Number.isInteger(amount) || amount <= 0) return { ok: false, reason: 'Amount must be a positive whole number.' };
-  if (amount > MARKET_MAX_TRADE_AMOUNT) {
-    return { ok: false, reason: `Cannot trade more than ${MARKET_MAX_TRADE_AMOUNT} at once.` };
-  }
-  const price = MARKET_BUY_PRICE[resource];
-  if (action === 'buy') {
-    const cost = amount * price;
-    if (country.stockpile.funds < cost) return { ok: false, reason: 'Insufficient funds.' };
-    if (!fitsStockpile(country, resource, amount)) return { ok: false, reason: `Not enough ${resource} storage.` };
-    country.stockpile.funds -= cost;
-    country.stockpile[resource] += amount;
-    return { ok: true };
-  }
-  if (country.stockpile[resource] < amount) return { ok: false, reason: `Insufficient ${resource}.` };
-  const proceeds = amount * price * MARKET_SELL_SPREAD;
-  if (!fitsStockpile(country, 'funds', proceeds)) return { ok: false, reason: 'Not enough funds storage.' };
-  country.stockpile[resource] -= amount;
-  country.stockpile.funds += proceeds;
-  return { ok: true };
-}
 
 export const MAX_TRADE_AMOUNT = 100_000;
 export const MAX_TRADE_PROPOSALS_PER_PAIR = 20;

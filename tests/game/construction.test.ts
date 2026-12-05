@@ -134,7 +134,7 @@ describe('buildOptions', () => {
     s.countries[1].stockpile = { ...emptyStockpile(), funds: 0, stone: 0, metal: 0 };
     const opts = buildOptions(ctx(s), 10, 1);
     expect(opts.map((o) => o.id).sort()).toEqual([
-      'barracks', 'industry', 'missileSite', 'ordnance', 'tankPlant',
+      'barracks', 'industry', 'missileSite', 'ordnance', 'shipyard', 'tankPlant',
     ]);
     expect(opts.every((o) => !o.affordable)).toBe(true);
     expect(buildableBuildings(ctx(s), 10, 1)).toEqual([]); // none actually startable

@@ -1,6 +1,9 @@
 import { PROTOCOL_VERSION } from './version';
 import { SIMULATION_SPEED_TRACKS } from '../../../src/game/session/simulation-speeds';
-import { TECHNOLOGY_BRANCHES } from '../../../src/game/technology-branches';
+import { TECHNOLOGY_BRANCHES, UNIT_TECHNOLOGY_BRANCHES } from '../../../src/game/technology-branches';
+import { BUILDING_IDS } from '../../../src/game/building-ids';
+import { marketFillSchema, marketOrderSchema, marketPricesSchema } from '../../../src/game/economy/market-schema';
+import { MARKET_HISTORY_SIZE } from '../../../src/game/economy/market-rules';
 import { z } from 'zod';
 import type { ServerMessage } from './server-messages';
 
@@ -9,14 +12,14 @@ const nonnegative = finite.nonnegative();
 const integer = z.number().int().nonnegative();
 const technologyLevel = integer.min(1).max(8);
 const point = z.object({ x: finite, z: finite });
-const buildingId = z.enum(['barracks', 'tankPlant', 'ordnance', 'missileSite', 'industry']);
+const buildingId = z.enum(BUILDING_IDS);
 const stockpile = z.object({ funds: finite, manpower: finite, food: finite, stone: finite, metal: finite, oil: finite });
 const country = z.object({
   id: integer, name: z.string(), username: z.string().optional(), color: z.string(),
   controller: z.enum(['player', 'ai', 'neutral']), alive: z.boolean(),
 });
-const buildings = z.object({ barracks: integer.max(8), tankPlant: integer.max(8), ordnance: integer.max(8), missileSite: integer.max(8), industry: integer.max(5).optional() });
-const queue = z.object({ id: z.string(), ownerCountryId: integer, progressWork: nonnegative.optional(), totalWork: finite.positive().optional(), progressHours: nonnegative.optional(), totalHours: finite.positive().optional(), targetTier: integer.optional(), workRate: finite.positive().optional() });
+const buildings = z.object({ barracks: integer.max(8), tankPlant: integer.max(8), ordnance: integer.max(8), missileSite: integer.max(8), industry: integer.max(5).optional(), shipyard: integer.max(8).optional() });
+const queue = z.object({ id: z.string(), ownerCountryId: integer, progressWork: nonnegative.optional(), totalWork: finite.positive().optional(), progressHours: nonnegative.optional(), totalHours: finite.positive().optional(), targetTier: integer.optional(), workRate: nonnegative.optional() });
 const unitQueue = queue.extend({ unitTypeId: z.string() });
 const buildingQueue = queue.extend({ buildingId });
 const record = <T extends z.ZodType>(schema: T) => z.record(z.string(), schema);
@@ -69,13 +72,15 @@ const timeline = z.object({ elapsedSeconds: nonnegative, speed: finite.min(1).ma
   sampledAtEpochMs: finite, generation: integer });
 const ownCountry = z.object({ id: integer, name: z.string(), color: z.string(), controller: z.enum(['player', 'ai', 'neutral']),
   stockpile, stockpileCap: stockpile.optional(), income: stockpile, industryCapacity: nonnegative, warheads: nonnegative.optional(), phase: integer.optional(),
+  marketReserved: stockpile.optional(),
   technologies: z.object({
-    infantry: technologyLevel, training: technologyLevel, hybrid: technologyLevel, armored: technologyLevel, navy: technologyLevel,
+    infantry: technologyLevel, hybrid: technologyLevel, armored: technologyLevel, navy: technologyLevel,
     battleship: technologyLevel.optional(), destroyer: technologyLevel.optional(),
+    barracks: technologyLevel, tankPlant: technologyLevel, ordnance: technologyLevel, shipyard: technologyLevel,
   }).optional(),
   researchSlots: z.array(z.object({
     branch: z.enum(TECHNOLOGY_BRANCHES), targetLevel: integer.min(2).max(8),
-    progressHours: nonnegative, totalHours: finite.positive(), legacyFleetUnlock: z.boolean().optional(),
+    progressHours: nonnegative, totalHours: finite.positive(), legacyFleetUnlock: z.boolean().optional(), legacyFacilityUnlock: z.boolean().optional(),
   }).nullable()).max(2).optional(),
   upkeep: stockpile.optional(), netIncome: stockpile.optional(), coverage: z.record(z.string(), nonnegative).optional(),
   reserveHours: z.record(z.string(), nonnegative.nullable()).optional(), shortages: z.record(z.string(), z.object({ severity: nonnegative, notifiedThreshold: nonnegative })).optional() });
@@ -102,15 +107,17 @@ export const projectionSchema = z.object({ simulationTick: integer, timeline: ti
   })).optional(),
   ownCountry: ownCountry.nullable(), relations: record(z.enum(['peace', 'allied', 'war'])),
   weather: weather.optional(),
-  diplomacy: z.object({ messages: z.array(diplomacyMessage), proposals: z.array(diplomacyProposal), tradeProposals: z.array(resourceTradeProposal) }).optional() });
+  diplomacy: z.object({ messages: z.array(diplomacyMessage), proposals: z.array(diplomacyProposal), tradeProposals: z.array(resourceTradeProposal) }).optional(),
+  marketOrders: record(marketOrderSchema.extend({ fillable: integer })).optional(),
+  marketSummary: z.object({ prices: marketPricesSchema, history: z.array(marketFillSchema).max(MARKET_HISTORY_SIZE) }).optional() });
 const collectionSchemas = projectionSchema.pick({ countries: true, provinceOwners: true, provinceBuildings: true, provinceActions: true,
-  productionQueues: true, constructionQueues: true, rallyPoints: true, armies: true, provinceEconomies: true, relations: true });
-const delta = z.object({ changed: projectionSchema.pick({ simulationTick: true, timeline: true, viewerCountryId: true, startCamera: true, ownCountry: true, weather: true, diplomacy: true }).partial(),
+  productionQueues: true, constructionQueues: true, rallyPoints: true, armies: true, provinceEconomies: true, relations: true, marketOrders: true });
+const delta = z.object({ changed: projectionSchema.pick({ simulationTick: true, timeline: true, viewerCountryId: true, startCamera: true, ownCountry: true, weather: true, diplomacy: true, marketSummary: true }).partial(),
   upserts: collectionSchemas.partial(), removals: z.object(Object.fromEntries(Object.keys(collectionSchemas.shape).map((key) => [key, z.array(z.string()).optional()]))),
   redactions: z.array(z.string()) });
 const profile = z.object({ soft: nonnegative, light: nonnegative, heavy: nonnegative, ship: nonnegative.optional(), submarine: nonnegative.optional() });
 const cost = stockpile.partial();
-const catalogs = z.object({ units: z.array(z.object({ id: z.string(), baseId: z.string(), level: technologyLevel, technology: z.enum(TECHNOLOGY_BRANCHES).exclude(['training']), name: z.string(), category: z.enum(['infantry', 'recon', 'armor', 'artillery', 'naval']),
+const catalogs = z.object({ units: z.array(z.object({ id: z.string(), baseId: z.string(), level: technologyLevel, technology: z.enum(UNIT_TECHNOLOGY_BRANCHES), name: z.string(), category: z.enum(['infantry', 'recon', 'armor', 'artillery', 'naval']),
   domain: z.enum(['land','naval']).optional(), camouflageLevel: integer.max(8).optional(), revealLevel: integer.max(8).optional(), armorClass: z.enum(['soft', 'light', 'heavy', 'ship', 'submarine']), icon: z.string(), maxHp: finite.positive(), speed: nonnegative, attack: profile, defense: profile,
   visionOuter: nonnegative, visionInner: nonnegative, engagementRange: nonnegative, buildCost: cost, buildWork: finite.positive(), upkeep: z.record(z.string(), nonnegative), cost, buildTimeHours: finite.positive(), requiredBuilding: buildingId, stackPriority: finite })),
   buildings: z.array(z.object({ id: buildingId, label: z.string(), kind: z.enum(['military', 'industry']), tiers: z.array(z.unknown()), cost, buildWork: finite.positive(), buildTimeHours: finite.positive() })) });

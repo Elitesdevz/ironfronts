@@ -16,7 +16,7 @@ describe('technology progression', () => {
     expect(country.stockpile.funds).toBe(10_000 - infantryCost.funds!);
     expect(startResearch(country, 'armored')).toMatchObject({ ok: true });
     expect(country.researchSlots?.[1]).toMatchObject({ branch: 'armored', targetLevel: 2 });
-    expect(startResearch(country, 'training')).toMatchObject({ ok: false, reason: 'Both research slots are occupied.' });
+    expect(startResearch(country, 'barracks')).toMatchObject({ ok: false, reason: 'Both research slots are occupied.' });
   });
 
   it('completes on game time and caps the final project at two days', () => {
@@ -37,12 +37,12 @@ describe('technology progression', () => {
     const country = ctx.state.countries[1];
     Object.assign(country.stockpile, { funds: 10_000, food: 10_000, metal: 10_000, oil: 10_000 });
     expect(startResearch(country, 'infantry')).toMatchObject({ ok: true });
-    expect(startResearch(country, 'training')).toMatchObject({ ok: true });
+    expect(startResearch(country, 'barracks')).toMatchObject({ ok: true });
 
     stepTechnology(ctx.state.countries, 3);
     expect(country.researchSlots?.map((slot) => slot?.progressHours)).toEqual([3, 3]);
     stepTechnology(ctx.state.countries, 3);
-    expect(country.technologies).toMatchObject({ infantry: 2, training: 2 });
+    expect(country.technologies).toMatchObject({ infantry: 2, barracks: 2, tankPlant: 1, ordnance: 1, shipyard: 1 });
     expect(country.researchSlots).toEqual([null, null]);
   });
 
@@ -62,7 +62,7 @@ describe('technology progression', () => {
   it('trains only the highest level supported by both technology and barracks', () => {
     const ctx = fixture();
     Object.assign(ctx.state.countries[1].stockpile, { funds: 1_000_000, manpower: 1_000_000, food: 1_000_000, metal: 1_000_000, oil: 1_000_000 });
-    ctx.state.countries[1].technologies = { ...initialTechnologyLevels(), infantry: 4, training: 4 };
+    ctx.state.countries[1].technologies = { ...initialTechnologyLevels(), infantry: 4 };
     ctx.state.provinceBuildings[10].barracks = 3;
     expect(producibleUnits(ctx, 10, 1)).toContain('infantry-l3');
     expect(producibleUnits(ctx, 10, 1)).not.toContain('infantry');
@@ -88,7 +88,7 @@ describe('technology progression', () => {
 
     expect(inferLegacyTechnologyLevels(ctx.state, 1)).toEqual({
       ...initialTechnologyLevels(),
-      training: 5,
+      barracks: 5, tankPlant: 3, ordnance: 2,
       hybrid: 8,
       armored: 6,
     });
@@ -100,13 +100,28 @@ describe('technology progression', () => {
     delete ctx.state.countries[1].technologies;
 
     const migrated = parseGameState(structuredClone(ctx.state));
-    expect(migrated.countries[1].technologies?.training).toBe(4);
+    expect(migrated.countries[1].technologies?.barracks).toBe(4);
 
     ctx.state.countries[1].technologies = {
-      ...initialTechnologyLevels(), infantry: 2, training: 2, hybrid: 2, armored: 2, navy: 2,
+      ...initialTechnologyLevels(), barracks: 2,
     };
     const existingLedger = parseGameState(structuredClone(ctx.state));
-    expect(existingLedger.countries[1].technologies?.training).toBe(2);
+    expect(existingLedger.countries[1].technologies?.barracks).toBe(2);
+  });
+
+  it('carries paid Military Facilities research into its three original facilities', () => {
+    const ctx = fixture();
+    Object.assign(ctx.state.countries[1], {
+      technologies: { infantry: 1, training: 2, hybrid: 1, armored: 1, navy: 1 },
+      researchSlots: [{ branch: 'training', targetLevel: 3, progressHours: 9, totalHours: 10 }, null],
+    });
+    const restored = parseGameState(ctx.state);
+    const country = restored.countries[1];
+    expect(country.technologies).toMatchObject({ barracks: 2, tankPlant: 2, ordnance: 2, shipyard: 1 });
+    expect(country.researchSlots?.[0]).toMatchObject({ progressHours: 9, legacyFacilityUnlock: true });
+    expect(startResearch(country, 'tankPlant').ok).toBe(false);
+    stepTechnology(restored.countries, 1);
+    expect(country.technologies).toMatchObject({ barracks: 3, tankPlant: 3, ordnance: 3, shipyard: 1 });
   });
 
   it('carries shared naval levels and paid research forward when restoring a campaign', () => {

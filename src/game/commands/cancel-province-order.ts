@@ -3,6 +3,7 @@ import type { ConstructionOrder, CountryState, ProductionOrder, Stockpile } from
 import type { SimContext } from '../sim-context';
 import { UNIT_TYPE_BY_ID } from '../units/unit-catalog';
 import type { CancelProvinceOrderCommand, CommandResult } from './types';
+import { stockpileRoom } from '../economy/stockpile-cap';
 
 function refundUnusedCost(country: CountryState, order: ConstructionOrder | ProductionOrder): void {
   const cost = 'buildingId' in order
@@ -15,9 +16,7 @@ function refundUnusedCost(country: CountryState, order: ConstructionOrder | Prod
   const unused = 1 - Math.min(1, Math.max(0, progress / total));
   for (const [key, amount] of Object.entries(cost)) {
     const resource = key as keyof Stockpile;
-    const balance = country.stockpile[resource];
-    const room = Math.max(0, (country.stockpileCap?.[resource] ?? Infinity) - balance);
-    country.stockpile[resource] += Math.min(room, (amount ?? 0) * unused);
+    country.stockpile[resource] += Math.min(stockpileRoom(country, resource), (amount ?? 0) * unused);
   }
 }
 

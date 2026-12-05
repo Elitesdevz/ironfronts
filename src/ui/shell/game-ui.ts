@@ -32,6 +32,7 @@ import { createProvincePanel } from './province-panel';
 import { createSettingsOverlay } from './settings-overlay';
 import { createTechnologyPanel } from './technology-panel';
 import { createCommandDock } from './command-dock';
+import { bindWindowDrag } from '../window-drag';
 
 export type { GameUiActions, GameUiHandle } from './actions';
 
@@ -138,8 +139,7 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
 
   const tradePanel = createTradePanel({
     close: () => actions.navSelect('trade'),
-    buy: actions.marketBuy,
-    sell: actions.marketSell,
+    submit: actions.marketOrder,
   });
 
   // ---------------- technology tree + two authoritative research slots ----------------
@@ -171,6 +171,7 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
   const armyCard = el('section', 'ifg-army-panel');
   armyCard.hidden = true;
   armyCard.setAttribute('aria-live', 'polite');
+  bindWindowDrag(armyCard);
 
   const settings = createSettingsOverlay(actions);
 
@@ -213,7 +214,7 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
     root.hidden = state.phase !== 'in-game';
     root.dataset.phase = state.phase;
     diplomacyPanel.render(state.activeSidePanel === 'diplomacy', state.diplomacy);
-    tradePanel.render(state.activeSidePanel === 'trade', state.resources, state.market.busy, state.market.feedback);
+    tradePanel.render(state.activeSidePanel === 'trade', state);
     technologyPanel.render(state);
     dock.render(state.activeSidePanel);
 
@@ -414,6 +415,7 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
     destroy() {
       unsubscribe();
       window.removeEventListener('keydown', onKey);
+      tradePanel.destroy();
       root.remove();
     },
   };

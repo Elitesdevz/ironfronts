@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { GameLobby } from '@ironfronts/protocol';
+import { PROTOCOL_VERSION, type GameLobby } from '@ironfronts/protocol';
 import type { AudioManager } from '../../src/audio/audio-manager';
 import type { MusicDirector } from '../../src/audio/music-director';
 import { createCampaignLauncher } from '../../src/app/campaign-launcher';
@@ -31,7 +31,7 @@ function setup(webGpu = true) {
   const launcher = createCampaignLauncher(store, audio, music, showMenu);
   const lobby: GameLobby = {
     gameId: 'world-at-war-2', gameVersion: 'world-at-war@4', name: 'World at War',
-    assignedCountryId: 7, countries: [], protocolVersion: 7,
+    assignedCountryId: 7, countries: [], protocolVersion: PROTOCOL_VERSION,
   };
   return { ...launcher, lobby, showMenu };
 }

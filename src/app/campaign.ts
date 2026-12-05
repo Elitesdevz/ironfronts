@@ -65,7 +65,7 @@ export async function startCampaign(
   attempt.onDispose(() => renderer.dispose());
 
   const diplomacy = createDiplomacyPresentation(uiStore, pushNotification);
-  const { syncDiplomacyView, markDiplomacyRead, diplomacyCommand, marketCommand } = diplomacy;
+  const { syncDiplomacyView, markDiplomacyRead, diplomacyCommand } = diplomacy;
   const selection = createSelection(
     session, renderer, uiStore, audio, pushNotification, () => presentation.syncArmyMarkers(),
     attempt.signal, canvas,
@@ -172,7 +172,6 @@ export async function startCampaign(
       if (id !== 'diplomacy' && id !== 'research' && id !== 'trade') return;
       const open = uiStore.get().activeSidePanel === id;
       uiStore.patch({ activeSidePanel: open ? null : id });
-      if (id === 'trade' && !open) uiStore.patch({ market: { busy: false, feedback: null } });
       if (id === 'diplomacy' && !open) {
         const selected = uiStore.get().diplomacy.selectedCountryId
           ?? Object.values(session.state.countries)
@@ -217,12 +216,7 @@ export async function startCampaign(
     respondResourceTrade: (proposalId, accept) => {
       diplomacyCommand(session, 'trade-response', (done) => session.respondResourceTrade(proposalId, accept, done));
     },
-    marketBuy: (resource, amount) => {
-      marketCommand((done) => session.marketTrade('buy', resource, amount, done));
-    },
-    marketSell: (resource, amount) => {
-      marketCommand((done) => session.marketTrade('sell', resource, amount, done));
-    },
+    marketOrder: (command) => session.submitMarketOrder(command),
     researchTechnology: (branch) => {
       session.research(branch as TechnologyBranch, () => {
         pushNotification('information', 'Research started', `${branch[0].toUpperCase()}${branch.slice(1)} development is under way.`);

@@ -116,6 +116,7 @@ export function issueStrike(ctx: SimContext, command: StrikeCommand): CommandRes
     buildings.barracks = Math.max(0, buildings.barracks - 1);
     buildings.tankPlant = Math.max(0, buildings.tankPlant - 1);
     buildings.ordnance = Math.max(0, buildings.ordnance - 1);
+    if (buildings.shipyard) buildings.shipyard -= 1;
     buildings.missileSite = Math.max(0, buildings.missileSite - 1);
   }
   const construction = ctx.state.constructionQueues[provinceId];

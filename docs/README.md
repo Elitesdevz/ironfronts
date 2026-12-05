@@ -23,7 +23,7 @@ This handbook describes the current repository and runtime. Source code is autho
 ## Game server references
 
 - [Architecture](game-server/architecture.md)
-- [Protocol v7](game-server/protocol.md)
+- [Protocol v8](game-server/protocol.md)
 - [Simulation](game-server/simulation.md)
 - [Configuration, operations, and persistence](game-server/operations.md)
 - [Validation and troubleshooting](game-server/validation.md)

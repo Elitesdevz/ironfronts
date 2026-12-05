@@ -10,7 +10,9 @@
  */
 
 import type { FrameRateCap, QualityLevel } from '../../graphics/quality';
-import { initialTechnologyLevels, TECHNOLOGY_BRANCHES, type TechnologyBranch } from '../../game/technology-branches';
+import { initialTechnologyLevels, TECHNOLOGY_BRANCHES, type TechnologyBranch, type UnitTechnologyBranch } from '../../game/technology-branches';
+import type { ProvinceBuildings } from '../../game/state/game-state';
+import type { PlayerProjection } from '@ironfronts/protocol';
 
 export type { TechnologyBranch } from '../../game/technology-branches';
 
@@ -39,6 +41,7 @@ export interface ResourceLine {
   readonly delta?: number | null;
   readonly production?: number;
   readonly stockpileCap?: number;
+  readonly marketReserved?: number;
   readonly upkeep?: number;
   readonly coverage?: number;
   readonly reserveHours?: number | null;
@@ -71,6 +74,7 @@ export interface QueueItem {
   readonly progress: number;
   /** Estimated real seconds left at the current simulation speed. */
   readonly etaSeconds: number;
+  readonly paused?: boolean;
 }
 
 export interface SelectedProvince {
@@ -89,13 +93,7 @@ export interface SelectedProvince {
   /** Province has sea access (drives the water / naval marker). */
   readonly coastal?: boolean;
   /** Production facilities standing in this province (own provinces only). */
-  readonly buildings?: {
-    readonly barracks: number;
-    readonly tankPlant: number;
-    readonly ordnance: number;
-    readonly missileSite: number;
-    readonly industry?: number;
-  } | null;
+  readonly buildings?: Readonly<ProvinceBuildings> | null;
   /** Units this province could ever build here. Locked ones (missing building)
    *  and unaffordable ones are both included (rendered disabled) so the
    *  player can see what exists and why it's out of reach right now. */
@@ -141,7 +139,7 @@ export type NavId =
 
 export type SidePanelId = 'diplomacy' | 'research' | 'trade';
 /** Tabs include future presentation-only services that have no server branch yet. */
-export type TechnologyCategory = Exclude<TechnologyBranch, 'battleship' | 'destroyer'> | 'airforce';
+export type TechnologyCategory = Exclude<UnitTechnologyBranch, 'battleship' | 'destroyer'> | 'training' | 'airforce';
 
 interface TechnologyQuote {
   readonly etaSeconds: number;
@@ -152,7 +150,7 @@ interface TechnologyQuote {
 
 export interface TechnologyView {
   readonly levels: Record<TechnologyBranch, number>;
-  readonly slots: ReadonlyArray<{ readonly branch: TechnologyBranch; readonly targetLevel: number; readonly progress: number; readonly etaSeconds: number } | null>;
+  readonly slots: ReadonlyArray<{ readonly branch: TechnologyBranch; readonly targetLevel: number; readonly progress: number; readonly etaSeconds: number; readonly label?: string } | null>;
   readonly quotes: Record<TechnologyBranch, TechnologyQuote>;
   /** Complete level catalogue, so locked/future nodes still disclose price and duration. */
   readonly levelQuotes: Record<TechnologyBranch, ReadonlyArray<TechnologyQuote & { readonly level: number }>>;
@@ -378,7 +376,11 @@ export interface StrategicUiState {
   /** One non-modal command drawer at a time; the map remains visible behind it. */
   readonly activeSidePanel: SidePanelId | null;
   readonly diplomacy: DiplomacyView;
-  readonly market: { readonly busy: boolean; readonly feedback: string | null };
+  readonly market: {
+    readonly viewerCountryId: number | null;
+    readonly orders: NonNullable<PlayerProjection['marketOrders']>;
+    readonly summary: NonNullable<PlayerProjection['marketSummary']>;
+  };
   readonly quality: QualityLevel;
   /** 0 = uncapped. Battery-saving opt-in, independent of graphics quality. */
   readonly frameRateCap: FrameRateCap;
@@ -427,7 +429,7 @@ export function createInitialState(overrides: Partial<StrategicUiState> = {}): S
       busy: null,
       feedback: null,
     },
-    market: { busy: false, feedback: null },
+    market: { viewerCountryId: null, orders: {}, summary: { prices: {}, history: [] } },
     quality: 'high',
     frameRateCap: 0,
     effectiveRenderScale: 1,

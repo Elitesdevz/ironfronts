@@ -1,8 +1,10 @@
-# Gameplay protocol v7
+# Gameplay protocol v8
 
 The game server accepts WebSocket upgrades at `/v2/game`; the route name is retained for deployment compatibility, while every ticket and message uses protocol version 6. The server sends `hello`, a filtered `baseline`, and debug-capability state after authentication.
 
 Clients send authenticated command envelopes with a unique command ID. Commands cover move, attack, retreat, split, stop, produce, build, research, rally, diplomacy, and strategic strikes. The server validates ownership and all game rules. A successful command is published before its acknowledgement; the acknowledgement carries the applied projection revision. Duplicate command IDs return the cached acknowledgement.
+
+Market commands are `marketPlaceOrder` with side, resource, amount and price in hundredths of a fund, `marketFillOrder` with an order ID and amount, and `marketCancelOrder` with an order ID. The projection lists public offers with currently fillable quantities and includes the viewer’s own fills in `marketSummary`.
 
 The client treats commands as pending intent. It does not change factual projection fields. Pending intent clears once the acknowledged revision is installed. If the acknowledgement is lost or late, the client requests a baseline because the outcome is unknown.
 

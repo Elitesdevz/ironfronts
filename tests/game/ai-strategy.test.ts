@@ -8,7 +8,7 @@ import { makeGroup, type ArmyStack } from '../../src/game/units/army';
 import { stepAi } from '../../src/game/ai/simple-ai';
 import { dueAiChecks } from '../../src/game/ai/schedule';
 import { applyCommand } from '../../src/game/commands';
-import { captureProvinceAtArmyNode } from '../../src/game/combat/capture';
+import { captureProvinceAtArmyPosition } from '../../src/game/combat/capture';
 
 /**
  * A one-dimensional corridor so `applyCommand` can really path: node N sits
@@ -147,12 +147,12 @@ describe('strategic AI: committing to a fight', () => {
     expect(attack(13).ok).toBe(true);
     army.graphNodeId = 3;
     army.x = CENTERS[3];
-    expect(captureProvinceAtArmyNode(c, army)?.provinceId).toBe(13);
+    expect(captureProvinceAtArmyPosition(c, army)?.provinceId).toBe(13);
 
     expect(attack(14).ok).toBe(false);
     army.graphNodeId = 4;
     army.x = CENTERS[4];
-    expect(captureProvinceAtArmyNode(c, army)).toBeNull();
+    expect(captureProvinceAtArmyPosition(c, army)).toBeNull();
     expect(c.state.provinceOwners[14]).toBe(2);
   });
 

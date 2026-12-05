@@ -58,7 +58,7 @@ export function createProvinceQueue(
     cancel.disabled = pending;
     if (current) {
       const percent = Math.max(0, Math.min(100, Math.round(current.progress * 100)));
-      eta.textContent = `${formatEta(current.etaSeconds)} left`;
+      eta.textContent = current.paused ? 'Facility required' : `${formatEta(current.etaSeconds)} left`;
       bar.setAttribute('aria-valuenow', String(percent));
       fill.style.width = `${percent}%`;
       cancel.setAttribute('aria-label', `Cancel ${label.toLowerCase()}: ${current.label}`);

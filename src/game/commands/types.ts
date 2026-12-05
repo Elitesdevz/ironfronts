@@ -2,7 +2,7 @@ import type { BuildingId } from '../units/unit-types';
 import type { ArmyStance } from '../units/army';
 import type { TechnologyBranch } from '../game-state';
 import type { TradeLeg } from '../game-state';
-import type { MarketResource } from '../trade';
+import type { MarketResource, MarketSide } from '../economy/market-rules';
 
 export interface MoveArmyCommand {
   readonly type: 'moveArmy';
@@ -134,13 +134,11 @@ export interface EndAllianceCommand {
   readonly targetCountryId: number;
 }
 
-export interface MarketTradeCommand {
-  readonly type: 'marketTrade';
-  readonly countryId: number;
-  readonly action: 'buy' | 'sell';
-  readonly resource: MarketResource;
-  readonly amount: number;
-}
+export type MarketCommand = { readonly countryId: number } & (
+  | { readonly type: 'marketPlaceOrder'; readonly side: MarketSide; readonly resource: MarketResource; readonly amount: number; readonly priceCents: number }
+  | { readonly type: 'marketFillOrder'; readonly orderId: string; readonly amount: number }
+  | { readonly type: 'marketCancelOrder'; readonly orderId: string }
+);
 
 export interface ProposeResourceTradeCommand {
   readonly type: 'proposeResourceTrade';
@@ -164,7 +162,7 @@ export type GameCommand =
   | CancelProvinceOrderCommand
   | SendDiplomaticMessageCommand | ProposeDiplomacyCommand | RespondDiplomacyCommand
   | DeclareWarCommand | EndAllianceCommand | StrikeCommand
-  | MarketTradeCommand | ProposeResourceTradeCommand | RespondResourceTradeCommand;
+  | MarketCommand | ProposeResourceTradeCommand | RespondResourceTradeCommand;
 
 export type GameCommandType = GameCommand['type'];
 

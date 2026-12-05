@@ -16,7 +16,8 @@ import { issueStrike } from './strike';
 import {
   declareWar, endAlliance, proposeDiplomacy, respondDiplomacy, sendDiplomaticMessage,
 } from './diplomacy';
-import { marketTrade, proposeResourceTrade, respondResourceTrade } from './trade';
+import { proposeResourceTrade, respondResourceTrade } from './trade';
+import { cancelMarketOrder, fillMarketOrder, placeMarketOrder } from './economy/market';
 import type { CommandResult, GameCommand } from './commands/types';
 
 export type {
@@ -25,7 +26,7 @@ export type {
   RetreatArmyCommand, SplitArmyCommand, StopArmyCommand, RenameArmyCommand, SetStanceCommand, DeclareWarCommand,
   EndAllianceCommand, ProposeDiplomacyCommand, RespondDiplomacyCommand,
   SendDiplomaticMessageCommand, StrikeCommand, ResearchCommand,
-  MarketTradeCommand, ProposeResourceTradeCommand, RespondResourceTradeCommand,
+  MarketCommand, ProposeResourceTradeCommand, RespondResourceTradeCommand,
 } from './commands/types';
 
 function controlsArmy(ctx: SimContext, countryId: number, armyId: string): boolean {
@@ -168,8 +169,12 @@ function applyImmediateCommand(ctx: SimContext, command: GameCommand): CommandRe
       return endAlliance(ctx.state, command.countryId, command.targetCountryId);
     case 'strike':
       return issueStrike(ctx, command);
-    case 'marketTrade':
-      return marketTrade(ctx.state, command.countryId, command.action, command.resource, command.amount);
+    case 'marketPlaceOrder':
+      return placeMarketOrder(ctx.state, command.countryId, command.side, command.resource, command.amount, command.priceCents);
+    case 'marketFillOrder':
+      return fillMarketOrder(ctx.state, command.countryId, command.orderId, command.amount);
+    case 'marketCancelOrder':
+      return cancelMarketOrder(ctx.state, command.countryId, command.orderId);
     case 'proposeResourceTrade':
       return proposeResourceTrade(ctx.state, command.countryId, command.targetCountryId, command.offer, command.request);
     case 'respondResourceTrade':

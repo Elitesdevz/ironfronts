@@ -2,7 +2,7 @@ import type { PlayerProjection, ProjectionDelta } from '@ironfronts/protocol';
 
 const COLLECTIONS = [
   'countries', 'provinceOwners', 'provinceBuildings', 'productionQueues',
-  'constructionQueues', 'provinceEconomies', 'provinceActions', 'rallyPoints', 'armies', 'relations',
+  'constructionQueues', 'provinceEconomies', 'provinceActions', 'rallyPoints', 'armies', 'relations', 'marketOrders',
 ] as const;
 
 function same(a: unknown, b: unknown): boolean {
@@ -20,6 +20,7 @@ export function diffProjection(previous: PlayerProjection, next: PlayerProjectio
   if (!same(previous.ownCountry, next.ownCountry)) delta.changed.ownCountry = next.ownCountry;
   if (!same(previous.weather, next.weather)) delta.changed.weather = next.weather;
   if (!same(previous.diplomacy, next.diplomacy)) delta.changed.diplomacy = next.diplomacy;
+  if (!same(previous.marketSummary, next.marketSummary)) delta.changed.marketSummary = next.marketSummary;
   for (const key of COLLECTIONS) {
     const before = (previous[key] ?? {}) as Record<string, unknown>;
     const after = (next[key] ?? {}) as Record<string, unknown>;

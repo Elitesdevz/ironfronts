@@ -1,15 +1,15 @@
 import type {
   CommandPayload, PlayerProjection, PresentationCatalogs, ProjectedArmy, QueuedArmyOrder,
-  ProvinceQueueKind,
+  MarketCommandPayload, ProvinceQueueKind,
 } from '@ironfronts/protocol';
 import { GameConnection } from './game-connection';
 import type { GameClockReading } from './game-clock';
 import type { TechnologyBranch } from '../game/technology-branches';
+import type { BuildingId } from '../game/building-ids';
+import type { MarketResource } from '../game/economy/market-rules';
 
-type BuildingId = 'barracks' | 'tankPlant' | 'ordnance' | 'missileSite' | 'industry';
 type PhysicalResource = 'food' | 'stone' | 'metal' | 'oil';
 type ArmyStance = 'attack' | 'attack-defend' | 'defend' | 'defend-retreat' | 'retreat';
-export type MarketResource = 'manpower' | 'food' | 'stone' | 'metal' | 'oil';
 export type ResourceKey = 'funds' | MarketResource;
 export interface TradeLeg { resource: ResourceKey; amount: number; }
 
@@ -22,6 +22,7 @@ interface OwnCountry {
   id: number; name: string; color: string; controller: string;
   stockpile: Stockpile; income: Stockpile; industryCapacity: number;
   stockpileCap?: Stockpile;
+  marketReserved?: Stockpile;
   upkeep?: Stockpile; netIncome?: Stockpile;
   coverage?: Record<PhysicalResource | 'funds', number>;
   reserveHours?: Record<PhysicalResource | 'funds', number | null>;
@@ -262,10 +263,8 @@ export class RemoteGameSession extends EventTarget {
     return this.sendDiplomacyCommand({ type: 'endAlliance', targetCountryId }, onResult);
   }
 
-  marketTrade(
-    action: 'buy' | 'sell', resource: MarketResource, amount: number, onResult?: (ok: boolean) => void,
-  ) {
-    return this.sendDiplomacyCommand({ type: 'marketTrade', action, resource, amount }, onResult);
+  submitMarketOrder(command: MarketCommandPayload): Promise<{ ok: boolean; reason?: string }> {
+    return new Promise((resolve) => this.connection.command(command, (ok, reason) => resolve({ ok, reason })));
   }
 
   proposeResourceTrade(

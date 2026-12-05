@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyIncome } from '../../src/game/economy';
 import { refreshStockpileCaps } from '../../src/game/economy/stockpile-cap';
-import { marketTrade } from '../../src/game/trade';
+import { fillMarketOrder, placeMarketOrder } from '../../src/game/economy/market';
 import { fixture } from '../helpers/simulation';
 
 describe('stockpile storage', () => {
@@ -24,11 +24,15 @@ describe('stockpile storage', () => {
   it('samples the average storage allowance once per day for resources obtained through trade', () => {
     const state = { ...fixture().state, economyEnabled: true, provinceOwners: { 10: 1, 11: 2 } };
     state.countries[1].income.food = 10;
+    state.countries[1].stockpile.food = 50;
+    state.countries[1].stockpile.funds = 0;
     state.countries[2].income.funds = 50;
     state.countries[2].stockpile.funds = 1_000;
     refreshStockpileCaps(state, 1);
     expect(state.countries[2].stockpileCap?.food).toBe(390);
-    expect(marketTrade(state, 2, 'buy', 'food', 25)).toMatchObject({ ok: true });
+    const offer = placeMarketOrder(state, 1, 'sell', 'food', 25, 400);
+    expect(offer.ok).toBe(true);
+    expect(fillMarketOrder(state, 2, offer.orderId!, 25)).toMatchObject({ ok: true });
     state.countries[1].income.food = 4;
     refreshStockpileCaps(state, 2);
     expect(state.countries[2].stockpileCap?.food).toBe(780);
@@ -37,7 +41,7 @@ describe('stockpile storage', () => {
     expect(state.countries[2].stockpileCap?.food).toBe(312);
     expect(state.countries[2].stockpile.food).toBe(25);
     state.countries[2].stockpile.funds = 2_000;
-    expect(marketTrade(state, 2, 'buy', 'food', 300)).toMatchObject({ ok: false, reason: 'Not enough food storage.' });
+    expect(placeMarketOrder(state, 2, 'buy', 'food', 300, 400)).toMatchObject({ ok: false, reason: 'Not enough food storage.' });
     expect(state.countries[2].stockpile.funds).toBe(2_000);
   });
 });

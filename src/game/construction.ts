@@ -1,9 +1,10 @@
 /** Data-driven military construction and provincial industry. */
 import type { SimContext } from './sim-context';
 import type { ConstructionOrder, ProvinceBuildings, Stockpile } from './game-state';
-import type { BuildingId, MilitaryBuildingId } from './units/unit-types';
+import type { BuildingId } from './building-ids';
 import { BUILDING_REQUIRED_PHASE } from './phase';
-import { technologyLevels } from './technology';
+import { TECHNOLOGY_LABELS, technologyLevels } from './technology';
+import { shipyardLaunchPoint } from './naval/navigation';
 
 interface TierRecipe { readonly cost: Partial<Stockpile>; readonly work: number }
 interface BuildingDef {
@@ -40,6 +41,11 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     { work: 42, cost: { funds: 9000, stone: 1700, metal: 1300 } },
   ]),
   ordnance: definition('Ordnance Workshop', 'military', [
+    { work: 12, cost: { funds: 2500, stone: 450, metal: 350 } }, { work: 17, cost: { funds: 3600, stone: 675, metal: 525 } },
+    { work: 23, cost: { funds: 5200, stone: 950, metal: 750 } }, { work: 31, cost: { funds: 7500, stone: 1400, metal: 1100 } },
+    { work: 43, cost: { funds: 10500, stone: 2000, metal: 1600 } },
+  ]),
+  shipyard: definition('Shipyard', 'military', [
     { work: 12, cost: { funds: 2500, stone: 450, metal: 350 } }, { work: 17, cost: { funds: 3600, stone: 675, metal: 525 } },
     { work: 23, cost: { funds: 5200, stone: 950, metal: 750 } }, { work: 31, cost: { funds: 7500, stone: 1400, metal: 1100 } },
     { work: 43, cost: { funds: 10500, stone: 2000, metal: 1600 } },
@@ -85,16 +91,20 @@ function eligibility(ctx: SimContext, provinceId: number, buildingId: BuildingId
   if (targetTier > maxTier) {
     return { id: buildingId, targetTier: maxTier, affordable: false, reason: 'Maximum level reached.' };
   }
-  if (def.kind === 'military') {
+  if (buildingId !== 'industry') {
     const technology = technologyLevels(ctx.state.countries[countryId]);
+    if (buildingId === 'shipyard' && !shipyardLaunchPoint(ctx.world, provinceId)) {
+      return { id: buildingId, targetTier, affordable: false, reason: 'Shipyards require a city with navigable sea access.' };
+    }
     if (buildingId === 'missileSite' && targetTier === 1 && technology.hybrid < 8) {
       return { id: buildingId, targetTier, affordable: false, reason: 'Requires Mobile Support Level 8.' };
     }
-    if (targetTier > technology.training) {
-      return { id: buildingId, targetTier, affordable: false, reason: `Requires Military Facilities Level ${targetTier}.` };
+    const branch = buildingId === 'missileSite' ? 'ordnance' : buildingId;
+    if (targetTier > technology[branch]) {
+      return { id: buildingId, targetTier, affordable: false, reason: `Requires ${TECHNOLOGY_LABELS[branch]} research Level ${targetTier}.` };
     }
-    if (!isUrban(ctx, provinceId)) return { id: buildingId, targetTier, affordable: false, reason: 'Military buildings require an urban province.' };
-    const required = BUILDING_REQUIRED_PHASE[buildingId as MilitaryBuildingId];
+    if (buildingId !== 'shipyard' && !isUrban(ctx, provinceId)) return { id: buildingId, targetTier, affordable: false, reason: 'Military buildings require an urban province.' };
+    const required = BUILDING_REQUIRED_PHASE[buildingId];
     if ((ctx.state.countries[countryId]?.phase ?? 1) < required) return { id: buildingId, targetTier, affordable: false, reason: `Requires phase ${required}.` };
   }
   const recipe = def.tiers[targetTier - 1];
