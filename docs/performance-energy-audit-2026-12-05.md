@@ -68,7 +68,7 @@ ownership tables retain their identity, allowing `session-presentation.ts` to
 skip full province scans on unrelated deltas.
 
 **Synthetic GitHub CI benchmark**, using 3,303 provinces and 200 armies
-(`scripts/qa/replica-benchmark.mjs`, 120 repetitions):
+(`tests/performance/replica-benchmark.mjs`, 120 repetitions):
 
 | Implementation | Median CPU time per delta |
 | --- | ---: |
