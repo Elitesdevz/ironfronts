@@ -50,3 +50,16 @@ jobs:
           npm run build:europe
       - name: Typecheck, lint, architecture tests and full Vitest suite
         run: npm run check
+
+  ui-regression-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Verify command UI refactor regression checks
+        run: npx vitest run tests/client/ui/army-panel-layout.test.ts tests/client/ui/army-order-queue.test.ts tests/client/ui/diplomacy-panel.test.ts tests/rendering/combat-feedback.test.ts --reporter=verbose
