@@ -21,6 +21,7 @@ describe('menu interaction stability', () => {
     expect(pt).toContain('setTimeout(finish'); // busy is released even if the event is missed
     // No forced layout read every open, no animating the desk / main screen.
     expect(pt).not.toContain('getBoundingClientRect');
+    expect(pt).not.toContain('offsetWidth'); // no forced sync layout on first click n
     expect(pt).not.toContain('main.style');
 
     const css = readFileSync(path.join(root, 'src/menu/menu.css'), 'utf8');
@@ -64,7 +65,17 @@ describe('menu interaction stability', () => {
     // to reveal the lower section rather than enlarging a small background.
     expect(css).toContain("url('/menu/login/command-desk.jpg') center top/cover no-repeat");
     expect(css).toMatch(/\.ifm__map \{[^}]*inset:\s*-8% -8% -20%/);
-    expect(css).toMatch(/\.ifm\.is-dossier-open \.ifm__map \{[^}]*translate3d\(0, -17vh, 0\) scale\(1\.08\)/);
+    expect(css).toMatch(/\.ifm\.is-dossier-open \.ifm__map \{[^}]*translate3d\(0, -12vh, 0\)/);
+    const mapRule = css.match(/\.ifm__map\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(mapRule).toContain("url('/menu/login/command-desk.jpg')");
+    expect(mapRule).toContain('inset: -4% -4% -16%');
+    const openMapRule = css.match(/\.ifm\.is-dossier-open \.ifm__map\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(openMapRule).not.toContain('scale('); // no expensive animated resampling
+    const mobile = css.slice(css.lastIndexOf('@media (max-width: 720px)'));
+    expect(mobile).toMatch(/\.ifm__map \{ background-position: 58% top; \}/);
+    expect(mobile).not.toMatch(/\.ifm__map\s*\{[^}]*inset:/);
+    expect(css).toContain('@starting-style');
+    expect(menu).not.toContain('offsetWidth');
     expect(css).toMatch(/\.ifm\.is-dossier-open \.ifm__map \{[^}]*translate3d/);
     expect(css).toMatch(/\.ifm\.is-dossier-open \.ifm__screen \{[^}]*translate3d/);
     // no expensive full-viewport paint hazards crept back in
