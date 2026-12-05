@@ -1373,7 +1373,9 @@ export class WorldRenderer {
 
     let phaseStarted = performance.now();
     this.camera.update(deltaMs / 1000);
-    this.resize();
+    // ResizeObserver handles viewport/layout changes and setQuality() handles
+    // resolution changes. Reading canvas.clientWidth/Height on every frame can
+    // synchronously flush layout during animations; avoid that hot-path read.
     if (this.deviceReady) {
       this.updateVisibleTerrainChunks();
       this.armyOverlays?.updateVisibleUnitModels(this.armyVisibility);
