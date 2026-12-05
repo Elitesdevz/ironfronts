@@ -96,7 +96,7 @@ jobs:
           cat /tmp/ironfronts-vite.log
           exit 1
       - name: Exercise full map with Canvas 2D
-        id: canvas2d-playtest
+        id: canvas2d_playtest
         continue-on-error: true
         timeout-minutes: 6
         env:
@@ -108,7 +108,7 @@ jobs:
           cp artifacts/performance-report.json artifacts/performance-canvas2d.json
           cp artifacts/performance-report.md artifacts/performance-canvas2d.md
       - name: Exercise full map with WebGPU (or report a browser fallback)
-        id: webgpu-playtest
+        id: webgpu_playtest
         continue-on-error: true
         timeout-minutes: 6
         env:
@@ -120,7 +120,7 @@ jobs:
           cp artifacts/performance-report.json artifacts/performance-webgpu-attempt.json
           cp artifacts/performance-report.md artifacts/performance-webgpu-attempt.md
       - name: Verify five browser tab hide/resume cycles
-        id: visibility-playtest
+        id: visibility_playtest
         continue-on-error: true
         timeout-minutes: 3
         env:
@@ -139,12 +139,12 @@ jobs:
       - name: Ensure browser stress tests are not silently skipped
         if: always()
         run: |
-          echo "Canvas2D: ${{ steps.canvas2d-playtest.outcome }}"
-          echo "WebGPU: ${{ steps.webgpu-playtest.outcome }}"
-          echo "Visibility: ${{ steps.visibility-playtest.outcome }}"
-          test "${{ steps.canvas2d-playtest.outcome }}" = "success"
-          test "${{ steps.webgpu-playtest.outcome }}" = "success"
-          test "${{ steps.visibility-playtest.outcome }}" = "success"
+          echo "Canvas2D: ${{ steps.canvas2d_playtest.outcome }}"
+          echo "WebGPU: ${{ steps.webgpu_playtest.outcome }}"
+          echo "Visibility: ${{ steps.visibility_playtest.outcome }}"
+          test "${{ steps.canvas2d_playtest.outcome }}" = "success"
+          test "${{ steps.webgpu_playtest.outcome }}" = "success"
+          test "${{ steps.visibility_playtest.outcome }}" = "success"
       - name: Show server output if a scenario fails
         if: failure()
         run: tail -n 120 /tmp/ironfronts-vite.log 2>/dev/null || true
