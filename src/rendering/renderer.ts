@@ -76,8 +76,6 @@ export class WorldRenderer {
   /** Gameplay-layer map tap handler. Return true to consume the click
    *  (army selection / move order) and suppress province selection. */
   onMapClick?: (clientX: number, clientY: number, shiftKey: boolean) => boolean;
-  /** Right-click / secondary tap: issue a move/attack order for the selected army. */
-  onMapCommand?: (clientX: number, clientY: number) => boolean;
   onTimeOfDayChange?: (state: TimeOfDayState) => void;
 
   private readonly canvas: HTMLCanvasElement;
@@ -767,7 +765,6 @@ export class WorldRenderer {
     this.onProvinceSelected = undefined;
     this.onTimeOfDayChange = undefined;
     this.onMapClick = undefined;
-    this.onMapCommand = undefined;
     this.canvas2d?.dispose();
     this.canvas2d = undefined;
     delete this.canvas.dataset.renderer;
@@ -1284,13 +1281,6 @@ export class WorldRenderer {
   }
 
   private attachInteraction(signal: AbortSignal): void {
-    // Right-click issues an order for the selected army (see main.ts). The
-    // browser context menu is already suppressed by the camera; this makes the
-    // gameplay layer act on it.
-    this.canvas.addEventListener('contextmenu', (event) => {
-      event.preventDefault();
-      this.onMapCommand?.(event.clientX, event.clientY);
-    }, { signal });
     this.canvas.addEventListener('pointerdown', (event) => {
       if (event.button !== 0) return;
       if (event.pointerType === 'touch' && !event.isPrimary) {

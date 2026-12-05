@@ -44,11 +44,8 @@ export function bindSessionPresentation(
   // orbit orientation carries over. The player can orbit away afterwards.
   renderer.focusPlayerStart(x, z, distance);
 
-  // Left-tap -> army selection / armed-order placement (does not also select a
-  // province if it was consumed). Right-click -> direct move/attack order for
-  // the selected army, the primary fast interaction.
+  // The selection handler places armed orders and picks armies before province selection.
   renderer.onMapClick = selection.mapClick;
-  renderer.onMapCommand = selection.mapCommand;
   session.addEventListener('war-confirmation', (event) => {
     const detail = (event as CustomEvent<{
       countryIds: number[]; respond: (confirmed: boolean) => void;

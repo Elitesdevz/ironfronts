@@ -38,7 +38,6 @@ export function createSelection(
   let selectedProvinceId: number | null = null;
   let selectedProvinceName = '';
   let selectedProvinceTerrain = '';
-  const lastArmyOrderMode = new Map<string, 'move' | 'attack'>();
   function handleProduce(provinceId: number, unitTypeId: string): void {
     const result = session.produce(provinceId, unitTypeId, () => {
       pushNotification('information', `${gameUnitLabel(unitTypeId)} queued`, 'Added to the training queue.');
@@ -174,7 +173,6 @@ export function createSelection(
       void audio.playUiCue(split.action === 'move' ? 'move' : 'confirm');
       if (detachmentId && selectedArmyId === parentId && targetingMode === null && session.ownsArmy(detachmentId)) {
         selectedArmyId = detachmentId;
-        lastArmyOrderMode.set(detachmentId, split.action);
         refreshSelectedArmy(session);
         syncArmyMarkers();
       }
@@ -227,9 +225,7 @@ export function createSelection(
     //    like 0ad's shift-click move queue. A plain click always still cancels
     //    aiming and issues (or replaces) the immediate order.
     const queuedMode = shiftKey && selectedArmyId && session.ownsArmy(selectedArmyId)
-      ? (targetingMode === 'move' || targetingMode === 'attack'
-        ? targetingMode : lastArmyOrderMode.get(selectedArmyId) ?? session.army(selectedArmyId)?.moveIntent)
-      : undefined;
+      && (targetingMode === 'move' || targetingMode === 'attack') ? targetingMode : undefined;
     if (queuedMode && selectedArmyId) {
       const queued = queuedMode === 'move'
         ? (() => {
@@ -243,10 +239,9 @@ export function createSelection(
       } else {
         const result = session.queueArmyOrder(selectedArmyId, queued);
         if (!result.ok) { pushNotification('warning', 'Order queue rejected', result.reason); return true; }
-        lastArmyOrderMode.set(selectedArmyId, queuedMode);
         void audio.playUiCue(queuedMode === 'move' ? 'move' : 'confirm');
         pushNotification('information', `${queuedMode === 'move' ? 'Move' : 'Attack'} queued`,
-          'Shift-click to add orders. Dashed arrows mark queued destinations; the server executes them while you are away.');
+          'Keep Shift held to add more destinations. Dashed arrows mark queued orders.');
         syncArmyMarkers();
         refreshSelectedArmy(session);
       }
@@ -261,8 +256,6 @@ export function createSelection(
           pushNotification('warning', title, body);
         } else {
           void audio.playUiCue('move');
-          // A fresh, unqueued order supersedes anything still waiting.
-          lastArmyOrderMode.set(selectedArmyId, 'move');
         }
         awaitingMoveTarget = false;
         targetingMode = null;
@@ -297,8 +290,6 @@ export function createSelection(
       if (!result.ok) {
         const { title, body } = describeOrderFailure(result.reason ?? 'Invalid target.');
         pushNotification('warning', title, body);
-      } else {
-        lastArmyOrderMode.set(selectedArmyId, 'attack');
       }
       targetingMode = null;
       syncArmyMarkers();
@@ -336,67 +327,6 @@ export function createSelection(
     //    selection proceed on this same click.
     if (selectedArmyId) deselectArmy();
     return false;
-  }
-
-  /**
-   * Right-click order for the selected army: attack a detected hostile army under
-   * the cursor, otherwise move to the ground point. War confirmation and routing
-   * rules are the same ones the armed Move/Attack buttons use — this is just a
-   * faster way to reach them.
-   */
-  function handleMapCommand(
-    renderer: WorldRenderer, session: RemoteGameSession, clientX: number, clientY: number,
-  ): boolean {
-    if (handleSplitTarget(clientX, clientY)) return true;
-    // A selected army takes right-click as an order (attack/move); otherwise, a
-    // selected own city takes it as a rally-point placement — right-clicking the
-    // city itself clears the rally rather than setting one on top of it.
-    if (!selectedArmyId || !session.ownsArmy(selectedArmyId)) {
-      if (selectedProvinceId === null || !session.ownsProvince(selectedProvinceId)) return false;
-      const clickedProvinceId = renderer.provinceIdAt(clientX, clientY);
-      if (clickedProvinceId === selectedProvinceId) {
-        session.clearRally(selectedProvinceId, () => refreshSelectedProvince());
-        refreshSelectedProvince();
-        return true;
-      }
-      const ground = renderer.groundPointAt(clientX, clientY);
-      if (!ground) return true;
-      session.setRally(selectedProvinceId, ground[0], ground[1], () => {
-        void audio.playUiCue('move');
-        refreshSelectedProvince();
-      });
-      return true;
-    }
-    // A direct order supersedes any armed targeting mode.
-    targetingMode = null;
-    awaitingMoveTarget = false;
-    pendingSplit = null;
-
-    const orderFeedback = (reason: string): void => {
-      const { title, body } = describeOrderFailure(reason);
-      pushNotification('warning', title, body);
-    };
-
-    const targetArmyId = attackArmyAt(clientX, clientY);
-    if (targetArmyId) {
-      const result = session.orderAttackArmy(selectedArmyId, targetArmyId);
-      if (!result.ok) orderFeedback(result.reason ?? 'Invalid target.');
-      refreshSelectedArmy(session);
-      syncArmyMarkers();
-      return true;
-    }
-
-    const ground = renderer.groundPointAt(clientX, clientY);
-    if (!ground) {
-      pushNotification('warning', 'No path there', 'Right-click on your own territory or a discovered area to move.');
-      return true;
-    }
-    const result = session.orderMove(selectedArmyId, ground[0], ground[1], 'move');
-    if (!result.ok) orderFeedback(result.reason ?? 'No route.');
-    else void audio.playUiCue('move');
-    refreshSelectedArmy(session);
-    syncArmyMarkers();
-    return true;
   }
 
   function selectArmy(session: RemoteGameSession, armyId: string): void {
@@ -477,7 +407,6 @@ export function createSelection(
       return;
     }
     if (command === 'stop') {
-      lastArmyOrderMode.delete(selectedArmyId);
       session.orderStop(selectedArmyId);
       awaitingMoveTarget = false;
       targetingMode = null;
@@ -557,7 +486,6 @@ export function createSelection(
     get targetingMode() { return targetingMode; },
     selectProvince, onKey,
     mapClick: (x: number, y: number, shift: boolean) => handleMapClick(renderer, session, x, y, shift),
-    mapCommand: (x: number, y: number) => handleMapCommand(renderer, session, x, y),
     handleArmyCommand,
     armStrike: () => armStrike(session),
     refreshArmy: () => refreshSelectedArmy(session),

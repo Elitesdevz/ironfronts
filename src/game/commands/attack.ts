@@ -87,9 +87,6 @@ export function issueAttack(ctx: SimContext, command: AttackCommand): CommandRes
     if (hasClickPoint && ctx.world.provinceAt(destinationX, destinationZ) !== provinceId) {
       return { ok: false, reason: 'Attack point does not belong to that province.' };
     }
-    // You cannot order a strike on ground you already hold. The client normally
-    // routes a right-click on own territory to a plain move; this is the
-    // server-side backstop for a modified or out-of-sync client.
     if ((ctx.state.provinceOwners[province.id] ?? 0) === army.ownerCountryId) {
       return { ok: false, reason: 'You already hold that province — move there instead.' };
     }

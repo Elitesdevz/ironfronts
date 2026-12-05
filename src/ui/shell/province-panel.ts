@@ -73,15 +73,13 @@ export function createProvincePanel(
   const pvHeadText = el('span', 'ifg-province-panel__identity');
   pvHeadText.append(pvName, pvSub);
 
-  // Set/cleared by right-clicking the map (see main.ts) — a read-only status
-  // badge, not a control, kept in the always-visible header rather than the
-  // scrollable body so it's never hidden behind an empty production queue.
+  // Keep the rally status in the header so it stays visible above the queue.
   const pvRally = el('span', 'ifg-card__iconbtn ifg-card__rally-status');
   pvRally.hidden = true;
   pvRally.append(createIcon('rally'));
   bindTooltip(pvRally, () => ({
     title: 'Rally point set',
-    description: 'Right-click the map to move it, or right-click this city to clear it.',
+    description: 'Newly trained units move to this point.',
   }));
 
   const pvFocusBtn = el('button', 'ifg-card__iconbtn');

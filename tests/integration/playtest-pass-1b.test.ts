@@ -53,9 +53,11 @@ describe('order failure feedback (#5)', () => {
     expect(describeOrderFailure(reason)).toMatchObject({ title });
   });
 
-  it('wires the tested mapper into server, right-click, and armed-button failures', () => {
+  it('wires the tested mapper into server rejections and armed-order failures', () => {
     expect(main).toContain("import { describeOrderFailure } from '../ui/order-feedback'");
-    expect(main.match(/describeOrderFailure\(/g)).toHaveLength(4);
+    expect(campaign).toContain('describeOrderFailure(reason)');
+    expect(selection).toContain("describeOrderFailure(result.reason ?? 'No route.')");
+    expect(selection).toContain("describeOrderFailure(result.reason ?? 'Invalid target.')");
     expect(main).not.toContain("pushNotification('warning', 'Command failed', reason)");
   });
 
