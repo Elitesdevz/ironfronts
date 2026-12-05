@@ -42,7 +42,9 @@ jobs:
           cache: npm
       - run: npm ci
       # Real world geography is required by many gameplay and rendering tests.
-      - name: Generate the world fixture
-        run: npm run build:world
+      - name: Generate both world campaign fixtures
+        run: |
+          npm run build:world
+          npm run build:europe
       - name: Typecheck, lint, architecture tests and full Vitest suite
         run: npm run check
