@@ -41,6 +41,18 @@ describe('background-tab render suspension', () => {
     expect(resume).toContain('updateCivilClock()');
   });
 
+  it('uses a ResizeObserver instead of forcing a canvas layout read on every frame', () => {
+    const frame = rendererSource.slice(rendererSource.indexOf('private frame = (time: number)'),
+      rendererSource.indexOf('private updateUniforms():'));
+    const attach = rendererSource.slice(rendererSource.indexOf('private attachRuntimeBindings'),
+      rendererSource.indexOf('private detachRuntimeBindings'));
+    const quality = rendererSource.slice(rendererSource.indexOf('setQuality(level: QualityLevel)'),
+      rendererSource.indexOf('private ensureLive()'));
+    expect(frame).not.toContain('this.resize()');
+    expect(attach).toContain('this.resizeObserver.observe(this.canvas)');
+    expect(quality).toContain('this.resize()');
+  });
+
   it('cancels the queued callback on hide and starts exactly one callback on resume', () => {
     const page = { hidden: false };
     const pending = new Map<number, FrameRequestCallback>();
