@@ -9,7 +9,7 @@ import type { ArmyMotionSample, ArmyPickEntry } from './army-motion';
 import { MapReferenceLayer } from './map-reference-layer';
 import { vec3 } from 'gl-matrix';
 import { StrategyCamera } from './camera';
-import { buildPropVisibility, buildTerrainVisibility, capVisibleInstances } from './chunk-visibility';
+import { buildPropVisibility, buildTerrainVisibility, capVisibleInstances, SHORELINE_TERRAIN_LOD } from './chunk-visibility';
 import {
   DEFAULT_QUALITY, QUALITY_LEVELS, QUALITY_PRESETS, resolveRenderPixelRatio,
   type FrameRateCap, type QualityLevel, type QualityPreset,
@@ -405,7 +405,8 @@ export class WorldRenderer {
     if (this.disposed) throw new Error('Cannot initialize a disposed renderer');
     if (this.initialized) return;
     report('Loading world manifest', 0.04);
-    this.manifest = await this.assets.fetchWorldJson<WorldManifest>('world.json');
+    const campaign = await this.assets.fetchWorldJson<WorldManifest>('world.json');
+    this.manifest = await this.assets.loadRenderManifest(campaign);
     this.ensureLive();
     this.provinceById = new Map(this.manifest.provinces.map((province) => [province.id, province]));
     this.countryById = new Map(this.manifest.politics.countries.map((country) => [country.id, country]));
@@ -1551,17 +1552,6 @@ export class WorldRenderer {
     }
     this.frameWorkload.visibleChunks.terrain = this.terrainLodDraws.reduce((sum, draw) => sum + draw.instanceCount, 0);
     for (const draw of this.terrainLodDraws) this.frameWorkload.lodInstances.terrain[draw.lod] += draw.instanceCount;
-    if (this.performanceLayers.ocean) {
-      pass.setPipeline(this.waterPipeline);
-      for (const draw of this.terrainLodDraws) {
-        const mesh = this.geometry.waterMeshes[draw.lod];
-        pass.setVertexBuffer(0, mesh.vertex);
-        pass.setIndexBuffer(mesh.index, 'uint16');
-        pass.drawIndexed(mesh.indexCount, draw.instanceCount, 0, 0, draw.firstInstance);
-        this.recordIndexedDraw('water', mesh.indexCount, draw.instanceCount);
-      }
-    }
-
     if (this.performanceLayers.terrain) {
       pass.setPipeline(this.terrainPipeline);
       for (const draw of this.terrainLodDraws) {
@@ -1570,6 +1560,17 @@ export class WorldRenderer {
         pass.setIndexBuffer(mesh.index, 'uint16');
         pass.drawIndexed(mesh.indexCount, draw.instanceCount, 0, 0, draw.firstInstance);
         this.recordIndexedDraw('terrain', mesh.indexCount, draw.instanceCount);
+      }
+    }
+
+    if (this.performanceLayers.ocean) {
+      pass.setPipeline(this.waterPipeline);
+      for (const draw of this.terrainLodDraws) {
+        const mesh = this.geometry.waterMeshes[draw.lod === SHORELINE_TERRAIN_LOD ? 0 : draw.lod];
+        pass.setVertexBuffer(0, mesh.vertex);
+        pass.setIndexBuffer(mesh.index, 'uint16');
+        pass.drawIndexed(mesh.indexCount, draw.instanceCount, 0, 0, draw.firstInstance);
+        this.recordIndexedDraw('water', mesh.indexCount, draw.instanceCount);
       }
     }
 

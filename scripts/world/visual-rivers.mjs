@@ -6,6 +6,8 @@ import { clamp, wrap } from './raster.mjs';
 export const MINIMUM_VISUAL_RIVER_WIDTH = 7.6;
 export const VISUAL_RIVER_THRESHOLD = 0.45;
 const MINIMUM_COMPONENT_PIXELS = 5;
+const UPLAND_SHORE_ELEVATION = 8;
+const MAXIMUM_UPLAND_GAP_AREA = 1_000;
 const GRAPH_EXCLUSION_RADIUS_PIXELS = 2;
 const CANAL_EXCLUSION_HALF_WIDTH = 12;
 const CANAL_NAMES = new Set(['Kiel Canal', 'Suez Channel']);
@@ -20,6 +22,7 @@ const NEIGHBORS = [
   [-1, 0],           [1, 0],
   [-1, 1],  [0, 1],  [1, 1],
 ];
+const CARDINALS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 
 function nearestLand(provinceIds, width, height, x, y, dx, dy, maxSteps) {
   for (let step = 1; step <= maxSteps; step += 1) {
@@ -88,27 +91,146 @@ function addGraphExclusions({ exclusion, movementMask, networkData, connectionDa
   }
 }
 
-function pruneSmallComponents(candidate, expansion, width, height) {
+function findBoundaryWater(provinceIds, candidate, movementMask, width, height, wrapX) {
+  const connected = new Uint8Array(provinceIds.length);
+  const queue = new Uint32Array(provinceIds.length);
+  let length = 0;
+  const visit = (index) => {
+    if (connected[index] || provinceIds[index] !== 0 || candidate[index] || movementMask[index]) return;
+    connected[index] = 1;
+    queue[length++] = index;
+  };
+  for (let x = 0; x < width; x += 1) {
+    visit(x);
+    visit((height - 1) * width + x);
+  }
+  if (!wrapX) {
+    for (let y = 1; y < height - 1; y += 1) {
+      visit(y * width);
+      visit(y * width + width - 1);
+    }
+  }
+  for (let cursor = 0; cursor < length; cursor += 1) {
+    const index = queue[cursor];
+    const x = index % width;
+    if (x > 0) visit(index - 1);
+    else if (wrapX) visit(index + width - 1);
+    if (x < width - 1) visit(index + 1);
+    else if (wrapX) visit(index - width + 1);
+    if (index >= width) visit(index - width);
+    if (index + width < connected.length) visit(index + width);
+  }
+  return connected;
+}
+
+function hasUplandShore(x, y, width, height, wrapX, terrain) {
+  const centerX = Math.floor((x + 0.5) * terrain.width / width);
+  const centerY = Math.floor((y + 0.5) * terrain.height / height);
+  for (let dy = -2; dy <= 2; dy += 1) {
+    const sy = centerY + dy;
+    if (sy < 0 || sy >= terrain.height) continue;
+    for (let dx = -2; dx <= 2; dx += 1) {
+      const sx = centerX + dx;
+      if (!wrapX && (sx < 0 || sx >= terrain.width)) continue;
+      if (terrain.heights[sy * terrain.width + wrap(sx, terrain.width)] >= UPLAND_SHORE_ELEVATION) return true;
+    }
+  }
+  return false;
+}
+
+function joinUplandWaterGaps({
+  provinceIds, movementMask, candidate, boundaryWater, width, height, wrapX, terrain, texelArea,
+}) {
+  const visited = new Uint8Array(provinceIds.length);
+  const maximumPixels = Math.floor(MAXIMUM_UPLAND_GAP_AREA / texelArea);
+  const queue = [];
+  let joinedGaps = 0;
+  let joinedPixels = 0;
+  const at = (x, y) => y >= 0 && y < height && (wrapX || x >= 0 && x < width) ? y * width + wrap(x, width) : -1;
+  const stillWater = (index) => provinceIds[index] === 0 && !candidate[index] && !movementMask[index];
+
+  function joinGap(start) {
+    queue.length = 0;
+    queue.push(start);
+    visited[start] = 1;
+    let coastal = false;
+    for (let cursor = 0; cursor < queue.length; cursor += 1) {
+      const index = queue[cursor];
+      const x = index % width;
+      const y = Math.floor(index / width);
+      for (const [dx, dy] of CARDINALS) {
+        const next = at(x + dx, y + dy);
+        if (!stillWater(next)) continue;
+        if (boundaryWater[next]) {
+          coastal = true;
+        } else if (!visited[next]) {
+          visited[next] = 1;
+          queue.push(next);
+        }
+      }
+    }
+    if (coastal || queue.length > maximumPixels) return;
+    for (const index of queue) candidate[index] = 1;
+    joinedGaps += 1;
+    joinedPixels += queue.length;
+  }
+
+  for (let index = 0; index < candidate.length; index += 1) {
+    if (!candidate[index] || visited[index]) continue;
+    const x = index % width;
+    const y = Math.floor(index / width);
+    if (!hasUplandShore(x, y, width, height, wrapX, terrain)) continue;
+    for (const [dx, dy] of CARDINALS) {
+      const next = at(x + dx, y + dy);
+      if (stillWater(next) && !boundaryWater[next] && !visited[next]) joinGap(next);
+    }
+  }
+  return { joinedGaps, joinedPixels };
+}
+
+function classifyComponents(candidate, expansion, provinceIds, width, height, wrapX, boundaryWater, terrain) {
   const visited = new Uint8Array(candidate.length);
   const queue = [];
   let keptComponents = 0;
   let removedComponents = 0;
   let removedPixels = 0;
+  let openWaterComponents = 0;
+  let openWaterPixels = 0;
+  let retainedUplandComponents = 0;
+  const at = (x, y) => y >= 0 && y < height && (wrapX || x >= 0 && x < width) ? y * width + wrap(x, width) : -1;
+  const open = (index) => provinceIds[index] === 0 && !candidate[index];
 
   for (let start = 0; start < candidate.length; start += 1) {
     if (!candidate[start] || visited[start]) continue;
     queue.length = 0;
     queue.push(start);
     visited[start] = 1;
-    const component = [];
+    let openFlanks = 0;
+    let coastalFlanks = 0;
+    let uplandFlanks = 0;
     for (let cursor = 0; cursor < queue.length; cursor += 1) {
       const index = queue[cursor];
-      component.push(index);
       const x = index % width;
       const y = Math.floor(index / width);
+      // If open water runs along most of a component, this is a narrow part
+      // of a bay or lake. A river that merely touches one at its end survives.
+      if (boundaryWater) {
+        let openFlank = false;
+        let coastalFlank = false;
+        for (const [dx, dy] of NEIGHBORS) {
+          const adjacent = at(x + dx, y + dy);
+          const farther = at(x + 2 * dx, y + 2 * dy);
+          if (!open(adjacent) || !open(farther)) continue;
+          openFlank = true;
+          coastalFlank ||= Boolean(boundaryWater[adjacent]);
+        }
+        openFlanks += Number(openFlank);
+        coastalFlanks += Number(coastalFlank);
+        if (openFlank && !coastalFlank && hasUplandShore(x, y, width, height, wrapX, terrain)) uplandFlanks += 1;
+      }
       for (const [dx, dy] of NEIGHBORS) {
         const ny = y + dy;
-        if (ny < 0 || ny >= height) continue;
+        if (ny < 0 || ny >= height || (!wrapX && (x + dx < 0 || x + dx >= width))) continue;
         const nx = wrap(x + dx, width);
         const next = ny * width + nx;
         if (!candidate[next] || visited[next]) continue;
@@ -117,18 +239,27 @@ function pruneSmallComponents(candidate, expansion, width, height) {
       }
     }
 
-    if (component.length >= MINIMUM_COMPONENT_PIXELS) {
+    const broadFlanks = openFlanks >= 4 && openFlanks / queue.length >= 0.6;
+    const uplandWater = broadFlanks && uplandFlanks > 0 && coastalFlanks === 0;
+    const openWater = broadFlanks && !uplandWater;
+    if (queue.length >= MINIMUM_COMPONENT_PIXELS && !openWater) {
       keptComponents += 1;
+      retainedUplandComponents += Number(uplandWater);
       continue;
     }
-    removedComponents += 1;
-    removedPixels += component.length;
-    for (const index of component) {
+    if (openWater) {
+      openWaterComponents += 1;
+      openWaterPixels += queue.length;
+    } else {
+      removedComponents += 1;
+      removedPixels += queue.length;
+    }
+    for (const index of queue) {
       candidate[index] = 0;
       expansion[index] = 0;
     }
   }
-  return { keptComponents, removedComponents, removedPixels };
+  return { keptComponents, removedComponents, removedPixels, openWaterComponents, openWaterPixels, retainedUplandComponents };
 }
 
 function neighborMaskValue(expansionWorld, stepWorld) {
@@ -143,6 +274,7 @@ function neighborMaskValue(expansionWorld, stepWorld) {
 
 export function buildVisualRiverField({
   provinceIds, movementMask, networkData, connectionData, width, height, worldWidth, worldHeight,
+  wrapX = true, shorelineTerrain,
 }) {
   const started = performance.now();
   const pixelWidth = worldWidth / width;
@@ -180,7 +312,12 @@ export function buildVisualRiverField({
     }
   }
 
-  const components = pruneSmallComponents(candidate, expansion, width, height);
+  const boundaryWater = shorelineTerrain && findBoundaryWater(provinceIds, candidate, movementMask, width, height, wrapX);
+  const components = classifyComponents(candidate, expansion, provinceIds, width, height, wrapX, boundaryWater, shorelineTerrain);
+  const uplandGaps = boundaryWater && joinUplandWaterGaps({
+    provinceIds, movementMask, candidate, boundaryWater, width, height, wrapX,
+    terrain: shorelineTerrain, texelArea: pixelWidth * pixelHeight,
+  });
   const mask = new Uint8Array(provinceIds.length);
   const clearance = new Uint8Array(provinceIds.length);
   let centerPixels = 0;
@@ -197,7 +334,7 @@ export function buildVisualRiverField({
     const y = Math.floor(index / width);
     for (const [dx, dy] of NEIGHBORS) {
       const ny = y + dy;
-      if (ny < 0 || ny >= height) continue;
+      if (ny < 0 || ny >= height || (!wrapX && (x + dx < 0 || x + dx >= width))) continue;
       const nx = wrap(x + dx, width);
       const neighbor = ny * width + nx;
       if (provinceIds[neighbor] === 0 || exclusion[neighbor]) continue;
@@ -219,7 +356,7 @@ export function buildVisualRiverField({
     clearance,
     report: {
       source: 'province-zero narrow-channel topology (no movement semantics)',
-      method: 'opposing-bank minimum-width expansion',
+      method: shorelineTerrain ? 'opposing-bank channels with open-water flank classification' : 'opposing-bank minimum-width expansion',
       minimumRenderedWidth: MINIMUM_VISUAL_RIVER_WIDTH,
       shaderThreshold: VISUAL_RIVER_THRESHOLD,
       texelSize: averageTexelSize,
@@ -232,6 +369,11 @@ export function buildVisualRiverField({
       keptComponents: components.keptComponents,
       removedSmallComponents: components.removedComponents,
       removedSmallPixels: components.removedPixels,
+      openWaterComponents: components.openWaterComponents,
+      openWaterPixels: components.openWaterPixels,
+      retainedUplandComponents: components.retainedUplandComponents,
+      joinedUplandGaps: uplandGaps?.joinedGaps ?? 0,
+      joinedUplandPixels: uplandGaps?.joinedPixels ?? 0,
       detectedSourceWidthRange: rawCandidatePixels ? [minimumDetectedWidth, maximumDetectedWidth] : [0, 0],
       maximumBankExpansion: maximumExpansion,
       buildMilliseconds: performance.now() - started,

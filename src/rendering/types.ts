@@ -80,6 +80,7 @@ export interface WorldManifest {
     chunksY: number;
     gridResolution: number;
     maxHeight: number;
+    shorelineChunks?: number[];
   };
   infrastructureChunks: {
     chunksX: number;

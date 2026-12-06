@@ -4,12 +4,16 @@ The world generator is a deterministic offline compiler. It transforms the immut
 
 The generator does not run inside either service and does not mutate `material/`.
 
+Each package includes a `hydrology/` scene for the browser renderer. The campaign manifest and its identified files retain the campaign identity used by the game server and saves.
+
 ## Run it
 
 ```sh
 npm run build:world
 npm run build:europe
 ```
+
+To regenerate the water scene for an existing local campaign package, pass `-- --water-presentation` to either command.
 
 Current fixed configuration in `scripts/world/config.mjs`:
 
@@ -77,7 +81,9 @@ Terrain-adapted road routes are cached under `artifacts/road-cache/`. The cache 
 
 ### 5. Terrain-aware waterways
 
-Movement and visual water surfaces are draped over final terrain. The pipeline writes indexed waterway meshes, optional diagnostic network lines, masks, clearance, showcase locations, and audit/report statistics.
+The hydrology scene classifies narrow flanks of coastal inlets and lowland lakes as open water. Upland channels and small enclosed water gaps that touch them share the local terrain elevation. A shared elevation field gives lowland outlets a gradual approach to the receiving water level. Steep reaches follow local relief within a shallow bed, and the bank pass limits how much terrain it can excavate. Both authored and inferred river meshes sample the same field.
+
+The renderer uses a finer terrain grid in nearby shoreline and river chunks. Solid banks extend below the waterline, and river and open water share a material that blends flow ripples and depth shading at mouths. The compiler records outlet counts, closed components, maximum grades and bed cuts in `hydrology/world-generation-report.json`.
 
 ### 6. Props and cities
 

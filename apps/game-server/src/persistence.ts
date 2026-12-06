@@ -1,10 +1,26 @@
 import { z } from 'zod';
 import { parseGameState } from '@ironfronts/game-core';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
 import type { GameRuntimeSnapshot } from './runtime';
 
 const savedSeat = z.tuple([z.string().min(1), z.number().int().positive(), z.string().min(1).max(32).optional()]);
+
+async function renameSnapshot(from: string, to: string): Promise<void> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await rename(from, to);
+      return;
+    } catch (error) {
+      const { code } = error as NodeJS.ErrnoException;
+      const locked = code === 'EPERM' || code === 'EBUSY' || code === 'EACCES';
+      if (process.platform !== 'win32' || !locked || attempt >= 8) throw error;
+      // Keep the complete temporary snapshot while Windows releases the file.
+      await delay(50 * (attempt + 1));
+    }
+  }
+}
 
 export interface PersistedGame {
   formatVersion: 2;
@@ -43,7 +59,7 @@ export class GamePersistence {
       await mkdir(directory, { recursive: true });
       try {
         await writeFile(temporaryPath, serialized, { encoding: 'utf8', mode: 0o600 });
-        await rename(temporaryPath, this.filePath);
+        await renameSnapshot(temporaryPath, this.filePath);
       } catch (error) {
         await unlink(temporaryPath).catch(() => undefined);
         throw error;
@@ -61,7 +77,7 @@ export class GamePersistence {
     const archivePath = `${this.filePath}.incompatible-backup-${stamp}`;
     try {
       await mkdir(path.dirname(this.filePath), { recursive: true });
-      await rename(this.filePath, archivePath);
+      await renameSnapshot(this.filePath, archivePath);
       return archivePath;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;

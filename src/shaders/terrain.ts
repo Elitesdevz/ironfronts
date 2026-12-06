@@ -35,9 +35,20 @@ fn terrainVertex(input: TerrainVertexInput, @builtin(instance_index) instanceInd
     (f32(chunkY) + input.grid.y) / f32(chunksY)
   );
   let copyOffset = f32(i32(copyIndex) - 1) * uniforms.map.x;
+  let landCoverage = landAt(mapUv);
+  let height = heightAt(mapUv);
+  // Extend coastal terrain into the seabed. The water plane can then meet
+  // the solid slope even when an oblique camera can see under the contour.
+  let coastalBed = mix(-1.6, SEA_LEVEL - 0.20, smoothstep(0.0, 0.50, landCoverage));
+  var ground = mix(min(height, coastalBed), height, smoothstep(0.43, 0.76, landCoverage));
+  if (ground < SEA_LEVEL + 0.38 && landCoverage > 0.48) {
+    let channels = waterwayFieldAt(mapUv);
+    let dryBank = smoothstep(0.48, 0.80, landCoverage) * (1.0 - smoothstep(0.28, 0.66, max(channels.r, channels.g)));
+    ground = max(ground, mix(-1.6, SEA_LEVEL + 0.38, dryBank));
+  }
   let worldPosition = vec3f(
     mapUv.x * uniforms.map.x + copyOffset,
-    heightAt(mapUv) - input.skirt * 36.0,
+    ground - input.skirt * 36.0,
     mapUv.y * uniforms.map.y
   );
   var output: TerrainVertexOutput;
@@ -92,20 +103,8 @@ fn surfaceTransitionAt(mapUv: vec2f, center: vec4u) -> f32 {
 @fragment
 fn terrainFragment(input: TerrainVertexOutput) -> @location(0) vec4f {
   let bankField = bankFieldAt(input.mapUv);
-  // Coast split: water discards where landAt > 0.5, terrain where landAt <= 0.5,
-  // so the two passes tile the shoreline exactly once. This is only watertight
-  // because water and terrain now tessellate identically at every LOD (see
-  // renderer.ts waterMeshes) — landAt(input.mapUv) is per-pixel identical in
-  // both passes. COAST_OVERLAP keeps a hair of terrain drawn past the contour
-  // as float-precision insurance; it sits under the y=0.35 water plane so it
-  // reads only as a wet edge, never a flooded beach.
-  let COAST_OVERLAP = 0.03;
-  if (bankField.r <= 0.5 - COAST_OVERLAP) { discard; }
+  if (bankField.r < 0.01 && input.worldPosition.y < -1.0) { discard; }
   let navigation = navigationAt(input.mapUv);
-  let riverField = navigation.ba;
-  // Water owns only the inner channel. Its wider 0.45 coverage contour keeps
-  // this conservative 0.60 terrain cut hidden even on coarse terrain LODs.
-  if (riverField.r > 0.60 || riverField.g > 0.60) { discard; }
 
   let surface = surfaceAt(input.mapUv);
   let terrain = surface.r;

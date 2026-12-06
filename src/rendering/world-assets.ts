@@ -99,6 +99,44 @@ export function createWorldAssetReader(url = '/world', expectedHashes: Readonly<
     return JSON.parse(new TextDecoder().decode(await fetchWorldBinary(name))) as T;
   }
 
+  async function loadRenderManifest(campaign: WorldManifest): Promise<WorldManifest> {
+    const directory = 'hydrology/';
+    const response = await fetch(worldAssetUrl(directory + 'world.json'));
+    if (response.status === 404) return campaign;
+    if (!response.ok) throw new Error(`Unable to load the water presentation: ${response.status}`);
+    // The local SPA fallback returns HTML for packages without a render scene.
+    if (!response.headers.get('content-type')?.includes('json')) return campaign;
+    const scene = await response.json() as WorldManifest;
+    if (scene.version !== campaign.version || scene.source.mapId !== campaign.source.mapId
+      || scene.source.mapVersion !== campaign.source.mapVersion || scene.generatedSeed !== campaign.generatedSeed) {
+      throw new Error('The water presentation belongs to a different campaign map.');
+    }
+
+    const fields = { ...campaign.fields };
+    for (const name of ['height', 'surface', 'terrainNormal', 'terrainAlbedo', 'navigation', 'coast'] as const) {
+      const field = scene.fields[name];
+      fields[name] = { ...field, url: directory + field.url };
+    }
+    const buffers = { ...campaign.buffers };
+    for (const name of [
+      'borders', 'roadVertices', 'roadIndices', 'hiddenConnectionVertices', 'hiddenConnectionIndices',
+      'waterwayVertices', 'waterwayIndices', 'waterwayNetworkLines', 'trees', 'buildings', 'lamps', 'barriers', 'signs',
+    ] as const) {
+      const buffer = scene.buffers[name];
+      buffers[name] = { ...buffer, url: directory + buffer.url };
+    }
+    return {
+      ...campaign, fields, buffers,
+      terrain: scene.terrain,
+      infrastructureChunks: scene.infrastructureChunks,
+      borderChunks: scene.borderChunks,
+      propChunks: scene.propChunks,
+      reports: { generation: { ...scene.reports.generation, url: directory + scene.reports.generation.url } },
+      showcases: scene.showcases,
+      counts: scene.counts,
+    };
+  }
+
   function canvasAssetPaths(manifest: WorldManifest) {
     return {
       heightBuffer: manifest.fields.height.url,
@@ -146,7 +184,7 @@ export function createWorldAssetReader(url = '/world', expectedHashes: Readonly<
 
   }
 
-  return { fetchWorldBinary, fetchWorldJson, loadWorldAssetBuffers, loadCanvasWorldAssetBuffers };
+  return { fetchWorldBinary, fetchWorldJson, loadRenderManifest, loadWorldAssetBuffers, loadCanvasWorldAssetBuffers };
 }
 
 export type WorldAssetReader = ReturnType<typeof createWorldAssetReader>;

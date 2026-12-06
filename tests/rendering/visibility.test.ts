@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   extractFrustumPlanes, sphereIntersectsFrustum, sphereIntersectsHorizontalWorldWindow, WORLD_COPY_INDICES, worldCopies,
 } from '../../src/rendering/visibility';
-import { buildTerrainVisibility } from '../../src/rendering/chunk-visibility';
+import { buildTerrainVisibility, SHORELINE_TERRAIN_LOD } from '../../src/rendering/chunk-visibility';
 import { StrategyCamera } from '../../src/rendering/camera';
 import type { WorldManifest } from '../../src/rendering/types';
 
@@ -31,6 +31,19 @@ describe('world visibility', () => {
     const visibility = buildTerrainVisibility(manifest, [500, 1_000, 250], () => 0, () => true);
     expect(worldCopies(false)).toEqual([1]);
     expect(Array.from(visibility.instances)).toEqual([2, 3]);
+  });
+
+  it('uses the finer terrain grid on flagged shorelines near the camera', () => {
+    const manifest = {
+      world: { width: 1_000, height: 500, wrapX: false },
+      terrain: { chunksX: 2, chunksY: 1, shorelineChunks: [1, 0] },
+    } as WorldManifest;
+    const visibility = buildTerrainVisibility(manifest, [250, 150, 250], () => 0, () => true);
+    const shoreline = visibility.draws.find((draw) => draw.lod === SHORELINE_TERRAIN_LOD);
+    expect(shoreline?.instanceCount).toBe(1);
+    expect(visibility.instances[shoreline!.firstInstance]).toBe(2);
+    expect(buildTerrainVisibility(manifest, [250, 1_200, 250], () => 0, () => true)
+      .draws.some((draw) => draw.lod === SHORELINE_TERRAIN_LOD)).toBe(false);
   });
 
   it('clamps the Europe camera while preserving world wrapping', () => {

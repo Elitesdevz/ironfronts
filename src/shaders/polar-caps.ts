@@ -59,7 +59,7 @@ fn polarCapVertex(input: PolarCapInput, @builtin(instance_index) instanceIndex: 
   let boundaryUv = vec2f(input.grid.x, select(0.0, 0.999999, sideIndex == 1u));
   let deepWaterBlend = smoothstep(0.0, 0.12, input.grid.y);
   let openWater = mix(1.0 - bankAt(boundaryUv), 1.0, deepWaterBlend);
-  let waterHeight = 0.35 + oceanWaveHeight(vec2f(worldX, worldZ), openWater);
+  let waterHeight = SEA_LEVEL + oceanWaveHeight(vec2f(worldX, worldZ), openWater);
   let worldY = mix(waterHeight, iceHeight, ice);
   let worldPosition = vec3f(worldX, worldY, worldZ);
 
@@ -79,7 +79,7 @@ fn polarCapFragment(input: PolarCapOutput) -> @location(0) vec4f {
   let deepWaterBlend = smoothstep(0.0, 0.12, input.progress);
   let waterDepth = mix(waterDepthAt(boundaryUv), 1.0, deepWaterBlend);
   let shoreline = mix(bankAt(boundaryUv), 0.0, deepWaterBlend);
-  let water = oceanSurfaceColor(input.worldPosition, waterDepth, shoreline, 0.0);
+  let water = waterSurfaceColor(input.worldPosition, waterDepth, shoreline, 0.0, vec2f(0.0));
 
   // Grain and crevasse noise were sampled at 31 and 16 world units - finer
   // than a screen pixel at overview zoom, so the ice cap read as salt-and-

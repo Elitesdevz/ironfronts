@@ -49,7 +49,7 @@ export function createRendererLayouts(device: GPUDevice): RendererLayouts {
       { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d-array' } },
       { binding: 5, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
       { binding: 6, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
-      { binding: 7, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+      { binding: 7, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
       { binding: 8, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
       { binding: 9, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d-array' } },
       { binding: 10, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
@@ -112,7 +112,7 @@ export function createRendererPipelines(
   const terrainModule = device.createShaderModule({ label: 'terrain shader', code: terrainShader });
   const polarCapModule = device.createShaderModule({ label: 'polar cap shader', code: polarCapShader });
   const waterModule = device.createShaderModule({ label: 'water shader', code: waterShader });
-  const waterwayModule = device.createShaderModule({ label: 'static waterway shader', code: waterwayShader });
+  const waterwayModule = device.createShaderModule({ label: 'river water shader', code: waterwayShader });
   const infrastructureModule = device.createShaderModule({ label: 'terrain-draped road shader', code: infrastructureShader });
   const propModule = device.createShaderModule({ label: 'prop shader', code: propShader });
   const cityLightModule = device.createShaderModule({ label: 'strategic city light shader', code: cityLightShader });
@@ -147,20 +147,14 @@ export function createRendererPipelines(
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil,
   });
   const waterways = device.createRenderPipeline({
-    label: 'static waterway pipeline', layout: commonLayout,
+    label: 'river water pipeline', layout: commonLayout,
     vertex: { module: waterwayModule, entryPoint: 'waterwayVertex', buffers: [{ arrayStride: 40, attributes: [
       { shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x2' },
       { shaderLocation: 2, offset: 20, format: 'float32' }, { shaderLocation: 3, offset: 24, format: 'float32' },
       { shaderLocation: 4, offset: 28, format: 'float32x2' }, { shaderLocation: 5, offset: 36, format: 'float32' },
     ] }] },
     fragment: { module: waterwayModule, entryPoint: 'waterwayFragment', targets: [{ format, blend: alphaBlend }] },
-    primitive: { topology: 'triangle-list', cullMode: 'none' },
-    depthStencil: {
-      ...depthStencil,
-      depthCompare: 'less-equal',
-      depthBias: -1,
-      depthBiasSlopeScale: -0.25,
-    },
+    primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil,
   });
   const infrastructure = device.createRenderPipeline({
     label: 'terrain-draped roads pipeline', layout: commonLayout,
