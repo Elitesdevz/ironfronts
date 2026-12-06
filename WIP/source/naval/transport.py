@@ -1,5 +1,5 @@
 """A short ocean freighter with a raised forecastle, two working holds and aft accommodation."""
-from shipyard import *
+from shipyard import BLACK, BRASS, CANVAS, GLASS, IVORY, RED, STEEL, WOOD, boat, funnel, surface_hull
 
 
 def build(s):
@@ -15,7 +15,7 @@ def build(s):
             (.31,1,.985,.40),(deck,1,1,1)]
     if lod==2:
         layers=[layers[1],layers[-1]]
-    surface_hull(s,stations,deck,sheer,layers,[RED,RED,BLACK,STEEL] if lod<2 else STEEL,12,
+    surface_hull(s,stations,sheer,layers,[RED,RED,BLACK,STEEL] if lod<2 else STEEL,12,
                  [(-8.1,-4.3,1.66),(-3.125,1.225,1.66)] if lod<2 else ())
     # Continuous coamings wrap an inset well. The cargo and canvas sit below the rim.
     for index,(y,length) in enumerate([(-6.20,3.8),(-.95,4.35)]):
@@ -62,7 +62,7 @@ def build(s):
         s.flag(0,4.67,5.61,.95)
         # Raised foredeck and its centerline windlass.
         nose=[(-12.82,.05),(-11.8,.90),(-10.3,1.60),(-9.02,2.0)]
-        surface_hull(s,nose,deck,sheer,[(1.45,.97,1,1),(1.82,.97,1,1)],STEEL,12)
+        surface_hull(s,nose,sheer,[(1.45,.97,1,1),(1.82,.97,1,1)],STEEL,12)
         s.pipe((-.48,-10.28,2.32),(.48,-10.28,2.32),.25,STEEL,8)
     if lod==0:
         # Brush-painted hull number on the parallel waist, legible from either side.
@@ -99,4 +99,3 @@ def build(s):
             s.pipe((x,7.46,3.02),(x,7.46,3.17),.25,IVORY,10,end=.20)
     s.bones["Muzzle"]=((0,-12,1.3),"Hull")
     s.screw(11.25,-.61,.58)
-

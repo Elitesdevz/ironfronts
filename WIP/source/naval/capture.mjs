@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 
 const [family = 'transport', directory, frameCount = '216'] = process.argv.slice(2);
-const kinds = { transport: 5, destroyer: 10, battleship: 9, submarine: 11 };
+const kinds = { transport: 5, destroyer: 10, battleship: 9, submarine: 11, fleet: 5 };
 assert.ok(directory && kinds[family]);
 await mkdir(directory, { recursive: true });
 const browser = await chromium.launch({
@@ -39,8 +39,10 @@ try {
     r.setTimeOfDay(14);
     r.setTimeMultiplier(0);
     r.setRainEnabled(false);
-    r.camera.minDistance = 10;
-    r.camera.minimumAltitude = 3;
+    if (family !== 'fleet') {
+      r.camera.minDistance = 10;
+      r.camera.minimumAltitude = 3;
+    }
     const [cx,cz] = r.manifest.showcases.dirtRoad;
     let center;
     for (let radius=90;radius<4200 && !center;radius+=70) {
@@ -54,20 +56,30 @@ try {
     const [x,z]=center;
     const speed = family === 'submarine' ? 1.65 : 2.8;
     const scale = {transport:1, destroyer:1.26, battleship:1.68, submarine:1.10}[family];
-    r.setArmyMarkers(new Float32Array(0),0,[], new Float32Array([
-      x,z,0x927752,kind,1,1,2,0,0,.17,0,0,x,z-speed*12,12,0]),1);
+    const formation = family === 'fleet'
+      ? [[5,-8,-19],[9,0,12],[10,25,-5],[11,-30,4]] : [[kind,0,0]];
+    const models=new Float32Array(formation.length*16);
+    formation.forEach(([ship,dx,dz],i)=>{
+      const px=x+dx,pz=z+dz;
+      models.set([px,pz,0x927752,ship,1,1,2,0,0,.17+i*.12,0,0,px,pz-speed*12,12,0],16*i);
+    });
+    r.setArmyMarkers(new Float32Array(0),0,[],models,formation.length);
     window.reviewFrame = async t => {
       r.elapsed=t;
       const yaw=-1.98+.11*t;
       const pitch=.50+.12*(1-Math.cos(t*.56));
       const distance=scale*(24+.55*t);
       r.camera.target[1]=1.20;
-      r.focus(x,z-speed*t,distance,yaw,pitch);
+      if (family==='fleet') r.focus(x,z-speed*t,108+22*t,-.58+.055*t,1.02);
+      else r.focus(x,z-speed*t,distance,yaw,pitch);
       r.camera.update(0);
       r.environment.update(1/24,1/24);
       r.updateVisibleTerrainChunks();
       r.armyOverlays.updateVisibleUnitModels(r.armyVisibility);
-      if (unit.layer.count !== 1) throw new Error('Ship culled from shot');
+      for (const [k] of formation) {
+        const drawn=r.armyOverlays.landUnits.find(u=>u.kind===k);
+        if (drawn?.layer?.count !== 1) throw new Error('Ship culled from shot: '+k);
+      }
       r.updateUniforms();
       r.render(0,0);
       await r.device.queue.onSubmittedWorkDone();
@@ -81,4 +93,3 @@ try {
   }
   assert.deepEqual(errors,[]);
 } finally { await browser.close(); }
-

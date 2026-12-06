@@ -1,5 +1,6 @@
 """A broad capital ship with a tiered director tower and paired fore and aft main batteries."""
-from escort import *
+from escort import bridge, deckhouse, mast, moorings, rail, turret
+from shipyard import BLACK, IVORY, RED, STEEL, boat, funnel, surface_hull
 
 
 def build(s):
@@ -14,7 +15,7 @@ def build(s):
     deck=1.72
     layers=[(-1.6,.64,.91,0),(-.35,.96,.96,0),(.21,1,.98,.17),
             (.40,1.01,.985,.30),(1.33,1.01,.997,.85),(deck,1,1,1)]
-    surface_hull(s,st,deck,sheer,layers if lod<2 else [layers[1],layers[4],layers[5]],
+    surface_hull(s,st,sheer,layers if lod<2 else [layers[1],layers[4],layers[5]],
                  [RED,BLACK,STEEL,4,14] if lod<2 else [STEEL,14],12)
     # Continuous armored citadel and raised B/X barbette decks.
     deckhouse(s,0,.2,deck,6.58,23.3,.81,STEEL)
@@ -76,4 +77,3 @@ def build(s):
             s.pipe((side*1.95,-3.92,8.64),(0,-4.05,9.42),.035,STEEL,4)
         s.pipe((0,22.58,1.95),(0,22.82,3.69),.065,STEEL,6)
     s.screw(22.64,-.68,1.04)
-

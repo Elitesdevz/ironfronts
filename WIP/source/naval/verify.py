@@ -51,4 +51,3 @@ for family,limits in BUDGETS.items():
             assert dot(rotations[0],rotations[-1])>.999, "Propeller cycle does not close"
             assert min(dot(rotations[0],q) for q in rotations)<.15, "Missing propeller rotation"
         print(f"{family:12} LOD {lod}: {triangles:5} triangles, {len(joint_names)} joints")
-

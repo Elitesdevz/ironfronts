@@ -1,5 +1,7 @@
 """Shared ship fittings, using the existing naval animation socket names."""
-from shipyard import *
+import math
+from mathutils import Vector
+from shipyard import BLACK, GLASS, IVORY, STEEL
 
 
 def deckhouse(s,x,y,z,w,l,h,tile=12):
@@ -74,4 +76,3 @@ def rail(s,path):
         for i in range(segments):
             x,y,z=Vector(a).lerp(Vector(b),i/segments)
             s.pipe((x,y,z),(x,y,z+.56),.033,STEEL,5)
-

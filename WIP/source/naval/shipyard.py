@@ -1,9 +1,7 @@
 """Blender construction primitives. Coordinates are X across deck, -Y towards the bow."""
 import math
 from math import cos, sin, tau
-from pathlib import Path
 
-import bpy
 from mathutils import Vector
 
 STEEL, BLACK, GLASS, IVORY, CANVAS, WOOD, PAINT = 4, 8, 10, 11, 12, 3, 15
@@ -84,7 +82,7 @@ class Ship:
         self.group="Hull"
 
 
-def surface_hull(s, stations, deck, sheer, layers, colors, top, wells=()):
+def surface_hull(s, stations, sheer, layers, colors, top, wells=()):
     # Stations run bow to stern. Start on starboard and return down port.
     outline=[(w,y) for y,w in stations]+[(-w,y) for y,w in reversed(stations)]
     rows=[[(x*beam,y*length,z+rise*sheer(y)) for x,y in outline]
@@ -127,4 +125,3 @@ def funnel(s,x,y,z,width,height):
     if s.lod==0:
         s.oval(x,y+.34,[(z+height,.72*width,.99*width,0),
                          (z+height+.07,.72*width,.99*width,0)],STEEL,BLACK,n)
-

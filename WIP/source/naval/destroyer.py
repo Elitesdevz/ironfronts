@@ -1,5 +1,6 @@
 """Flush-sided escort with a long foredeck, two separated stacks and slim open waist."""
-from escort import *
+from escort import bridge, deckhouse, mast, moorings, rail, turret
+from shipyard import BLACK, GLASS, RED, STEEL, boat, funnel, surface_hull
 
 
 def build(s):
@@ -12,10 +13,10 @@ def build(s):
         return max(0,(-y-7)*.07)
     deck=1.02
     layers=[(-1.32,.56,.91,0),(-.33,.90,.97,0),(.18,.97,.99,.32),(deck,1,1,1)]
-    surface_hull(s,st,deck,sheer,layers if lod<2 else layers[1::2],
+    surface_hull(s,st,sheer,layers if lod<2 else layers[1::2],
                  [RED,BLACK,STEEL] if lod<2 else STEEL,12)
     fore=[(y,w*.985) for y,w in st if y<-.4]+[(-.35,1.99)]
-    surface_hull(s,fore,deck,sheer,[(deck-.04,1,1,1),(1.72,1,1,1)],STEEL,12)
+    surface_hull(s,fore,sheer,[(deck-.04,1,1,1),(1.72,1,1,1)],STEEL,12)
     turret(s,-9.6,1.91,1.76,1.67,1,3.10,primary=True)
     turret(s,11.38,1.02,1.74,1.69,1,3.18,forward=False)
     deckhouse(s,0,-4.75,1.7,2.83,4.35,1.00)
@@ -51,4 +52,3 @@ def build(s):
                 s.block(side*1.10,8.10+i*.18,1.71,.26,.09,.04,STEEL)
         s.pipe((-.7,-7.15,2.05),(.7,-7.15,2.05),.22,BLACK,10)
     s.screw(15.85,-.54,.66)
-

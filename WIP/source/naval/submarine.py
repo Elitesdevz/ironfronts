@@ -1,5 +1,6 @@
 """Surfaced patrol submarine: rounded pressure hull, narrow casing, a single forward sail."""
-from shipyard import *
+from math import cos, sin, tau
+from shipyard import BLACK, GLASS, STEEL, surface_hull
 
 
 def build(s):
@@ -21,7 +22,7 @@ def build(s):
             angle=tau*(i+.5)/n
             s.tiles[first+1+j*n+i]=4 if sin(angle)<-.28 else (10 if sin(angle)<.18 else BLACK)
     deck=[(-13.1,.10),(-11.0,.48),(-7.3,.81),(4.85,.85),(8.64,.63),(11.7,.23)]
-    surface_hull(s,deck,1.05,lambda y:0,[(.57,1.10,1,0),(1.06,1,1,0)],STEEL,14)
+    surface_hull(s,deck,lambda y:0,[(.57,1.10,1,0),(1.06,1,1,0)],STEEL,14)
     # Elliptical sail foot sweeps into an overhung, open bridge cockpit.
     ns=(20,12,6)[lod]
     if lod==2:
@@ -44,7 +45,7 @@ def build(s):
             s.part(points,[(3,2,1,0),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)],[STEEL]*6)
         for y in (-7.66,4.72):
             s.pipe((0,y,1.06),(0,y,1.13),.44,12,12)
-        # One low vertical tail fin rising through the surface.
+    # One low vertical tail fin rising through the surface.
     fin=[(11.9,-.08),(13.51,1.04),(14.08,1.02),(13.94,-.32)]
     s.skin([[(x,y,z) for y,z in fin] for x in (-.10,.10)],STEEL)
     if lod==0:
@@ -69,4 +70,3 @@ def build(s):
             s.block(0,y,1.065,.76,.14,.014,12)
     s.bones["Muzzle"]=((0,-14.53,.1),"Hull")
     s.screw(14.03,-.39,.59)
-
