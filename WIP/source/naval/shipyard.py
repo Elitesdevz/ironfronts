@@ -84,12 +84,29 @@ class Ship:
         self.group="Hull"
 
 
-def surface_hull(s, stations, deck, sheer, layers, colors, top):
+def surface_hull(s, stations, deck, sheer, layers, colors, top, wells=()):
     # Stations run bow to stern. Start on starboard and return down port.
     outline=[(w,y) for y,w in stations]+[(-w,y) for y,w in reversed(stations)]
     rows=[[(x*beam,y*length,z+rise*sheer(y)) for x,y in outline]
           for z,beam,length,rise in layers]
     s.skin(rows,colors,top)
+    # A single nonplanar n-gon cuts through the hold when the bow has sheer.
+    # Lay deck planks between transverse stations, leaving the hatch apertures open.
+    s.faces.pop()
+    s.tiles.pop()
+    edges=sorted({y for y,w in stations} | {edge for a,b,w in wells for edge in (a,b)})
+    for a,b in zip(edges,edges[1:]):
+        mid=(a+b)*.5
+        (y1,w1),(y2,w2)=next((u,v) for u,v in zip(stations,stations[1:]) if u[0]<=mid<=v[0])
+        wa=w1+(w2-w1)*(a-y1)/(y2-y1)
+        wb=w1+(w2-w1)*(b-y1)/(y2-y1)
+        hatch=next((w for low,high,w in wells if low<mid<high),0)
+        strips=[(-wa,wa,-wb,wb)] if not hatch else [(-wa,-hatch,-wb,-hatch),(hatch,wa,hatch,wb)]
+        height,beam,length,rise=layers[-1]
+        for left,right,left_b,right_b in strips:
+            za,zb=height+rise*sheer(a),height+rise*sheer(b)
+            s.part([(left*beam,a*length,za),(right*beam,a*length,za),
+                    (right_b*beam,b*length,zb),(left_b*beam,b*length,zb)],[(0,1,2,3)],[top])
 
 
 def boat(s,x,y,z,length):

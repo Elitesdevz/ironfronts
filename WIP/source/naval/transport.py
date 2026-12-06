@@ -15,25 +15,26 @@ def build(s):
             (.31,1,.985,.40),(deck,1,1,1)]
     if lod==2:
         layers=[layers[1],layers[-1]]
-    surface_hull(s,stations,deck,sheer,layers,[RED,RED,BLACK,STEEL] if lod<2 else STEEL,12)
+    surface_hull(s,stations,deck,sheer,layers,[RED,RED,BLACK,STEEL] if lod<2 else STEEL,12,
+                 [(-8.1,-4.3,1.66),(-3.125,1.225,1.66)] if lod<2 else ())
     # Continuous coamings wrap an inset well. The cargo and canvas sit below the rim.
     for index,(y,length) in enumerate([(-6.20,3.8),(-.95,4.35)]):
         w=3.35
         if lod==2:
             s.block(0,y,deck,w,length,.23,STEEL,top=BLACK)
             continue
-        s.block(0,y,deck,w,length,.075,BLACK)
+        s.block(0,y,deck-.58,w,length,.075,BLACK)
         for side in (-1,1):
-            s.block(side*(w/2-.08),y,deck,.16,length,.49,STEEL,top=IVORY)
-            s.block(0,y+side*(length/2-.085),deck,w-.32,.17,.49,STEEL,top=IVORY)
+            s.block(side*(w/2-.08),y,deck-.55,.16,length,1.04,STEEL,top=IVORY)
+            s.block(0,y+side*(length/2-.085),deck-.55,w-.32,.17,1.04,STEEL,top=IVORY)
         cover=length*(.27 if index==0 else .44)
         s.block(0,y+length/2-cover/2-.14,deck+.11,w-.34,cover,.25,0 if index else WOOD)
         if lod==0:
             for i in range(3):
                 s.block(0,y+length/2-.21-i*cover/3,deck+.36,w-.39,.055,.025,12)
             for x,dy in [(-.71,-.85),(.44,-.68),(.48,.12)]:
-                s.block(x,y+dy,deck+.08,.83,.68,.18,WOOD,.04)
-                s.block(x,y+dy,deck+.26,.12,.65,.025,12)
+                s.block(x,y+dy,deck-.49,.83,.68,.18,WOOD,.04)
+                s.block(x,y+dy,deck-.31,.12,.65,.025,12)
     # Aft island. The dark continuous glazing is framed by the ivory bridge wings.
     s.block(0,5.63,deck,3.8,5.03,1.13,12,.32 if lod<2 else 0)
     s.block(0,4.51,2.50,4.55,2.93,.19,11,.33 if lod<2 else 0)
@@ -64,6 +65,12 @@ def build(s):
         surface_hull(s,nose,deck,sheer,[(1.45,.97,1,1),(1.82,.97,1,1)],STEEL,12)
         s.pipe((-.48,-10.28,2.32),(.48,-10.28,2.32),.25,STEEL,8)
     if lod==0:
+        # Brush-painted hull number on the parallel waist, legible from either side.
+        for side in (-1,1):
+            x=side*2.925
+            for y,z,length,height in [(0,.98,.71,.105),(0,.66,.095,.34),
+                                       (.83,.98,.55,.105),(1.05,.65,.10,.39)]:
+                s.block(x,y,z,.025,length,height,IVORY)
         # Rail stanchions follow the waist of the ship without closing the working deck.
         for side in (-1,1):
             rail=[(side*(w-.12),y,deck+sheer(y)) for y,w in stations[2:-1]]
