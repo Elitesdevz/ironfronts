@@ -23,6 +23,7 @@ export interface WorldDataInputs {
   /** province-details.json `provinces` array. */
   readonly provinceDetails: ReadonlyArray<{
     id: number;
+    name?: string;
     center: readonly [number, number];
     terrainId: number;
     population: number;
@@ -78,6 +79,7 @@ export function buildWorldData(input: WorldDataInputs): WorldData {
 
   const provinces: WorldProvince[] = input.provinceDetails.map((detail) => ({
     id: detail.id,
+    name: detail.name,
     center: [detail.center[0], detail.center[1]] as const,
     terrainId: detail.terrainId,
     population: detail.population,

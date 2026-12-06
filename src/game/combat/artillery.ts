@@ -75,7 +75,7 @@ export function stepArtillery(session: SimContext, dtHours: number, events: Comb
     army.artillery!.targetArmyId = target?.id ?? null;
     if (!target) continue;
     const damage = artilleryDamage(army, target, dtHours, nearest);
-    addDamage(pending, damage);
+    addDamage(pending, damage, army.ownerCountryId);
     if (dtHours > 0 && combatDomain(army) === 'land') {
       landArtilleryFire.set(army, {
         targetArmyId: target.id,
@@ -93,7 +93,7 @@ export function stepArtillery(session: SimContext, dtHours: number, events: Comb
       });
     }
   }
-  applyPendingDamage(pending);
+  applyPendingDamage(session.state, pending);
   for (const target of armies) {
     if (stackUnitCount(target) > 0) continue;
     removeArmyFromAllFronts(session, target.id);

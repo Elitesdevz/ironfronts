@@ -100,6 +100,7 @@ const stateSchema = z.object({ version: z.literal(4), seed: number, scenarioId: 
   battleFronts: record(point.extend({ id: z.string(), battleId: z.string(), anchorNodeId: id, kind: z.enum(['road', 'province']), provinceId: id.nullable(), edgeId: id.optional(), distanceAlongEdge: positive.optional(), sideA: side, sideB: side })),
   provinceEconomies: record(z.object({ resource: z.enum(['food', 'stone', 'metal', 'oil']).optional(), baseProduction: stockpile,
     productionCapacity: number.positive(), constructionCapacity: number.positive() })).default({}),
+  combatRecords: z.object({ countries: record(z.object({ kills: id, deaths: id })), startedAtTick: id.optional() }).optional(),
   relations: record(z.enum(['peace', 'allied', 'war'])),
   warStartedAtEpochMs: record(positive).default({}),
   aiSchedule: record(z.object({
@@ -121,6 +122,7 @@ const stateSchema = z.object({ version: z.literal(4), seed: number, scenarioId: 
 /** V4 is a deliberate reset; older snapshots are rejected by the ruleset gate. */
 export function parseGameState(input: unknown, initialEpochMs = INITIAL_GAME_EPOCH_MS): GameState {
   const parsed = stateSchema.parse(input);
+  parsed.combatRecords ??= { countries: {}, startedAtTick: parsed.simulationTick };
   parsed.clock.initialEpochMs ??= initialEpochMs;
   parsed.clock.generation ??= 0;
   parsed.clock.cadence ??= { incomeHours: 0, supplyHours: 0 };

@@ -271,6 +271,7 @@ export interface GameState {
 
   /** Every country with territory, keyed by id. */
   countries: Record<number, CountryState>;
+  combatRecords?: import('../combat/records').CampaignCombatRecords;
   /** Dense: province id -> owning country id (authority). */
   provinceOwners: Record<number, number>;
   /** Sparse: only provinces that have at least one building. */

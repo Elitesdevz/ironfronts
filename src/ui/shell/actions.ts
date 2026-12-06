@@ -10,6 +10,8 @@ export interface GameUiActions {
   setFrameRateCap(cap: FrameRateCap): void;
   navSelect(id: NavId): void;
   selectDiplomacyCountry(countryId: number): void;
+  openPlayerProfile(countryId: number): void;
+  closePlayerProfile(): void;
   sendDiplomaticMessage(countryId: number, body: string): void;
   submitTreaty(command: TreatyCommandPayload): Promise<{ ok: boolean; reason?: string }>;
   declareWar(countryId: number, countryName: string): void;

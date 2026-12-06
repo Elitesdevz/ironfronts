@@ -3,7 +3,7 @@ import { treatyKinds, treatyTitle } from '../game/treaty-rules';
 import type { DiplomacyBusyAction, DiplomacyRelation, UiStore } from '../ui/ui-state';
 import type { Notify } from './notifications';
 
-export function diplomacyRelation(session: RemoteGameSession, countryId: number): DiplomacyRelation {
+export function diplomacyRelation(session: Pick<RemoteGameSession, 'state' | 'playerCountryId'>, countryId: number): DiplomacyRelation {
   const a = Math.min(session.playerCountryId, countryId), b = Math.max(session.playerCountryId, countryId);
   const relation = session.state.relations[`${a}:${b}`];
   return relation === 'allied' || relation === 'war' ? relation : 'neutral';
@@ -62,9 +62,10 @@ export function createDiplomacyPresentation(uiStore: UiStore, pushNotification: 
     }
     bootstrapped = true;
 
-    const countryKey = publicCountries.map(country => [country.id, country.name, country.color, country.alive, country.controller,
+    const countryKey = publicCountries.map(country => [country.id, country.name, country.color, country.alive, country.controller, country.username,
       diplomacyRelation(session, country.id)]);
-    const signature = JSON.stringify([viewer, selected, countryKey, messages.map(m => [m.id, readMessages.has(m.id)]),
+    const home = projection.countries[viewer];
+    const signature = JSON.stringify([viewer, selected, home?.name, home?.color, home?.username, countryKey, messages.map(m => [m.id, readMessages.has(m.id)]),
       treaties.map(t => [t.id, t.status]), trades.map(t => [t.id, t.status]), quotes]);
     if (signature === lastSignature) return;
     lastSignature = signature;
@@ -78,13 +79,14 @@ export function createDiplomacyPresentation(uiStore: UiStore, pushNotification: 
     for (const item of messages) {
       if (item.toCountryId === viewer && !readMessages.has(item.id)) unread.set(item.fromCountryId, (unread.get(item.fromCountryId) ?? 0) + 1);
     }
-    const countries = publicCountries.map(country => ({
-      ...country, relation: diplomacyRelation(session, country.id),
-      unreadCount: unread.get(country.id) ?? 0, incomingProposalCount: attention.get(country.id) ?? 0,
-      treatyKinds: [...new Set(treaties.filter(t => t.status === 'active' && (t.fromCountryId === country.id || t.toCountryId === country.id))
+    const countries = publicCountries.map(({ id, name, color, controller, username, alive }) => ({
+      id, name, color, controller, username, alive, relation: diplomacyRelation(session, id),
+      unreadCount: unread.get(id) ?? 0, incomingProposalCount: attention.get(id) ?? 0,
+      treatyKinds: [...new Set(treaties.filter(t => t.status === 'active' && (t.fromCountryId === id || t.toCountryId === id))
         .flatMap(treatyKinds).filter(kind => kind !== 'tradeAccord'))],
     })).sort((a, b) => a.name.localeCompare(b.name));
-    uiStore.patch({ diplomacy: { ...current, viewerCountryId: viewer, viewerName: projection.countries[viewer]?.name,
+    uiStore.patch({ diplomacy: { ...current, viewerCountryId: viewer, viewerName: home?.name,
+      viewerIdentity: home && { id: home.id, name: home.name, color: home.color, username: home.username },
       selectedCountryId: selected, countries, messages: messages.filter(withSelected), proposals: [],
       tradeProposals: trades.filter(withSelected), treaties: treaties.filter(withSelected), treatyQuotes: quotes } });
   }

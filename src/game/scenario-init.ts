@@ -307,6 +307,7 @@ export function initGameState(
     },
     simulationTick: 0,
     countries,
+    combatRecords: { countries: {} },
     provinceOwners,
     provinceBuildings,
     productionQueues,

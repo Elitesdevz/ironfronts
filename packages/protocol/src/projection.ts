@@ -3,6 +3,22 @@ import type { BuildingId } from '../../../src/game/building-ids';
 import type { ProvinceBuildings } from '../../../src/game/state/game-state';
 import type { MarketFill, MarketOrder, MarketResource } from '../../../src/game/economy/market-rules';
 import type { Treaty, TreatyQuotes } from '../../../src/game/treaty-rules';
+import type { CombatRecord } from '../../../src/game/combat/records';
+
+export interface CountryTerritory {
+  controlled: number;
+  homeland: number;
+  retained: number;
+  rank: number | null;
+  capital?: { name?: string; controlled: boolean };
+  locate?: { x: number; z: number };
+}
+
+export interface CampaignProfileContext {
+  landProvinces: number;
+  rankedCountries: number;
+  combatStartedAtTick?: number;
+}
 
 export interface PublicCountry {
   id: number;
@@ -11,6 +27,8 @@ export interface PublicCountry {
   color: string;
   controller: 'player' | 'ai' | 'neutral';
   alive: boolean;
+  territory?: CountryTerritory;
+  combatRecord?: CombatRecord;
 }
 
 export type MarketOfferView = MarketOrder & { fillable: number };
@@ -203,6 +221,7 @@ export interface PlayerProjection {
   viewerCountryId: number;
   startCamera: { x: number; z: number; distance: number };
   countries: Record<number, PublicCountry>;
+  campaignProfile?: CampaignProfileContext;
   provinceOwners: Record<number, number>;
   provinceBuildings: Record<number, ProvinceBuildings>;
   provinceActions: Record<number, {

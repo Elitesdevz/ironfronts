@@ -9,6 +9,8 @@ import { declareTreatyWar, warDeclarationBlock } from './diplomacy/war';
 import { wrappedDistance } from './geometry';
 import type { CommandResult, StrikeCommand } from './commands/types';
 import { GAME_PACE } from './pacing';
+import { stackUnitCount } from './units/army';
+import { recordCombatCasualties } from './combat/records';
 
 /**
  * Game-hours to accrue one warhead per Ordnance Workshop level a country holds.
@@ -109,9 +111,11 @@ export function issueStrike(ctx: SimContext, command: StrikeCommand): CommandRes
   }
 
   // Every stack within the blast radius is gone, regardless of owner.
+  const damageByCountry = new Map([[countryId, 1]]);
   for (const army of Object.values(ctx.state.armies)) {
     if (activeTreaty(ctx.state, countryId, army.ownerCountryId, 'ceasefire')) continue;
     if (wrappedDistance(army.x, army.z, x, z, ctx.world.width) <= BLAST_RADIUS) {
+      recordCombatCasualties(ctx.state, army.ownerCountryId, stackUnitCount(army), damageByCountry);
       destroyArmy(ctx, army.id);
     }
   }

@@ -13,6 +13,7 @@ import { isMapMode, required } from './dom';
 import type { BuildingId } from './catalog-presentation';
 import { createNotifications } from './notifications';
 import { createDiplomacyPresentation } from './diplomacy-presentation';
+import { createPlayerProfilePresentation } from './player-profile-presentation';
 import { createSelection } from './selection';
 import { createArmyPresentation } from './army-presentation';
 import { showGameConfirmation } from './game-confirmation';
@@ -153,6 +154,8 @@ export async function startCampaign(
     if (selected && isMapMode(selected)) setMapModeUnified(selected);
   }
 
+  const playerProfile = createPlayerProfilePresentation(session, uiStore);
+  session.addEventListener('change', playerProfile.refresh, attemptListener);
   const gameUiActions: GameUiActions = {
     setMapMode: (mode) => setMapModeUnified(mode as MapMode),
     clearSelection: () => renderer.clearProvinceSelection(),
@@ -169,7 +172,7 @@ export async function startCampaign(
     navSelect: (id) => {
       if (id !== 'diplomacy' && id !== 'research' && id !== 'trade') return;
       const open = uiStore.get().activeSidePanel === id;
-      uiStore.patch({ activeSidePanel: open ? null : id });
+      uiStore.patch({ activeSidePanel: open ? null : id, playerProfile: null });
       if (id === 'diplomacy' && !open) {
         const selected = uiStore.get().diplomacy.selectedCountryId
           ?? Object.values(session.state.countries)
@@ -184,6 +187,14 @@ export async function startCampaign(
       markDiplomacyRead(session, countryId);
       uiStore.patch({ activeSidePanel: 'diplomacy' });
       syncDiplomacyView(session, countryId);
+    },
+    openPlayerProfile: (countryId) => {
+      if (playerProfile.open(countryId)) void audio.playUiCue('dossier-open');
+    },
+    closePlayerProfile: () => {
+      if (!uiStore.get().playerProfile) return;
+      playerProfile.close();
+      void audio.playUiCue('dossier-close');
     },
     sendDiplomaticMessage: (countryId, body) => {
       diplomacyCommand(session, 'message', (done) => session.sendDiplomaticMessage(countryId, body, done));

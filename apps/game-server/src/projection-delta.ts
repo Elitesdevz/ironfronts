@@ -26,6 +26,7 @@ export function diffProjection(previous: PlayerProjection, next: PlayerProjectio
   if (!same(previous.visionCountryIds, next.visionCountryIds)) delta.changed.visionCountryIds = next.visionCountryIds ?? null;
   if (!same(previous.diplomacy, next.diplomacy)) delta.changed.diplomacy = next.diplomacy;
   if (!same(previous.marketSummary, next.marketSummary)) delta.changed.marketSummary = next.marketSummary;
+  if (!same(previous.campaignProfile, next.campaignProfile)) delta.changed.campaignProfile = next.campaignProfile;
   for (const key of COLLECTIONS) {
     const before = (previous[key] ?? {}) as Record<string, unknown>;
     const after = (next[key] ?? {}) as Record<string, unknown>;

@@ -54,12 +54,12 @@ export function stepNavalCombat(ctx: SimContext, dtHours: number, events: Combat
     const damage = calculateDamage([army], army.order?.intent === 'attack' || army.navalTargetArmyId === target.id ? 'attack' : 'defense', [target], dtHours);
     if (!damage.some((entry) => entry.amount > 0)) continue;
     army.navalCombatTargetArmyId = target.id;
-    addDamage(pending, damage);
+    addDamage(pending, damage, army.ownerCountryId);
     revealFiringArmy(ctx, army);
     fired.add(army.id);
     if (ctx.state.simulationTick % 10 === 0) events.push({ kind: 'bombardment', attacker: army.ownerCountryId,
       defender: target.ownerCountryId, armyId: army.id, targetArmyId: target.id, x: target.x, z: target.z });
   }
-  applyPendingDamage(pending);
+  applyPendingDamage(ctx.state, pending);
   return fired;
 }

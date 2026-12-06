@@ -143,11 +143,11 @@ export function stepCombat(session: SimContext, dtHours: number, contactTimes?: 
         sideA:{...front.sideA,armyIds:front.sideA.armyIds.filter((id) => (times.get(id) ?? 0) <= start)},
         sideB:{...front.sideB,armyIds:front.sideB.armyIds.filter((id) => (times.get(id) ?? 0) <= start)} };
       const damage = calculateFrontDamageRates(session, active, hours);
-      addDamage(pending, damage.sideAToB);
-      addDamage(pending, damage.sideBToA);
+      addDamage(pending, damage.sideAToB, front.sideA.countryId);
+      addDamage(pending, damage.sideBToA, front.sideB.countryId);
     }
   }
-  applyPendingDamage(pending);
+  applyPendingDamage(session.state, pending);
   const navalFired = stepNavalCombat(session, dtHours, events);
   if (session.state.simulationTick % 10 === 0) {
     for (const front of activeFronts) {

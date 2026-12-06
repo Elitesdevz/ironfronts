@@ -329,7 +329,8 @@ export function renderSelectedArmyPanel(
   const headerControls = node('span', 'ifg-army-panel__header-controls');
   const diplomacyCountryId = army.diplomacyCountryId;
   headerControls.append(createCountryFlag(army.country, army.countryColor, 'command', army.ownerUsername,
-    diplomacyCountryId !== undefined && onOpenDiplomacy ? () => onOpenDiplomacy(diplomacyCountryId) : undefined));
+    diplomacyCountryId !== undefined && onOpenDiplomacy
+      ? { label: 'Open diplomacy with', onClick: () => onOpenDiplomacy(diplomacyCountryId) } : undefined));
   if (army.supply) {
     const supplyBar = node('span', 'ifg-army-panel__supply-bar');
     supplyBar.setAttribute('role', 'img');

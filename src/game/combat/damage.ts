@@ -1,13 +1,14 @@
 import { activeTransportStats, combatDomain, damageTransportCargo } from '../naval/transport';
 /** Pure frontage selection, armor-pool damage, and pooled casualty application. */
 
-import type { BattleRole } from '../game-state';
+import type { BattleRole, GameState } from '../game-state';
 import type { ArmyStack, UnitGroup } from '../units/army';
 import { unitType } from '../units/unit-catalog';
 import type { ArmorClass, DamageProfile } from '../units/unit-types';
 import { COMBAT_FRONTAGE, MIN_COMBAT_EFFECTIVENESS } from './constants';
 import { stanceModifiers } from './stance';
 import { supplyEffectiveness } from './supply';
+import { recordCombatCasualties } from './records';
 
 export interface GroupRef {
   readonly army: ArmyStack;
@@ -17,6 +18,8 @@ export interface GroupRef {
 export interface PendingDamage {
   readonly army: ArmyStack;
   readonly group: UnitGroup;
+  readonly countBefore: number;
+  readonly byCountry: Map<number, number>;
   amount: number;
 }
 
@@ -121,17 +124,22 @@ export function calculateDamage(
 export function addDamage(
   pending: Map<string, PendingDamage>,
   entries: readonly { ref: GroupRef; amount: number }[],
+  attackerId: number,
 ): void {
   for (const entry of entries) {
     const key = `${entry.ref.army.id}\0${entry.ref.group.typeId}`;
-    const item = pending.get(key);
-    if (item) item.amount += entry.amount;
-    else pending.set(key, { ...entry.ref, amount: entry.amount });
+    let item = pending.get(key);
+    if (!item) {
+      item = { ...entry.ref, countBefore: entry.ref.group.count, amount: 0, byCountry: new Map() };
+      pending.set(key, item);
+    }
+    item.amount += entry.amount;
+    item.byCountry.set(attackerId, (item.byCountry.get(attackerId) ?? 0) + entry.amount);
   }
 }
 
 /** Apply a simultaneous damage map and coherently shed pooled unit counts. */
-export function applyPendingDamage(pending: ReadonlyMap<string, PendingDamage>): void {
+export function applyPendingDamage(state: GameState, pending: Map<string, PendingDamage>): void {
   const unnormalized = new Set<string>();
   for (const item of pending.values()) {
     if (item.army.transport) {
@@ -150,4 +158,9 @@ export function applyPendingDamage(pending: ReadonlyMap<string, PendingDamage>):
       return group.count > 0 && group.hp > 0;
     });
   }
+  for (const item of pending.values()) {
+    const remaining = item.army.units.find(group => group.typeId === item.group.typeId)?.count ?? 0;
+    recordCombatCasualties(state, item.army.ownerCountryId, item.countBefore - remaining, item.byCountry);
+  }
+  pending.clear();
 }

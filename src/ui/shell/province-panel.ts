@@ -224,7 +224,8 @@ export function createProvincePanel(
     if (nextPvFlagKey !== pvFlagKey) {
       pvFlagKey = nextPvFlagKey;
       pvFlagHost.replaceChildren(createCountryFlag(province.owner, province.ownerColor, 'inline', province.ownerUsername,
-        diplomacyCountryId !== undefined ? () => actions.selectDiplomacyCountry(diplomacyCountryId) : undefined));
+        diplomacyCountryId !== undefined
+          ? { label: 'Open diplomacy with', onClick: () => actions.selectDiplomacyCountry(diplomacyCountryId) } : undefined));
     }
     pvFieldValue.get('Allegiance')!.textContent = province.isOwn
       ? (province.occupied ? 'Your command (occupied)' : 'Your command')

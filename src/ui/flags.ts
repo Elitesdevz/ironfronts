@@ -72,19 +72,19 @@ export function createFlag(
 
 export function createCountryFlag(
   country: string | null, color: string, variant: 'command' | 'inline', username?: string,
-  openDiplomacy?: () => void,
+  action?: { label: string; onClick: (event: MouseEvent) => void },
 ): HTMLElement {
   const flag = createFlag(country, color, variant);
   if (!country) return flag;
   const identity = username ? `${country}, player ${username}` : country;
-  if (openDiplomacy) {
+  if (action) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'ifg-flag-button';
-    button.setAttribute('aria-label', `Open diplomacy with ${identity}`);
+    button.setAttribute('aria-label', `${action.label} ${identity}`);
     button.append(flag);
     bindTooltip(button, { title: country, description: username }, { showOnClick: false });
-    button.addEventListener('click', openDiplomacy);
+    button.addEventListener('click', action.onClick);
     return button;
   }
   flag.removeAttribute('aria-hidden');

@@ -15,6 +15,7 @@ import type { ProvinceBuildings } from '../../game/state/game-state';
 import type { PlayerProjection } from '@ironfronts/protocol';
 import type { Treaty, TreatyKind, TreatyQuotes } from '../../game/treaty-rules';
 import type { UnitCategory } from '../../game/units/unit-types';
+import type { PlayerProfileView } from './player-profile';
 
 export type { TechnologyBranch } from '../../game/technology-branches';
 
@@ -164,6 +165,7 @@ export type DiplomacyRelation = 'neutral' | 'allied' | 'war';
 export interface DiplomacyCountryView {
   readonly id: number;
   readonly name: string;
+  readonly username?: string;
   readonly color: string;
   readonly controller: 'player' | 'ai' | 'neutral';
   readonly alive: boolean;
@@ -225,6 +227,7 @@ export interface DiplomacyView {
   readonly treaties?: readonly Treaty[];
   readonly treatyQuotes?: TreatyQuotes;
   readonly viewerName?: string;
+  readonly viewerIdentity?: Pick<DiplomacyCountryView, 'id' | 'name' | 'color' | 'username'>;
   readonly busy: DiplomacyBusyAction | null;
   readonly feedback: string | null;
 }
@@ -400,6 +403,7 @@ export interface StrategicUiState {
   /** One non-modal command drawer at a time; the map remains visible behind it. */
   readonly activeSidePanel: SidePanelId | null;
   readonly diplomacy: DiplomacyView;
+  readonly playerProfile: PlayerProfileView | null;
   readonly market: {
     readonly viewerCountryId: number | null;
     readonly orders: NonNullable<PlayerProjection['marketOrders']>;
@@ -443,6 +447,7 @@ export function createInitialState(overrides: Partial<StrategicUiState> = {}): S
     selectedArmy: null,
     notifications: [],
     activeSidePanel: null,
+    playerProfile: null,
     diplomacy: {
       viewerCountryId: null,
       countries: [],

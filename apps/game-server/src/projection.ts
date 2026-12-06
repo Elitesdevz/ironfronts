@@ -10,6 +10,7 @@ import {
 import type { PlayerProjection, PublicCountry } from '@ironfronts/protocol';
 
 import { compactOrderPolyline, orderRouteForClient, rallyRouteForClient, retreatExitsForClient, roadRouteForClient } from './projection-routes';
+import { projectTerritory } from './territorial-profile';
 
 export { bearingLabel, orderRouteForClient, rallyRouteForClient, retreatExitsForClient, roadRouteForClient } from './projection-routes';
 export { diffProjection } from './projection-delta';
@@ -21,15 +22,19 @@ export function projectFor(
 ): PlayerProjection {
   const movementRate = speeds ? GAME_PACE.clock.simulationHoursPerRealSecond * speeds.movement : gameHoursPerRealSecond;
   const combatRate = speeds ? GAME_PACE.clock.simulationHoursPerRealSecond * speeds.combat : gameHoursPerRealSecond;
-  const aliveCountries = new Set(Object.values(state.provinceOwners));
+  const territory = projectTerritory(state, world);
   const countries: Record<number, PublicCountry> = {};
   for (const country of Object.values(state.countries)) {
+    const nationalTerritory = territory.countries.get(country.id);
+    const record = state.combatRecords?.countries[country.id];
     countries[country.id] = {
       id: country.id,
       name: country.name,
       color: country.color,
       controller: country.controller,
-      alive: aliveCountries.has(country.id),
+      alive: (nationalTerritory?.controlled ?? 0) > 0,
+      territory: nationalTerritory,
+      combatRecord: record ? { ...record } : { kills: 0, deaths: 0 },
     };
   }
   const ownProvince = (id: string): boolean => state.provinceOwners[Number(id)] === viewerCountryId;
@@ -226,6 +231,8 @@ export function projectFor(
       world.width, world.height,
     ),
     countries,
+    campaignProfile: { landProvinces: territory.landProvinces, rankedCountries: territory.rankedCountries,
+      combatStartedAtTick: state.combatRecords?.startedAtTick },
     provinceOwners: { ...state.provinceOwners },
     provinceBuildings: privateMap(state.provinceBuildings),
     provinceEconomies,

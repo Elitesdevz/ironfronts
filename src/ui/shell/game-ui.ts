@@ -16,6 +16,7 @@ import { formatDamageRate } from '../combat-format';
 import { createCountryFlag } from '../flags';
 import { createIcon, type IconName } from '../icons';
 import { createDiplomacyPanel } from '../diplomacy-panel';
+import { createPlayerProfileWindow } from '../player-profile';
 import { createTradePanel } from '../trade-panel';
 import { buildNotification } from '../notifications';
 import { bindTooltip } from '../tooltip';
@@ -124,15 +125,44 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
 
   const dock = createCommandDock(actions.navSelect);
 
+  let profileTrigger: HTMLElement | null = null;
+  const closeProfile = (restoreFocus = true): void => {
+    actions.closePlayerProfile();
+    const trigger = profileTrigger;
+    profileTrigger = null;
+    if (!restoreFocus || !trigger) return;
+    const selector = `[data-profile-country="${trigger.dataset.profileCountry}"][data-profile-link="${trigger.dataset.profileLink}"]`;
+    const target = trigger.isConnected ? trigger : diplomacyPanel.element.querySelector<HTMLElement>(selector);
+    (target ?? diplomacyPanel.element.querySelector<HTMLButtonElement>('.ifg-dip__close'))?.focus({ preventScroll: true });
+  };
   const diplomacyPanel = createDiplomacyPanel({
     close: () => actions.navSelect('diplomacy'),
     selectCountry: actions.selectDiplomacyCountry,
+    openPlayerProfile: (countryId, trigger) => {
+      actions.openPlayerProfile(countryId);
+      if (store.get().playerProfile?.country.id === countryId) profileTrigger = trigger;
+    },
     sendMessage: actions.sendDiplomaticMessage,
     submitTreaty: actions.submitTreaty,
     declareWar: actions.declareWar,
     now: actions.diplomacyNow,
     resources: () => store.get().resources,
     respondTrade: actions.respondResourceTrade,
+  });
+  const playerProfile = createPlayerProfileWindow(() => closeProfile(), (action, profile) => {
+    closeProfile(false);
+    const id = profile.country.id;
+    switch (action) {
+      case 'diplomacy': actions.selectDiplomacyCountry(id); break;
+      case 'message': case 'treaties': diplomacyPanel.followCableAction(id, action); break;
+      case 'locate': {
+        const point = profile.country.territory?.locate;
+        if (point) actions.focusWorld?.(point.x, point.z);
+        break;
+      }
+      case 'research': actions.navSelect('research'); break;
+      case 'market': actions.navSelect('trade'); break;
+    }
   });
 
   const tradePanel = createTradePanel({
@@ -174,12 +204,18 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
   const settings = createSettingsOverlay(actions);
 
   root.append(topbar, dock.element, diplomacyPanel.element, tradePanel.element, technologyPanel.element,
-    modeCluster, notifyStack, provincePanel.selection, armyCard,
+    modeCluster, notifyStack, provincePanel.selection, armyCard, playerProfile.element,
     provincePanel.picker, dossier.element, settings.element);
   document.body.append(root);
 
   const onKey = (event: KeyboardEvent): void => {
     if (event.key === 'Escape' && store.get().phase === 'in-game') {
+      if (store.get().playerProfile) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        closeProfile();
+        return;
+      }
       if (dossier.isOpen()) { event.preventDefault(); dossier.close(); return; }
       if (!provincePanel.picker.hidden) {
         event.preventDefault();
@@ -212,6 +248,7 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
     root.hidden = state.phase !== 'in-game';
     root.dataset.phase = state.phase;
     diplomacyPanel.render(state.activeSidePanel === 'diplomacy', state.diplomacy);
+    playerProfile.render(state.activeSidePanel === 'diplomacy' ? state.playerProfile : null);
     tradePanel.render(state.activeSidePanel === 'trade', state);
     technologyPanel.render(state);
     dock.render(state.activeSidePanel);

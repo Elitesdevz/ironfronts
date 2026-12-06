@@ -31,6 +31,12 @@ export function validateWorldState(ctx: SimContext): void {
   for (const [provinceId, owner] of Object.entries(state.provinceOwners)) {
     if (!provinceIds.has(Number(provinceId)) || !countryExists(owner)) throw new Error('Invalid province ownership.');
   }
+  if (state.combatRecords) {
+    const { countries, startedAtTick } = state.combatRecords;
+    if ((startedAtTick ?? 0) > state.simulationTick || Object.keys(countries).some(id => !state.countries[Number(id)])) {
+      throw new Error('Invalid campaign combat record.');
+    }
+  }
   for (const army of Object.values(state.armies)) {
     if (!nodeExists(army.graphNodeId) || army.x < 0 || army.x >= world.width || army.z < 0 || army.z > world.height) throw new Error('Invalid army position.');
     if (isNativeNavy(army)) {
