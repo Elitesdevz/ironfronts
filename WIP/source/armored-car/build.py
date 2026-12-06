@@ -213,6 +213,9 @@ def sample_atlas(name):
 nt.links.new(sample_atlas('basecolor'),bs.inputs['Base Color'])
 separate=nt.nodes.new('ShaderNodeSeparateColor');nt.links.new(sample_atlas('orm'),separate.inputs[0]);nt.links.new(separate.outputs['Green'],bs.inputs['Roughness']);nt.links.new(separate.outputs['Blue'],bs.inputs['Metallic'])
 mesh.materials.append(mat)
+animated='animated' in args
+fxparts=[];effectmesh=None
+if animated:exec(compile((src/'effects.py').read_text(),str(src/'effects.py'),'exec'))
 arm=bpy.data.armatures.new('Scout car running gear');rig=bpy.data.objects.new('Armored car rig',arm);S.collection.objects.link(rig)
 bpy.context.view_layer.objects.active=rig;rig.select_set(True);bpy.ops.object.mode_set(mode='EDIT')
 for name,(p,parent) in base.items():
@@ -220,10 +223,12 @@ for name,(p,parent) in base.items():
     if parent:eb.parent=arm.edit_bones[parent]
 bpy.ops.object.mode_set(mode='OBJECT');obj.parent=rig;mod=obj.modifiers.new('Vehicle rig','ARMATURE');mod.object=rig
 mesh.calc_loop_triangles();print('TRIANGLES',lod,len(mesh.loop_triangles),flush=True)
+if effectmesh is not None:
+    effectmesh.parent=rig;driver=effectmesh.modifiers.new('Effect motion','ARMATURE');driver.object=rig
 clipfile=src/'clips.py'
-animated='animated' in args
 if animated:exec(compile(clipfile.read_text(),str(clipfile),'exec'))
 bpy.ops.object.select_all(action='DESELECT');obj.select_set(True);rig.select_set(True);bpy.context.view_layer.objects.active=rig
+if effectmesh is not None:effectmesh.select_set(True)
 bpy.ops.export_scene.gltf(filepath=str(out/f'armored-car-lod{lod}.glb'),export_yup=True,use_selection=True,export_animations=animated,export_animation_mode='ACTIONS',export_force_sampling=True,export_frame_range=False)
 if lod==0:
     exec(compile((src/'studio.py').read_text(),str(src/'studio.py'),'exec'))
