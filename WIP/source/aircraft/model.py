@@ -1,7 +1,7 @@
 """Aircraft surface assembly and rigid propeller pivot placement."""
 from math import cos, sin, tau
 from geometry import (BADGE, CREAM, DARK, GLASS, GREEN, KHAKI, LINEN, METAL,
-                      OCHRE, OXIDE, RUBBER, SEAM, Surface, fin, greenhouse, wing)
+                      OCHRE, OXIDE, RUBBER, SEAM, Surface, control_axis, fin, greenhouse, wing)
 
 
 def sample(stations, coord):
@@ -92,16 +92,22 @@ def assemble(name,d,lod):
     body=all_rows
     if lod==1: body=[row for i,row in enumerate(body) if i!=len(body)-2]
     if lod==2: body=[body[i] for i in (0,2,4,len(body)-3,len(body)-1)]
+    band=2.55 if fighter else (3.85 if medium else 6.05)
+    band_width=.24 if fighter else (.33 if medium else .48)
+    if lod<2:
+        for y in (band,band+band_width):
+            body=[*body,(y,*sample(all_rows,y))]
+        body=sorted(body)
     n=(16,10,5)[lod]
     def paint(j,i):
         y=(body[j][0]+body[j+1][0])*.5
         height=sin(tau*(i+.5)/n)
         if not fighter and y<all_rows[2][0]+.35 and height>-.65:
             return GLASS
+        if lod<2 and band<y<band+band_width:
+            return LINEN if height<-.38 else CREAM
         if height<-.38:
             return d["belly"]
-        if height>.27 and j in (3,6):
-            return d["secondary"]
         return d["paint"]
     s.body(0,body,n,paint)
     if not fighter and lod==0:
@@ -131,16 +137,21 @@ def assemble(name,d,lod):
             if (j in (2,5,6) and lod==0) or (lod==1 and j==1):
                 return d["secondary"]
             return d["paint"]
-        wing(s,wing_rows,sign,top,d["belly"],lod)
+        side="R" if sign==1 else "L"
+        aileron="Aileron."+side
+        elevator="Elevator."+side
+        control_axis(s,aileron,sign,d["wing"][4],d["wing"][-1])
+        control_axis(s,elevator,sign,d["tail"][0],d["tail"][-1])
+        wing(s,wing_rows,sign,top,d["belly"],lod,aileron,d["wing"][4][0])
         tail=d["tail"] if lod<2 else [d["tail"][0],d["tail"][-1]]
-        wing(s,tail,sign,lambda j,i: d["paint"],d["belly"],lod)
+        wing(s,tail,sign,lambda j,i: d["paint"],d["belly"],lod,elevator,tail[0][0])
         if lod==0:
-            # An inlaid hinge seam runs only along the outboard aileron.
+            # A dark painted crease translates the real hinge line to a small map silhouette.
             for a,b in zip(wing_rows[4:-1],wing_rows[5:]):
                 def hinge(section,t):
                     x,le,te,z,h=section
-                    return (sign*x,le+(te-le)*t,z+.40*h+.009)
-                s.patch([hinge(a,.811),hinge(b,.811),hinge(b,.829),hinge(a,.829)],SEAM)
+                    return (sign*x,le+(te-le)*t,z+h*(.67-(t-.62)*1.35)+.007)
+                s.patch([hinge(a,.724),hinge(b,.724),hinge(b,.739),hinge(a,.739)],SEAM)
             x=sign*d["mark"]
             a,b,_,_=sample(wing_rows,abs(x))
             disk_mark(s,x,a+.41*(b-a),d["span"]*.039,wing_rows)
@@ -159,7 +170,7 @@ def assemble(name,d,lod):
                 s.patch([side(-.16,.22),side(.16,.22),side(.16,.53),side(-.16,.53)],GLASS)
     for x,outline,width in d["fins"]:
         if lod==2:
-            outline=[outline[i] for i in (0,2,3,len(outline)-2)]
+            outline=[outline[i] for i in ((0,2,4,6) if heavy else (0,2,3,-1))]
         fin(s,x,outline,width,d["paint"])
         if lod==0:
             # Painted rudder flash on both sides, kept inside the fin outline.
@@ -173,6 +184,10 @@ def assemble(name,d,lod):
                     s.patch([(xx,yy,cz),(xx,yy+size*.35,cz),(xx,yy+size*.35,cz+size*.73),(xx,yy,cz+size*.73)],ink)
     for idx,params in enumerate(d["engines"]):
         engine(s,params,idx,fighter,d["paint"])
+    if heavy and lod<2:
+        # A low navigator's astrodome breaks the long dorsal line behind the cockpit.
+        rings=[(1.48,.10,.10,1.35),(1.72,.41,.38,1.36),(2.05,.44,.44,1.34),(2.43,.30,.31,1.30),(2.57,.08,.07,1.28)]
+        greenhouse(s,0,rings,lambda j,i,n: METAL if i in (0,n-1) else GLASS)
     if fighter and lod==0:
         # Ventral radiator fairing with a dark open intake face.
         s.body(0,[(-1.85,.29,.145,-.51),(-1.65,.43,.22,-.57),(-.38,.36,.19,-.53),(.12,.16,.07,-.45)],

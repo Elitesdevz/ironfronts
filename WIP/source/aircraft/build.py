@@ -13,6 +13,7 @@ sys.dont_write_bytecode=True
 sys.path.insert(0,str(SOURCE))
 from designs import DESIGNS
 from model import assemble
+from motion import animate
 
 
 def preview_material(atlas):
@@ -51,41 +52,23 @@ def build_mesh(shape,name,material):
     return obj
 
 
-def add_rig(shape,obj):
+def add_rig(shape,obj,name):
     data=bpy.data.armatures.new("Flight rig")
     rig=bpy.data.objects.new("Aircraft rig",data)
     bpy.context.collection.objects.link(rig)
     rig.select_set(True)
     bpy.context.view_layer.objects.active=rig
     bpy.ops.object.mode_set(mode="EDIT")
-    for name,pivot in shape.pivots.items():
-        bone=data.edit_bones.new(name)
+    for key,pivot in shape.pivots.items():
+        bone=data.edit_bones.new(key)
         bone.head=pivot
-        bone.tail=Vector(pivot)+Vector((0,.25,0))
-        if name!="Airframe":
+        bone.tail=Vector(pivot)+shape.axes.get(key,Vector((0,1,0)))*.25
+        if key!="Airframe":
             bone.parent=data.edit_bones["Airframe"]
     bpy.ops.object.mode_set(mode="OBJECT")
     obj.parent=rig
     obj.modifiers.new("Rigid propeller skin","ARMATURE").object=rig
-    scene=bpy.context.scene
-    scene.render.fps=24
-    scene.frame_start=0
-    scene.frame_end=24
-    rig.animation_data_create()
-    action=bpy.data.actions.new("Cruise")
-    rig.animation_data.action=action
-    for name in shape.pivots:
-        if name=="Airframe":
-            continue
-        bone=rig.pose.bones[name]
-        bone.rotation_mode="XYZ"
-        for frame in range(0,25,3):
-            bone.rotation_euler.y=math.tau*frame/24
-            bone.keyframe_insert("rotation_euler",frame=frame,group=name)
-    for curve in action.fcurves:
-        for key in curve.keyframe_points:
-            key.interpolation="LINEAR"
-    scene.frame_set(0)
+    animate(rig,name)
     return rig
 
 
@@ -96,7 +79,7 @@ def build_family(name,atlas):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         shape=assemble(name,DESIGNS[name],lod)
         obj=build_mesh(shape,f"{name} LOD {lod}",preview_material(atlas))
-        rig=add_rig(shape,obj)
+        rig=add_rig(shape,obj,name)
         obj.select_set(True)
         bpy.ops.export_scene.gltf(filepath=str(out/f"{name}-lod{lod}.glb"),use_selection=True,
             export_yup=True,export_animations=True,export_animation_mode="ACTIONS",
