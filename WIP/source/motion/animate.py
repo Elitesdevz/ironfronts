@@ -59,7 +59,7 @@ for name,(frames,contact,stride,clearance) in cycles.items():
         if idle: sway=(.012 if militia else .006)*sin(t);drop=-.016+.002*sin(t);pitch=.018;twist=.008*sin(t)
         else:
             sway=(.032 if low else .024)*sin(t-.38)
-            drop=(-.093 if low else -.064 if fast else -.047) - (.011 if low else .021 if fast else .014)*cos(2*t-.65)
+            drop=(-.093 if low else -.068 if fast else -.060) - (.011 if low else .021 if fast else .014)*cos(2*t-.65)
             pitch=(.25 if low else .19 if fast else .069)+( .035 if militia else -.014)
             twist=(.05 if low else .075 if fast else .061)*cos(t)
         D={'Root':Matrix.Identity(4)}
@@ -114,13 +114,13 @@ for name,(frames,contact,stride,clearance) in cycles.items():
             loc,quat,sc=basis.decompose()
             if n in prev:quat.make_compatible(prev[n])
             prev[n]=quat.copy();b.rotation_mode='QUATERNION';b.rotation_quaternion=quat;b.location=loc
-            b.keyframe_insert('rotation_quaternion',frame=1+i,group=n)
-            b.keyframe_insert('location',frame=1+i,group=n)
+            b.keyframe_insert('rotation_quaternion',frame=i,group=n)
+            b.keyframe_insert('location',frame=i,group=n)
     for fc in act.fcurves:
         for k in fc.keyframe_points:k.interpolation='LINEAR'
     rig.animation_data.action=None
-    track=rig.animation_data.nla_tracks.new();track.name=name;track.strips.new(name,1,act);track.mute=True
-rig.animation_data.action=bpy.data.actions['Walk'];scene.frame_start=1;scene.frame_end=cycles['Walk'][0];scene.frame_set(1)
+    track=rig.animation_data.nla_tracks.new();track.name=name;track.strips.new(name,0,act);track.mute=True
+rig.animation_data.action=bpy.data.actions['Walk'];scene.frame_start=0;scene.frame_end=cycles['Walk'][0]-1;scene.frame_set(0)
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.object.select_all(action='DESELECT');mesh.select_set(True);rig.select_set(True);bpy.context.view_layer.objects.active=rig
 rig.show_in_front=False;rig.data.display_type='STICK'
