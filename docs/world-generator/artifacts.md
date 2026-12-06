@@ -79,7 +79,9 @@ The manifest's `propChunks` maps the 32 × 16 world chunks to ranges. Tree range
 
 ## Terrain descriptor
 
-The terrain section declares 32 × 16 chunks, base grid resolution 49, and maximum generated height. The renderer derives its additional lower LOD grids and uses maximum height to constrain camera altitude.
+The terrain section declares 32 × 16 chunks, base grid resolution 49, and maximum generated height. In `hydrology/world.json`, `terrain.shorelineChunks` flags chunks that benefit from finer terrain tessellation near the camera.
+
+The browser reads field and mesh descriptors for the hydrology scene from `hydrology/world.json` when present. Its province IDs, ownership, movement connections and canonical road graph come from the campaign package at the root.
 
 ## Reports and showcases
 

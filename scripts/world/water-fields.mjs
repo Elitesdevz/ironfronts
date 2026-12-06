@@ -1,5 +1,21 @@
 import { blurField, clamp, distanceToValue } from './raster.mjs';
 
+export function findShorelineChunks(land, rivers, width, height, chunksX, chunksY, wrapX) {
+  const shoreline = new Uint8Array(chunksX * chunksY);
+  for (let y = 0; y < height; y += 1) {
+    const chunkY = Math.floor(y / height * chunksY);
+    for (let x = 0; x < width; x += 1) {
+      const index = y * width + x;
+      const right = x + 1 < width ? index + 1 : wrapX ? y * width : index;
+      const down = y + 1 < height ? index + width : index;
+      if (!rivers[index] && land[index] === land[right] && land[index] === land[down]) continue;
+      const chunkX = Math.floor(x / width * chunksX);
+      shoreline[chunkY * chunksX + chunkX] = 1;
+    }
+  }
+  return Array.from(shoreline);
+}
+
 // The province raster remains the authoritative topology. This presentation
 // field turns its hard boundary into a signed, linearly filterable coastline
 // without the channel-closing behavior of a blur.

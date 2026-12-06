@@ -8,6 +8,19 @@ const TERRAIN_CLASSES = [[102, 173, 82], [171, 148, 79], [148, 145, 140], [31, 1
 const OCEAN = [14, 24, 28];
 const NAVIGATION_BG = [8, 13, 14];
 
+function paintWaterPixel(pixels: Uint8ClampedArray, offset: number, depth: number, opacity: number): void {
+  const shelf = (1 - depth) ** 2 * 17;
+  pixels[offset] = OCEAN[0] + shelf * 0.45;
+  pixels[offset + 1] = OCEAN[1] + shelf;
+  pixels[offset + 2] = OCEAN[2] + shelf * 1.24;
+  pixels[offset + 3] = opacity;
+}
+
+function waterDepth(surface: Uint8Array, texel: number): number {
+  const index = texel * 4;
+  return surface[index + 3] ? 0 : surface[index + 2] / 255;
+}
+
 type TerrainBuffers = Pick<WorldAssetBuffers, 'heightBuffer' | 'surfaceBuffer' | 'terrainNormalBuffer'
   | 'terrainAlbedoBuffer' | 'navigationBuffer' | 'coastBuffer'>;
 
@@ -42,6 +55,8 @@ export class TerrainMap {
   private readonly normalAt: (x: number, y: number) => number;
   private readonly navigationAt: (x: number, y: number) => number;
   private readonly coastAt: (x: number, y: number) => number;
+  private readonly waterSurfaceAt: (x: number, y: number) => number;
+  private readonly waterCoastAt: (x: number, y: number) => number;
   private readonly heights: Float32Array;
   private readonly surface: Uint8Array;
   private readonly normals: Int8Array;
@@ -68,6 +83,8 @@ export class TerrainMap {
     this.normalAt = sampler(terrainNormal);
     this.navigationAt = sampler(navigation);
     this.coastAt = sampler(coast);
+    this.waterSurfaceAt = fieldSampler(surface, navigation.width, navigation.height);
+    this.waterCoastAt = fieldSampler(coast, navigation.width, navigation.height);
     this.heights = new Float32Array(buffers.heightBuffer);
     this.surface = new Uint8Array(buffers.surfaceBuffer);
     this.normals = new Int8Array(buffers.terrainNormalBuffer);
@@ -179,12 +196,8 @@ export class TerrainMap {
           }
           pixels[offset + 3] = 255;
         } else if (layer === 'ocean') {
-          const depth = this.surface[this.surfaceAt(x, y) * 4 + 2] / 255;
-          const shelf = (1 - depth) ** 2 * 17;
-          pixels[offset] = OCEAN[0] + shelf * 0.45;
-          pixels[offset + 1] = OCEAN[1] + shelf;
-          pixels[offset + 2] = OCEAN[2] + shelf * 1.24;
-          pixels[offset + 3] = 255;
+          const depth = waterDepth(this.surface, this.surfaceAt(x, y));
+          paintWaterPixel(pixels, offset, depth, 255);
         } else if (coast >= 128) {
           const index = (y * this.width + x) * 4;
           const normal = this.normalAt(x, y) * 2;
@@ -225,10 +238,10 @@ export class TerrainMap {
         const index = (z * field.width + x) * 4;
         const signal = Math.max(this.navigation[index + 2], this.navigation[index + 3]);
         if (signal < 30) continue;
-        image.data[offset] = 26;
-        image.data[offset + 1] = 58;
-        image.data[offset + 2] = 65;
-        image.data[offset + 3] = signal;
+        const land = this.coast[this.waterCoastAt(x, z) * 2] / 255;
+        const blend = Math.min(1, Math.max(0, (land - 0.45) / 0.46));
+        const openDepth = waterDepth(this.surface, this.waterSurfaceAt(x, z));
+        paintWaterPixel(image.data, offset, openDepth * (1 - blend) + 0.12 * blend, signal);
       }
     }
     ctx.putImageData(image, 0, 0);

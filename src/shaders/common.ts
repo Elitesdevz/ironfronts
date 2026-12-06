@@ -98,6 +98,11 @@ fn surfaceAt(uvInput: vec2f) -> vec4u {
   return textureLoad(surfaceTexture, coordinate, 0);
 }
 
+fn packedWaterDepth(texel: vec4u) -> f32 {
+  // The blue channel is terrain variation on land and depth in water.
+  return select(f32(texel.b) / 255.0, 0.0, texel.a > 0u);
+}
+
 fn waterDepthAt(uvInput: vec2f) -> f32 {
   let uv = wrappedUv(uvInput);
   let dimensions = vec2i(textureDimensions(surfaceTexture));
@@ -108,9 +113,11 @@ fn waterDepthAt(uvInput: vec2f) -> f32 {
   let x1 = (x0 + 1) % dimensions.x;
   let y0 = clamp(base.y, 0, dimensions.y - 1);
   let y1 = clamp(base.y + 1, 0, dimensions.y - 1);
-  let top = mix(f32(textureLoad(surfaceTexture, vec2i(x0, y0), 0).b), f32(textureLoad(surfaceTexture, vec2i(x1, y0), 0).b), blend.x);
-  let bottom = mix(f32(textureLoad(surfaceTexture, vec2i(x0, y1), 0).b), f32(textureLoad(surfaceTexture, vec2i(x1, y1), 0).b), blend.x);
-  return mix(top, bottom, blend.y) / 255.0;
+  let top = mix(packedWaterDepth(textureLoad(surfaceTexture, vec2i(x0, y0), 0)),
+    packedWaterDepth(textureLoad(surfaceTexture, vec2i(x1, y0), 0)), blend.x);
+  let bottom = mix(packedWaterDepth(textureLoad(surfaceTexture, vec2i(x0, y1), 0)),
+    packedWaterDepth(textureLoad(surfaceTexture, vec2i(x1, y1), 0)), blend.x);
+  return mix(top, bottom, blend.y);
 }
 
 fn bankFieldAt(uvInput: vec2f) -> vec2f { return textureSampleLevel(coastTexture, materialSampler, wrappedUv(uvInput), 0.0).rg; }
@@ -178,6 +185,8 @@ fn wetSurfaceSheen(normalInput: vec3f, worldPosition: vec3f) -> vec3f {
     * upward * closeVisibility * uniforms.weather.x;
 }
 
+const SEA_LEVEL = 0.35;
+
 fn oceanWaveHeight(world: vec2f, openWater: f32) -> f32 {
   let time = uniforms.sunTime.w;
   let windWarp = valueNoise(world / 920.0 + vec2f(time * 0.006, -time * 0.004)) - 0.5;
@@ -187,10 +196,12 @@ fn oceanWaveHeight(world: vec2f, openWater: f32) -> f32 {
   return (sin(dot(world, directionA) * 0.014 + time * (0.47 + windWarp * 0.08)) * 0.42
     + sin(dot(world, directionB) * 0.026 - time * 0.39 + windWarp * 2.1) * 0.24
     + sin(dot(world, normalize(directionA + directionB * 0.37)) * 0.061 + time * 0.83) * 0.08)
-    * packet * mix(0.09, 1.0, openWater) * mix(1.0, 1.18, uniforms.weather.x);
+    * packet * smoothstep(0.04, 0.75, openWater) * mix(1.0, 1.18, uniforms.weather.x);
 }
 
-fn oceanSurfaceColor(worldPosition: vec3f, depth: f32, shoreline: f32, visualRiver: f32) -> vec3f {
+fn waterSurfaceColor(
+  worldPosition: vec3f, depth: f32, shoreline: f32, riverInfluence: f32, flowRipples: vec2f,
+) -> vec3f {
   let time = uniforms.sunTime.w;
   let world = worldPosition.xz;
   // uniforms.interaction.y is the camera orbit distance. As the camera pulls
@@ -205,13 +216,15 @@ fn oceanSurfaceColor(worldPosition: vec3f, depth: f32, shoreline: f32, visualRiv
   let waveB = sin(dot(world - warp * 24.0, normalize(vec2f(-0.28, 0.96))) * 0.034 - time * 0.41);
   let rippleNoise = valueNoise(world / 19.0 + warp * 1.7 + vec2f(time * 0.11, -time * 0.07));
   let ripple = rippleNoise * 2.0 - 1.0;
-  let normal = normalize(vec3f((waveA * 0.78 + waveB * 0.41 + ripple * 0.22) * 0.105, 1.0,
-    (waveA * 0.38 - waveB * 0.82 + ripple * 0.19) * 0.09));
+  let waveNormal = vec2f((waveA * 0.78 + waveB * 0.41 + ripple * 0.22) * 0.105,
+    (waveA * 0.38 - waveB * 0.82 + ripple * 0.19) * 0.09);
+  let surfaceNormal = mix(waveNormal, flowRipples, riverInfluence);
+  let normal = normalize(vec3f(surfaceNormal.x, 1.0, surfaceNormal.y));
   let viewDirection = normalize(uniforms.camera.xyz - worldPosition);
   let fresnel = pow(1.0 - max(dot(normal, viewDirection), 0.0), 4.5);
   let sun = pow(max(dot(reflect(-normalize(uniforms.sunTime.xyz), normal), viewDirection), 0.0), 112.0);
   let shelf = smoothstep(0.0, mix(0.44, 0.12, overview), depth);
-  let shallow = vec3f(0.09, 0.38, 0.44);
+  let shallow = mix(vec3f(0.09, 0.38, 0.44), vec3f(0.09, 0.33, 0.34), riverInfluence);
   let deep = vec3f(0.025, 0.16, 0.255);
   var color = mix(shallow, deep, shelf);
   // Even at ground level the shallow band + shoreline foam hug the coast too
@@ -223,7 +236,7 @@ fn oceanSurfaceColor(worldPosition: vec3f, depth: f32, shoreline: f32, visualRiv
   color = mix(color, deep, overview * 0.45);
   color = mix(color, vec3f(0.30, 0.46, 0.50), fresnel * 0.42);
   let foamBreak = valueNoise(world / 11.0 + warp * 2.4 + vec2f(time * 0.15, -time * 0.09));
-  let foam = shoreline * (1.0 - visualRiver * 0.80)
+  let foam = shoreline * (1.0 - riverInfluence * 0.58)
     * smoothstep(0.54, 0.82, foamBreak + waveA * 0.12) * mix(0.55, 0.12, overview);
   color = mix(color, vec3f(0.73, 0.82, 0.77), foam * 0.52);
   color += vec3f(1.0, 0.86, 0.61) * sun * (0.34 + ripple * 0.05) * uniforms.lighting.x;
@@ -233,9 +246,26 @@ fn oceanSurfaceColor(worldPosition: vec3f, depth: f32, shoreline: f32, visualRiv
   return color;
 }
 
+fn mapWaterDepth(uv: vec2f, land: f32) -> f32 {
+  return waterDepthAt(uv) * (1.0 - smoothstep(0.34, 0.74, land));
+}
+
+fn mapWaterSurfaceColor(
+  worldPosition: vec3f, depth: f32, shoreline: f32, riverInfluence: f32, flowRipples: vec2f,
+) -> vec3f {
+  let raw = waterSurfaceColor(worldPosition, depth, shoreline, riverInfluence, flowRipples);
+  let strategicWater = mix(vec3f(0.075, 0.29, 0.31), vec3f(0.025, 0.12, 0.19), smoothstep(0.0, 0.62, depth));
+  return mix(raw, strategicWater, 0.32);
+}
+
 fn applyOceanDistanceFog(color: vec3f, worldPosition: vec3f) -> vec3f {
   let fog = smoothstep(4000.0, 12000.0, distance(uniforms.camera.xyz, worldPosition));
   return mix(color, distanceFogColor(), fog * 0.40);
+}
+
+fn applyMapWaterFog(color: vec3f, worldPosition: vec3f) -> vec3f {
+  let distanceFogged = applyOceanDistanceFog(color, worldPosition);
+  return mix(applyCampaignFog(distanceFogged, worldPosition.xz), worldFogColor(), mapFog(worldPosition.xz));
 }
 
 fn worldFogColor() -> vec3f {

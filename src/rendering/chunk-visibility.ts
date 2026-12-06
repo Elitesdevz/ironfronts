@@ -7,6 +7,8 @@ export interface TerrainVisibility {
   draws: Array<{ firstInstance: number; instanceCount: number; lod: number }>;
 }
 
+export const SHORELINE_TERRAIN_LOD = 4;
+
 export interface PropVisibility {
   instances: Uint32Array;
   draws: Array<{ mesh: Mesh; firstInstance: number; instanceCount: number; lod: number }>;
@@ -26,7 +28,7 @@ export function buildTerrainVisibility(
   const chunkWidth = manifest.world.width / chunksX;
   const chunkHeight = manifest.world.height / chunksY;
   const chunkRadius = Math.hypot(chunkWidth, chunkHeight) * 0.72;
-  const lodEntries: number[][] = [[], [], [], []];
+  const lodEntries: number[][] = [[], [], [], [], []];
   for (const copy of worldCopies(manifest.world.wrapX)) {
     const copyOffset = (copy - 1) * manifest.world.width;
     for (let chunkY = 0; chunkY < chunksY; chunkY += 1) {
@@ -38,10 +40,17 @@ export function buildTerrainVisibility(
           centerX - cameraPosition[0], centerY - cameraPosition[1], centerZ - cameraPosition[2],
         );
         if (!intersectsView(centerX, centerZ, chunkRadius)) continue;
-        const lod = distance < 1_050 * lodScale ? 0
+        const chunk = chunkY * chunksX + chunkX;
+        const edgeDistance = Math.hypot(
+          Math.max(0, Math.abs(cameraPosition[0] - centerX) - chunkWidth * 0.5),
+          Math.max(0, Math.abs(cameraPosition[2] - centerZ) - chunkHeight * 0.5),
+        );
+        const detailedShore = manifest.terrain.shorelineChunks?.[chunk] === 1
+          && edgeDistance < 245 * lodScale && distance < 820 * lodScale;
+        const lod = detailedShore ? SHORELINE_TERRAIN_LOD : distance < 1_050 * lodScale ? 0
           : distance < 2_350 * lodScale ? 1
           : distance < 5_000 * lodScale ? 2 : 3;
-        lodEntries[lod].push(copy * chunksPerWorld + chunkY * chunksX + chunkX);
+        lodEntries[lod].push(copy * chunksPerWorld + chunk);
       }
     }
   }

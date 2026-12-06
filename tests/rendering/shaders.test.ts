@@ -91,28 +91,20 @@ describe('WGSL programs', () => {
   it('limits beach material to the actual shoreline mask', () => {
     expect(terrainShader).toContain('let bankField = bankFieldAt(input.mapUv)');
     expect(terrainShader).toContain('let shoreline = bankField.g');
-    expect(terrainShader).toContain('bankField.r <= 0.5');
     expect(terrainShader).not.toContain('if (elevation < 12.0)');
   });
 
-  it('hands the landAt == 0.5 coast contour to exactly one of the terrain / water passes', () => {
-    // Terrain discards at landAt <= 0.5; water must discard strictly above
-    // 0.5 (not >=) so the interpolated 0.5 contour is drawn by the water
-    // pass instead of being discarded by both — the hairline-gap half of the
-    // Ultra blocky-black-coast artefact.
-    expect(terrainShader).toContain('bankField.r <= 0.5');
-    expect(waterShader).toContain('if (landAt(input.mapUv) > 0.5)');
-    expect(waterShader).not.toMatch(/landAt\(input\.mapUv\) >= 0\.5/);
+  it('extends the shoreline into the seabed for depth-tested water', () => {
+    expect(terrainShader).toContain('let coastalBed = mix(-1.6, SEA_LEVEL - 0.20');
+    expect(terrainShader).toContain('let dryBank = ');
+    expect(waterShader.slice(waterShader.indexOf('@fragment\nfn waterFragment'))).not.toContain('discard');
   });
 
-  it('clips only the guarded river core while explicit water covers the wider contour', () => {
+  it('keeps terrain under river surfaces when a waterway is culled or hidden', () => {
     const terrainFragment = terrainShader.slice(terrainShader.indexOf('@fragment\nfn terrainFragment'));
-    expect(terrainFragment).toContain('riverField.r > 0.60 || riverField.g > 0.60');
-    expect(waterShader).toContain('riverField.r > 0.45 || riverField.g > 0.45');
-    expect(terrainShader).toContain('bankField.g');
-    expect(terrainShader).toContain('shoreline * 0.72');
-    expect(waterShader).toContain('oceanSurfaceColor(input.worldPosition');
-    expect(waterShader).not.toContain('if (provinceAt(input.mapUv)');
+    expect(terrainFragment.match(/discard/g)).toHaveLength(1);
+    expect(terrainFragment).toContain('bankField.r < 0.01 && input.worldPosition.y < -1.0');
+    expect(waterShader).toContain('mapWaterSurfaceColor(input.worldPosition, depth, bank.g, 0.0');
   });
 
   it('tightens the shallow shelf and shoreline foam at every zoom and collapses them at overview', () => {
@@ -132,24 +124,20 @@ describe('WGSL programs', () => {
 
   it('renders supplied waterways with subtle flow-aligned motion and gives canals the ocean palette', () => {
     const fragment = waterwayShader.slice(waterwayShader.indexOf('@fragment\nfn waterwayFragment'));
-    expect(fragment).toContain('uniforms.sunTime.w * input.speed');
-    expect(fragment).toContain('let flowShimmer =');
+    expect(fragment).toContain('flow * time * input.speed');
+    expect(fragment).toContain('mapWaterSurfaceColor(input.worldPosition, depth, shoreline, riverInfluence, flowRipples)');
+    expect(fragment).toContain('let riseAboveReceivingWater = input.worldPosition.y - SEA_LEVEL');
+    expect(fragment).toContain('smoothstep(0.0, 0.90, riseAboveReceivingWater)');
     expect(waterwayShader).toContain('let flow = normalize(input.flow');
     expect(waterwayShader).toContain('let visualRiver = input.kind > 0.1 && input.kind < 0.5');
     expect(waterwayShader).toContain('visualRiverAt(mapUv)');
     expect(waterwayShader).toContain('fwidth(visualSignal)');
     expect(waterwayShader).toContain('if (visualSignal < 0.24) { discard; }');
     expect(waterwayShader).toContain('smoothstep(0.24, 0.52, visualSignal + visualAntialias * 0.5)');
-    expect(waterwayShader).toContain('let swell = sin(alongFlow * 0.032');
-    expect(fragment).not.toContain('brokenStreak');
     expect(waterwayShader).toContain('let canal = input.kind > 0.5');
-    expect(waterwayShader).toContain('let coastShallow = vec3f(0.12, 0.48, 0.52)');
-    expect(waterwayShader).toContain('let coastDeep = vec3f(0.025, 0.16, 0.255)');
-    expect(waterwayShader).toContain('normalize(cross(screenDy, screenDx))');
     expect(waterwayShader).toContain('!canal && uniforms.interaction.w > 0.5');
     expect(waterwayShader).toContain('leftCountry.a > 0.0 && rightCountry.a > 0.0');
     expect(waterwayShader).toContain('let dashVisible = fract(input.waterUv.x) < 0.54');
-    expect(terrainShader).toContain('let riverField = navigation.ba');
     expect(terrainShader).toContain('debugMode == 6u');
     expect(terrainShader).toContain('debugMode == 9u');
     expect(lineShader).toContain('lineParams.mode == 2u');
@@ -318,7 +306,7 @@ describe('WGSL programs', () => {
       { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d-array' } },
       { binding: 5, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
       { binding: 6, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
-      { binding: 7, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+      { binding: 7, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
       { binding: 8, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
       { binding: 9, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d-array' } },
       { binding: 10, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },

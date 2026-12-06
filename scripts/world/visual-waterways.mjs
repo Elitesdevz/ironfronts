@@ -3,7 +3,7 @@ import { clamp, smoothstep, wrap } from './raster.mjs';
 
 export const VISUAL_WATERWAY_KIND = 0.25;
 export const VISUAL_WATERWAY_THRESHOLD = 0.45;
-const WATER_SURFACE_LIFT = 0.14;
+const LEGACY_SURFACE_LIFT = 0.14;
 const VISUAL_MESH_SUBDIVISIONS = 2;
 
 function isActive(mask, index) {
@@ -52,8 +52,7 @@ function maximumNeighborGrade(records, slotByIndex, width, height, pixelWidth, p
   return maximum;
 }
 
-export function solveVisualWaterwayHeights({ visualMask, width, height, worldWidth, worldHeight, heights, heightWidth, heightHeight }) {
-  const started = performance.now();
+function collectVisualSamples({ visualMask, width, height, worldWidth, worldHeight, levelAt }) {
   const pixelWidth = worldWidth / width;
   const pixelHeight = worldHeight / height;
   const records = [];
@@ -66,9 +65,7 @@ export function solveVisualWaterwayHeights({ visualMask, width, height, worldWid
       const index = y * width + x;
       if (!isActive(visualMask, index)) continue;
       const [worldX, worldZ] = worldCenter(x, y, width, height, worldWidth, worldHeight);
-      const waterHeight = sampleHeight(
-        heights, heightWidth, heightHeight, worldWidth, worldHeight, worldX, worldZ,
-      ) + WATER_SURFACE_LIFT;
+      const waterHeight = levelAt(worldX, worldZ);
       slotByIndex.set(index, records.length);
       records.push({ index, x, y, height: waterHeight });
       minimumHeight = Math.min(minimumHeight, waterHeight);
@@ -76,21 +73,12 @@ export function solveVisualWaterwayHeights({ visualMask, width, height, worldWid
     }
   }
 
-  minimumHeight = Infinity;
-  maximumHeight = -Infinity;
-  for (const record of records) {
-    minimumHeight = Math.min(minimumHeight, record.height);
-    maximumHeight = Math.max(maximumHeight, record.height);
-  }
   return {
-    records,
     slotByIndex,
     report: {
       activePixels: records.length,
       heightRange: records.length ? [minimumHeight, maximumHeight] : [0, 0],
       maximumLocalGrade: maximumNeighborGrade(records, slotByIndex, width, height, pixelWidth, pixelHeight),
-      heightMethod: 'direct terrain sample plus constant lift',
-      buildMilliseconds: performance.now() - started,
     },
   };
 }
@@ -136,10 +124,14 @@ function sortIndicesByChunk(indices, batches, chunksX, chunksY) {
   return { indices: sorted, ranges };
 }
 
-export function buildVisualWaterways({ visualMask, provinceIds, width, height, worldWidth, worldHeight, heights, heightWidth, heightHeight, chunksX = 32, chunksY = 16 }) {
+export function buildVisualWaterways({
+  visualMask, width, height, worldWidth, worldHeight, levelAt, heights, heightWidth, heightHeight, chunksX = 32, chunksY = 16,
+}) {
   const started = performance.now();
-  const solved = solveVisualWaterwayHeights({ visualMask, provinceIds, width, height, worldWidth, worldHeight, heights, heightWidth, heightHeight });
-  const { slotByIndex } = solved;
+  const surfaceLevel = levelAt ?? ((x, z) =>
+    sampleHeight(heights, heightWidth, heightHeight, worldWidth, worldHeight, x, z) + LEGACY_SURFACE_LIFT);
+  const visual = collectVisualSamples({ visualMask, width, height, worldWidth, worldHeight, levelAt: surfaceLevel });
+  const { slotByIndex } = visual;
   const pixelWidth = worldWidth / width;
   const pixelHeight = worldHeight / height;
   const vertices = [];
@@ -165,8 +157,6 @@ export function buildVisualWaterways({ visualMask, provinceIds, width, height, w
       const z1 = (record.y + 1) / height * worldHeight;
       const cx = (x0 + x1) * 0.5;
       const cz = (z0 + z1) * 0.5;
-      const flow = principalFlow(record, slotByIndex, width, height, pixelWidth, pixelHeight);
-      const speed = 0.46 + 0.08 * Math.sin(record.index * 0.017);
       const grid = [];
       for (let sy = 0; sy <= VISUAL_MESH_SUBDIVISIONS; sy += 1) {
         const row = [];
@@ -175,9 +165,16 @@ export function buildVisualWaterways({ visualMask, provinceIds, width, height, w
           const x = x0 + (x1 - x0) * u, z = z0 + (z1 - z0) * v;
           const signal = sampleMask(visualMask, width, height, record.x + u, record.y + v);
           const edgeFactor = Math.max(0.02, 1 - smoothstep(VISUAL_WATERWAY_THRESHOLD, 0.82, signal));
-          row.push(addVertex([x, sampleHeight(
-            heights, heightWidth, heightHeight, worldWidth, worldHeight, x, z,
-          ) + WATER_SURFACE_LIFT, z], [x / 24, z / 24], edgeFactor, flow, speed * (0.48 + signal * 0.52)));
+          // Evaluate attributes at the shared corner, so neighbouring cells
+          // have the same normal animation along their common edge.
+          const flowOrigin = { x: Math.floor(record.x + u), y: Math.floor(record.y + v) };
+          const flow = principalFlow(flowOrigin, slotByIndex, width, height, pixelWidth, pixelHeight);
+          if (levelAt && levelAt(x + flow[0] * 2, z + flow[1] * 2) > levelAt(x - flow[0] * 2, z - flow[1] * 2)) {
+            flow[0] = -flow[0];
+            flow[1] = -flow[1];
+          }
+          const speed = (0.46 + 0.05 * Math.sin(x * 0.017 + z * 0.013)) * (0.48 + signal * 0.52);
+          row.push(addVertex([x, surfaceLevel(x, z), z], [x / 24, z / 24], edgeFactor, flow, speed));
         }
         grid.push(row);
       }
@@ -199,12 +196,13 @@ export function buildVisualWaterways({ visualMask, provinceIds, width, height, w
     indices: sorted.indices,
     chunkRanges: sorted.ranges,
     report: {
-      ...solved.report,
-      surface: 'terrain-aware explicit visual-river mesh',
+      ...visual.report,
+      surface: levelAt ? 'graded visual-river mesh' : 'terrain-aware explicit visual-river mesh',
+      heightMethod: levelAt ? 'shared graded river profile' : 'direct terrain sample plus constant lift',
       kind: VISUAL_WATERWAY_KIND,
       meshSubdivisions: VISUAL_MESH_SUBDIVISIONS,
       maximumSampleSpacing: Math.max(pixelWidth, pixelHeight) / VISUAL_MESH_SUBDIVISIONS,
-      surfaceLift: WATER_SURFACE_LIFT,
+      ...(!levelAt && { surfaceLift: LEGACY_SURFACE_LIFT }),
       supportCells,
       triangles: sorted.indices.length / 3,
       totalBuildMilliseconds: performance.now() - started,

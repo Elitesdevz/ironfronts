@@ -10,17 +10,11 @@ export function createSceneGeometry(device: GPUDevice, manifest: WorldManifest, 
     roadVertexBuffer, roadIndexBuffer, hiddenConnectionVertexBuffer, hiddenConnectionIndexBuffer,
     waterwayVertexBuffer, waterwayIndexBuffer,
   } = buffers;
-  const terrainMeshes = [manifest.terrain.gridResolution, 33, 17, 9]
+  const terrainMeshes = [manifest.terrain.gridResolution, 33, 17, 9, 97]
     .map((resolution) => createTerrainMesh(device, resolution, true));
   const polarCapMesh = createTerrainMesh(device, 65);
-  // Water MUST tessellate identically to terrain at every LOD. Both passes
-  // key off the same per-chunk `draw.lod` and decide coast coverage from
-  // landAt(interpolated mapUv); when the water grid was coarser (was
-  // [33,25,17,9] vs terrain's [49,33,17,9]) the 0.5 coast contour landed on a
-  // different polyline in each pass, so at a fine LOD (Ultra) a shoreline
-  // fragment could be discarded by BOTH — the black rectangles. Matching the
-  // resolutions makes landAt(mapUv) per-pixel identical, so the
-  // terrain `<= 0.5` / water `> 0.5` split covers every fragment exactly once.
+  // The finest coastal terrain grid uses the usual close-up water mesh.
+  // Depth testing draws the waterline where the surfaces meet.
   const waterMeshes = [manifest.terrain.gridResolution, 33, 17, 9]
     .map((resolution) => createTerrainMesh(device, resolution));
   const roadMesh = uploadIndexedMesh(device, 'terrain roads', roadVertexBuffer, roadIndexBuffer, manifest.buffers.roadIndices.count);

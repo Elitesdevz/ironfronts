@@ -135,7 +135,7 @@ fn landModelVertex(
   ));
   let centerXZ = mix(model.a.xy, model.d.xy, legTravel) + vec2f(copyOffset, 0.0);
   var ground = heightAt(centerXZ / uniforms.map.xy);
-  if(ship){ground=.35+oceanWaveHeight(centerXZ,1.0-bankAt(centerXZ/uniforms.map.xy));}
+  if(ship){ground=SEA_LEVEL+oceanWaveHeight(centerXZ,1.0-bankAt(centerXZ/uniforms.map.xy));}
   let worldPosition = vec3f(centerXZ.x + rotated.x, ground + rotated.y + 0.12, centerXZ.y + rotated.z);
   var output: LandOut;
   output.position = uniforms.viewProjection * vec4f(worldPosition, 1.0);

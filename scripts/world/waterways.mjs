@@ -1,11 +1,12 @@
 import { clamp, sampleHeight, unwrapNear, wrap } from '../infrastructure/common.mjs';
+import { SEA_LEVEL } from './river-profiles.mjs';
 import { collectWaterwayEdges, isCanal, isRiver, nodeName } from './waterway-selection.mjs';
 
 // The terrain grid is intentionally much coarser than roads and waterways.
 // Sub-unit sampling keeps the channel mask and terrain-draped surface aligned.
 const SAMPLE_SPACING = 0.6;
-const OPEN_WATER_HEIGHT = 0.42;
-const WATER_SURFACE_LIFT = 0.14;
+const LEGACY_OPEN_WATER_HEIGHT = 0.42;
+const LEGACY_SURFACE_LIFT = 0.14;
 const MOVEMENT_CROSS_SECTION_SAMPLES = 5;
 const NODE_CAP_SEGMENTS = 24;
 const MINIMUM_RIVER_HALF_WIDTH = 5.5;
@@ -17,23 +18,17 @@ function pointId(provinceIds, idWidth, idHeight, worldWidth, worldHeight, x, z) 
   return provinceIds[pz * idWidth + px];
 }
 
-function drapedHeight(context, x, z, lift = WATER_SURFACE_LIFT) {
-  const terrain = sampleHeight(context.heights, context.heightWidth, context.heightHeight,
-    context.worldWidth, context.worldHeight, x, z);
-  return terrain > 0.04 ? terrain + lift : OPEN_WATER_HEIGHT;
+function legacyLevelAt(heights, heightWidth, heightHeight, worldWidth, worldHeight, x, z, center = false) {
+  const ground = sampleHeight(heights, heightWidth, heightHeight, worldWidth, worldHeight, x, z);
+  return ground > 0.04 ? ground + LEGACY_SURFACE_LIFT + (center ? 0.015 : 0) : LEGACY_OPEN_WATER_HEIGHT;
 }
 
-function scanBank({ provinceIds, idWidth, idHeight, heights, heightWidth, heightHeight, worldWidth, worldHeight }, x, z, nx, nz, sign) {
+function scanBank({ provinceIds, idWidth, idHeight, worldWidth, worldHeight }, x, z, nx, nz, sign) {
   for (let distance = 0.7; distance <= 28; distance += 0.7) {
     const sx = x + nx * distance * sign;
     const sz = z + nz * distance * sign;
     if (pointId(provinceIds, idWidth, idHeight, worldWidth, worldHeight, sx, sz) === 0) continue;
-    const inlandX = sx + nx * sign * 1.1;
-    const inlandZ = sz + nz * sign * 1.1;
-    return {
-      distance,
-      height: sampleHeight(heights, heightWidth, heightHeight, worldWidth, worldHeight, inlandX, inlandZ),
-    };
+    return distance;
   }
   return null;
 }
@@ -49,21 +44,20 @@ function crossSection(context, x, z, dx, dz, kind) {
   // scans still allow major channels to widen naturally.
   const minimum = kind === 1 ? MINIMUM_CANAL_HALF_WIDTH : MINIMUM_RIVER_HALF_WIDTH;
   const maximum = kind === 1 ? 7.5 : 10.5;
-  const left = clamp((leftBank?.distance ?? minimum) + 0.55, minimum, maximum);
-  const right = clamp((rightBank?.distance ?? minimum) + 0.55, minimum, maximum);
-  const waterHeight = drapedHeight(context, x, z);
-  return { nx, nz, left, right, waterHeight, banked: Boolean(leftBank && rightBank) };
+  const left = clamp((leftBank ?? minimum) + 0.55, minimum, maximum);
+  const right = clamp((rightBank ?? minimum) + 0.55, minimum, maximum);
+  return { nx, nz, left, right, banked: Boolean(leftBank && rightBank) };
 }
 
 function makeNodeSurface(context, node, incidentEdges, nodes, kind) {
-  if (!isRiver(node) && !isCanal(node)) return { y: OPEN_WATER_HEIGHT, radius: kind === 1 ? 4.2 : 3.5 };
+  if (!isRiver(node) && !isCanal(node)) return { y: context.openWaterLevel, radius: kind === 1 ? 4.2 : 3.5 };
   const sections = [];
   for (const edge of incidentEdges) {
     const other = nodes[edge.node_a === node.node_id ? edge.node_b : edge.node_a];
     const otherX = unwrapNear(other.x, node.x, context.worldWidth);
     sections.push(crossSection(context, node.x, node.y, otherX - node.x, other.y - node.y, kind));
   }
-  const y = drapedHeight(context, node.x, node.y);
+  const y = context.levelAt(node.x, node.y);
   const radius = sections.length ? Math.max(...sections.flatMap((section) => [section.left, section.right])) : kind === 1 ? 3.2 : 2.2;
   return { y, radius };
 }
@@ -140,11 +134,14 @@ function sortIndicesByChunk(indices, batches, chunksX, chunksY) {
 }
 
 export function buildWaterways({
-  networkData, connectionData, provinceIds, idWidth, idHeight, heights, heightWidth, heightHeight,
-  worldWidth, worldHeight, chunksX = 32, chunksY = 16,
+  networkData, connectionData, provinceIds, idWidth, idHeight, worldWidth, worldHeight, heights, heightWidth, heightHeight,
+  levelAt, chunksX = 32, chunksY = 16,
 }) {
   const started = performance.now();
-  const context = { provinceIds, idWidth, idHeight, heights, heightWidth, heightHeight, worldWidth, worldHeight };
+  const surfaceLevel = levelAt ?? ((x, z, center) =>
+    legacyLevelAt(heights, heightWidth, heightHeight, worldWidth, worldHeight, x, z, center));
+  const openWaterLevel = levelAt ? SEA_LEVEL : LEGACY_OPEN_WATER_HEIGHT;
+  const context = { provinceIds, idWidth, idHeight, worldWidth, worldHeight, levelAt: surfaceLevel, openWaterLevel };
   const nodes = networkData.nodes;
   const edges = collectWaterwayEdges(networkData, connectionData);
   const incident = new Map();
@@ -255,7 +252,7 @@ export function buildWaterways({
     }
     for (let index = 0; index < samples.length; index += 1) {
       const { x, z, t, section } = samples[index];
-      const y = drapedHeight(context, x, z);
+      const y = surfaceLevel(x, z);
       const directionLength = Math.max(0.001, Math.hypot(dx, dz));
       const downhillSign = aSurface.y >= bSurface.y ? 1 : -1;
       const flow = [dx / directionLength * downhillSign, dz / directionLength * downhillSign];
@@ -276,7 +273,7 @@ export function buildWaterways({
         [right, rightZ, 1, 1, 0.32],
       ];
       rings.push(across.map(([sampleX, sampleZ, acrossUv, edgeFactor, speedFactor]) => addVertex(
-        [sampleX, drapedHeight(context, sampleX, sampleZ, acrossUv === 0.5 ? WATER_SURFACE_LIFT + 0.015 : WATER_SURFACE_LIFT), sampleZ],
+        [sampleX, surfaceLevel(sampleX, sampleZ, acrossUv === 0.5), sampleZ],
         [length * t / 24, acrossUv], edgeFactor, edge.kind, flow, speed * speedFactor,
       )));
       const openWaterTail = pointId(provinceIds, idWidth, idHeight, worldWidth, worldHeight, x, z) === 0 && !section.banked;
@@ -316,7 +313,7 @@ export function buildWaterways({
     const other = nodes[firstEdge.node_a === nodeId ? firstEdge.node_b : firstEdge.node_a];
     const flowLength = Math.max(0.001, Math.hypot(unwrapNear(other.x, node.x, worldWidth) - node.x, other.y - node.y));
     const flow = [(unwrapNear(other.x, node.x, worldWidth) - node.x) / flowLength, (other.y - node.y) / flowLength];
-    const center = addVertex([node.x, drapedHeight(context, node.x, node.y, WATER_SURFACE_LIFT + 0.015), node.y],
+    const center = addVertex([node.x, surfaceLevel(node.x, node.y, true), node.y],
       [0, 0.5], 0, kind, flow, kind === 1 ? 0.3 : 0.58);
     const ring = [];
     const capSegments = NODE_CAP_SEGMENTS;
@@ -324,7 +321,7 @@ export function buildWaterways({
       const angle = step / capSegments * Math.PI * 2;
       const ringX = node.x + Math.cos(angle) * surface.radius;
       const ringZ = node.y + Math.sin(angle) * surface.radius;
-      ring.push(addVertex([ringX, drapedHeight(context, ringX, ringZ), ringZ],
+      ring.push(addVertex([ringX, surfaceLevel(ringX, ringZ), ringZ],
         [0, step / capSegments], 1, kind, flow, kind === 1 ? 0.18 : 0.24));
     }
     for (let step = 0; step < capSegments; step += 1) indices.push(center, ring[step], ring[(step + 1) % capSegments]);
@@ -349,13 +346,12 @@ export function buildWaterways({
     source: 'material/movement network sea_point graph',
     animatedSurface: true,
     animation: 'simple-flow-aligned-shimmer',
-    terrainTreatment: 'shallow lower-only channel with guarded inner terrain clip and independently draped surface vertices',
+    terrainTreatment: levelAt ? 'shared graded surface over continuous river beds'
+      : 'shallow lower-only channel with guarded inner terrain clip and independently draped surface vertices',
     sampleSpacing: SAMPLE_SPACING,
     crossSectionSamples: MOVEMENT_CROSS_SECTION_SAMPLES,
     nodeCapSegments: NODE_CAP_SEGMENTS,
-    surfaceLift: WATER_SURFACE_LIFT,
-    terrainClipMask: true,
-    terrainOverlayMask: true,
+    ...(!levelAt && { surfaceLift: LEGACY_SURFACE_LIFT, terrainClipMask: true, terrainOverlayMask: true }),
     riverSystems: [...new Set(riverNodes.map(nodeName))].sort(),
     riverSourcePoints: riverNodes.length,
     riverSegments: riverEdges.length,

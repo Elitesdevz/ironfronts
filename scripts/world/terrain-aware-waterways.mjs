@@ -39,7 +39,6 @@ export function buildTerrainAwareWaterways({ visualMask, ...movementArgs }) {
   const movement = buildMovementWaterways(movementArgs);
   const visual = buildVisualWaterways({
     visualMask,
-    provinceIds: movementArgs.provinceIds,
     width: movementArgs.idWidth,
     height: movementArgs.idHeight,
     worldWidth: movementArgs.worldWidth,
@@ -47,6 +46,7 @@ export function buildTerrainAwareWaterways({ visualMask, ...movementArgs }) {
     heights: movementArgs.heights,
     heightWidth: movementArgs.heightWidth,
     heightHeight: movementArgs.heightHeight,
+    levelAt: movementArgs.levelAt,
   });
   preserveVisualVertexSemantics(visual);
   const vertices = new Float32Array(movement.vertices.length + visual.vertices.length);
@@ -60,7 +60,7 @@ export function buildTerrainAwareWaterways({ visualMask, ...movementArgs }) {
     chunkRanges: merged.ranges,
     report: {
       ...movement.report,
-      surfaceDraping: 'independent terrain sample per vertex',
+      ...(!movementArgs.levelAt && { surfaceDraping: 'independent terrain sample per vertex' }),
       visualSurface: visual.report,
     },
     stats: {

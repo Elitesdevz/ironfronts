@@ -6,7 +6,7 @@ interface Manifest {
   world: { width: number; height: number; wrapX: boolean };
   fields: Record<string, { url: string; width: number; height: number; format: string; mipLevelCount?: number }>;
   buffers: Record<string, { url: string; count: number; stride: number }>;
-  terrain: { maxHeight: number };
+  terrain: { maxHeight: number; shorelineChunks?: number[] };
   infrastructureChunks: {
     roads: Array<{ firstIndex: number; indexCount: number }>;
     hiddenConnections: Array<{ firstIndex: number; indexCount: number }>;
@@ -145,7 +145,7 @@ describe('generated v13 world package', () => {
     }
   });
 
-  it('reconstructs the authoritative river graph and both static ocean-water canals', async () => {
+  it('preserves the campaign river graph and both static ocean-water canals', async () => {
     const data = await manifest();
     const [vertexBytes, indexBytes, networkBytes, maskBytes, provinceIdBytes, heightBytes, nodeBytes, reportBytes] = await Promise.all([
       readFile('public/world/waterway-vertices.f32'), readFile('public/world/waterway-indices.u32'),
@@ -278,6 +278,49 @@ describe('generated v13 world package', () => {
     expect(data.infrastructureChunks.waterways).toHaveLength(512);
     expect(data.infrastructureChunks.waterways.reduce((sum, range) => sum + range.indexCount, 0)).toBe(indices.length);
     expect(data.counts.waterwayTriangles).toBeLessThan(700_000);
+  });
+
+  it('compiles a graded water scene alongside the campaign contract', async () => {
+    const root = 'public/world/hydrology/';
+    const [campaign, scene, report, vertices, indices] = await Promise.all([
+      manifest(),
+      readFile(root + 'world.json', 'utf8').then((json) => JSON.parse(json) as Manifest),
+      readFile(root + 'world-generation-report.json', 'utf8').then((json) => JSON.parse(json)),
+      readFile(root + 'waterway-vertices.f32').then(viewF32),
+      readFile(root + 'waterway-indices.u32').then(viewU32),
+    ]);
+
+    expect(scene.provinces).toEqual(campaign.provinces);
+    for (const key of ['riverSystems', 'riverSegments', 'canalSegments', 'logicalRoads']) {
+      expect(scene.counts[key]).toBe(campaign.counts[key]);
+    }
+    expect(scene.terrain.shorelineChunks).toHaveLength(512);
+    expect(scene.terrain.shorelineChunks).toContain(1);
+    expect(scene.terrain.shorelineChunks).toContain(0);
+    expect(report.visualRivers.openWaterComponents).toBeGreaterThan(0);
+    const profiles = report.topography.riverProfiles;
+    expect(profiles.outlets).toBeGreaterThan(0);
+    expect(profiles.closedComponents).toBeGreaterThan(0);
+    expect(profiles.maximumDrainageGrade).toBeLessThanOrEqual(profiles.gradeLimit + 0.00001);
+    expect(profiles.reliefFollowingSamples).toBeGreaterThan(0);
+    const beds = report.topography.riverCarving;
+    expect(beds.adjustedCells).toBeGreaterThan(0);
+    expect(beds.maximumCut).toBeLessThanOrEqual(beds.cutLimit + 0.00001);
+    expect(vertices.length).toBe(scene.buffers.waterwayVertices.count * 10);
+    expect(indices.length).toBe(scene.buffers.waterwayIndices.count);
+    expect(scene.infrastructureChunks.waterways.reduce((sum, range) => sum + range.indexCount, 0)).toBe(indices.length);
+    let receivingLevel = 0;
+    let higherWater = 0;
+    for (let offset = 1; offset < vertices.length; offset += 10) {
+      const elevation = vertices[offset];
+      if (Math.abs(elevation - profiles.seaLevel) < 0.00001) receivingLevel += 1;
+      if (elevation > profiles.seaLevel + 0.9) higherWater += 1;
+      if (!Number.isFinite(elevation) || elevation < profiles.seaLevel - 0.00001) {
+        throw new Error(`Invalid water elevation ${elevation} at vertex ${(offset - 1) / 10}`);
+      }
+    }
+    expect(receivingLevel).toBeGreaterThan(0);
+    expect(higherWater).toBeGreaterThan(0);
   });
 
   it('emits finite capped topography without terrain-class spikes', async () => {
