@@ -1,4 +1,4 @@
-# Border topology notes
+# World at War border topology
 
 `bn` and `bt` are aligned to the vertices of each province's main `b` polygon.
 

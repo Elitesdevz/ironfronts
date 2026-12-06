@@ -6,14 +6,9 @@ The client is a Vite application with two HTML entries: `login.html` and the mai
 
 - A current browser with Canvas 2D. WebGPU is optional and enables the 3D map.
 - Client, auth server, and game server configured with matching origins/endpoints
-- A built `public/world` package
+- A generated package for the campaign being played
 
-```sh
-npm run build:world
-npm run game:dev
-npm run auth:dev
-npm run dev
-```
+Follow the [development setup](../development.md#local-process-order) to run the client and both campaigns locally.
 
 The only client environment variable is:
 
@@ -37,15 +32,12 @@ The main entry checks the session before mounting the menu. An unauthenticated b
 
 The renderer modules, device negotiation, and world assets are deferred until the player begins/continues an operation. Launch performs:
 
-1. Claim the selected country if the account has no assignment.
-2. Switch music to the opening state.
-3. Verify `navigator.gpu`.
-4. Request a game ticket and open/authenticate the gameplay WebSocket.
-5. Receive the world descriptor and authoritative baseline.
-6. Set the world asset base URL announced by the server.
-7. Dynamically import and initialize `WorldRenderer`.
-8. Adapt the connection to `RemoteGameSession` and mount the HUD.
-9. Focus the authoritative start camera and upload visible armies/resources.
+1. Claim the selected country if the account has no seat in that campaign.
+2. Start the opening music asynchronously.
+3. Request a game ticket and authenticate the gameplay WebSocket.
+4. Receive the world descriptor and filtered baseline.
+5. Configure the declared package URL and initialize `WorldRenderer`.
+6. Mount the authoritative session adapter and HUD, then focus the start camera.
 
 If WebGPU is unavailable or fails to initialize, campaign launch continues with Canvas 2D. If the alternate renderer or the world package fails to load, the loader offers Retry and Return to Command.
 
@@ -65,7 +57,7 @@ It exposes session, login, register, logout, lobby, join, and game-connect opera
 `GameConnection` owns the WebSocket and exact authoritative replica.
 
 - Obtains a fresh connection descriptor/ticket from the auth server.
-- Requires protocol version 6.
+- Requires protocol v10.
 - Opens the socket and authenticates immediately.
 - Times initial connection out after 10 seconds.
 - Runtime-validates every server message.
@@ -77,11 +69,11 @@ It exposes session, login, register, logout, lobby, join, and game-connect opera
 - On an established connection loss, retries after one second; failed reconnect attempts retry every 2.5 seconds.
 - Settles every pending command as failed when a socket closes.
 
-Reconnection obtains a new single-use ticket and receives a current baseline. Client command IDs combine current time and a per-instance sequence; the server provides process-local deduplication.
+Reconnection obtains a new single-use ticket and receives a current baseline. Client command IDs are UUIDs; the server provides process-local deduplication.
 
 ## Replica and pending commands
 
-`replica-store.ts` applies projection deltas by cloning the previous projection, replacing top-level changed fields, upserting collection records, and deleting removals.
+`replica-store.ts` applies deltas with a new root object and copies only dictionaries with upserts or removals. Unchanged projections are shared and treated as read-only. Reconnect baselines replace the replica.
 
 `RemoteGameSession` gives the UI a session-shaped adapter over that replica. It provides ownership/province helpers, authoritative capabilities, catalogs, command methods, current clock, selection summaries, and event queues.
 
@@ -99,30 +91,23 @@ The UI has three layers:
 
 `src/app/bootstrap.ts` connects renderer callbacks, remote-session updates, UI state/actions, audio state, selection/targeting workflows, and teardown. The renderer is a presentation/cache layer; the UI reads projected state and sends commands through `RemoteGameSession`.
 
-The client refreshes civil clock display every 250 ms and HUD/marker projections every 400 ms. These are presentation cadences and do not advance gameplay.
+The client refreshes the visual clock every 250 ms and the HUD and map markers every 400 ms. A hidden tab suspends frame rendering and skips presentation refreshes while the game connection remains active. On return, the map and HUD catch up to the latest replica.
 
-### Army actions
+### Army and province panels
 
-The army panel supports Move, Attack, Retreat, Split, Stop, and Extract with contextual enablement. Targeting workflows consume map clicks:
+The army panel supports Move, Attack, Delay, Retreat, Split, Stop, Upgrade, and combat stances. Group selection draws each selected army's markers, active route, and visible queued waypoints. Supply, damage reports, and other per-army details remain specific to the armies that report them. [Army orders](../game-design/army-orders.md)
 
-- Move chooses a graph/land position.
-- Attack chooses a province or detected army; artillery-only forces select an in-range army.
-- Retreat chooses a projected legal exit.
-- Split first gathers per-type counts, then chooses a detachment destination.
+The province panel shows facilities, daily output, and separate active training and construction orders. The Train and Build workshop groups available projects, previews upcoming jobs, and offers a framed Queue action when a job is active. Each queue can hold eight entries including its active job. [Provincial economy](../game-design/campaign-pacing.md#provincial-economy)
 
-The client may reject obvious non-owned selections for feedback, but the game server always revalidates ownership and rules.
+### Map synchronization
 
-### Map and selection synchronization
-
-Authoritative province owners update renderer political textures incrementally. The client uploads fog-filtered resource nodes and army formations to GPU instance buffers. Province and army selection are mutually coordinated so the HUD does not show two active contexts.
-
-An army formation uses at most four 3D model slots. Visual categories are infantry, light armor, heavy armor, and artillery; each present category receives a slot before deterministic proportional allocation. One shared marker/health/selection treatment represents the army.
+Session presentation applies ownership patches alongside the movement interpolation that shows the capture. A fresh baseline or return from a hidden tab applies the current authoritative owners and cancels outstanding presentation timers. Army markers, routes, fog, and range indicators use the filtered projection. The renderer keeps province and army selection in the same map interaction flow.
 
 ## Clock and environment
 
 The HUD time and sunlight follow the visual clock, which defaults to the server's real time and timezone. The campaign day counter uses elapsed gameplay time, which advances at 50× by default. The client interpolates visual clock samples at 1×, corrects drift gradually, and freezes when the connection goes stale. Inspector changes to the visual clock apply immediately.
 
-The client freezes the renderer's independent demo time cycle and drives lighting from the interpolated server clock. Rain is currently a presentation/debug control rather than an authoritative gameplay system.
+The client freezes the renderer's independent demo time cycle and drives lighting from the interpolated server clock. The server publishes real-time weather and can persist an inspector weather override.
 
 ## Audio
 
@@ -130,13 +115,14 @@ The client freezes the renderer's independent demo time cycle and drives lightin
 
 Browser autoplay restrictions are handled by priming menu music/assets and retrying unlock on the first real pointer/keyboard interaction. UI sample failures fall back to generated oscillator/noise cues. Ambience includes wind, rain, and proximity-driven ocean. Thunder is a spatial HRTF proof of concept.
 
-`MusicDirector` is a state machine for menu, opening, peace, and war. It avoids a recent-history window of four tracks, waits a state-specific randomized gap between tracks, and tries remote official sources before local archive fallbacks.
+`MusicDirector` is a state machine for menu, opening, peace, and war. It avoids a recent-history window of four tracks, waits a state-specific randomized gap between tracks, and uses the music catalog for track sources.
 
 ## Preferences
 
 | Preference | Storage key | Notes |
 |---|---|---|
 | Graphics quality | `ironfronts:graphics-quality` | `low`, `medium`, `high` (default), or `ultra` |
+| Frame cap | `ironfronts:frame-rate-cap` | 30 FPS, 60 FPS (default), or uncapped |
 | Audio buses | `ironfronts.audio.v1` | JSON master/music/UI/ambience/effects levels |
 
 Storage reads/writes are guarded so privacy modes or unavailable local storage do not break startup.
@@ -145,19 +131,25 @@ Storage reads/writes are guarded so privacy modes or unavailable local storage d
 
 | Input | Action |
 |---|---|
-| Left drag / one-finger drag | Pan map |
-| Right drag | Orbit and tilt |
-| Mouse wheel | Cursor-anchored zoom |
-| Two-finger drag/pinch | Pan and zoom |
-| WASD / arrow keys | Pan relative to camera |
-| M with an army selected | Enter move targeting |
-| S with an army selected | Stop order |
-| Escape | Deselect army/cancel selection context |
+| Left-click / tap | Select an army or province, or target an armed command |
+| Shift + left-click | Toggle owned army selection. While Move or Attack is armed, queue an order instead. |
+| Right or middle drag | Pan with either renderer, including while targeting |
+| Left drag | Orbit and tilt in WebGPU, pan in Canvas 2D |
+| Alt + left drag | Rotate and tilt in Canvas 2D |
+| One-finger drag | Pan |
+| Wheel / Ctrl+wheel / pinch | Zoom around the pointer or gesture center |
+| Two-finger trackpad scroll | Pan |
+| WASD / arrow keys | Pan relative to the camera |
+| `+` / `-` | Zoom |
+| N | Arm a strategic strike when a warhead is ready |
+| Escape | Cancel targeting or close the active selection |
 
-Debug controls are available to the authenticated admin account on a deployment
+Use the command buttons for movement and attack.
+
+Debug controls are available to accounts with signed debug entitlement on a deployment
 with `IRONFRONTS_DEBUG_CONTROLS_ENABLED=true`.
 
-- Press **Ctrl+D**, then **E**, to toggle the World Inspector. The System menu also offers inspector access when available.
+- Press **Ctrl+D**, then **E**, to toggle the World Inspector. The System menu offers inspector access when available. It starts closed.
 - In the **World** tab, **Campaign Speed** offers **All 1×**, **All 50×**, and individual controls for the six gameplay systems. The chosen speeds apply to the live campaign for every player. Daylight, weather, periodic saves, and downtime catch-up use real time.
 - `[` and `]` cycle renderer debug views while it is open.
 - Inspector tabs cover world layers and graphs, the visual clock and
@@ -169,15 +161,7 @@ URL parameters and development mode do not grant debug access.
 
 On non-bfcache `pagehide`, the client stops music/audio, destroys UI, clears presentation timers/listeners, closes the game connection, and disposes renderer resources. A lost WebGPU device switches the running map to Canvas 2D while the gameplay connection stays open. Uncaptured GPU validation errors are reported to the console.
 
-## Current limitations
-
-- Canvas 2D presents a flat operations map with tactical counters and uses the same server projection and HUD.
-- The main orchestration file remains large and is a future refactor target.
-- Some debug controls represent renderer-local experimentation rather than server rules.
-- Optimistic queue entries use client timestamps only as temporary display IDs.
-- There is no offline mode; authentication, lobby, and game connection are required.
-
-See [Rendering](rendering.md) for GPU/world details and [Game-server protocol](../game-server/protocol.md) for the authoritative wire contract.
+The client requires an authenticated connection to play. The game server continues authoritative orders while the player is disconnected. For the renderer and wire contracts, see [Rendering](rendering.md) and [Gameplay protocol](../game-server/protocol.md).
 
 ## Responsive command UI regression check
 

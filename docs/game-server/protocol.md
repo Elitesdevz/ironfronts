@@ -1,17 +1,27 @@
 # Gameplay protocol v10
 
-The game server accepts WebSocket upgrades at `/v2/game`. Tickets and messages use protocol version 10. The server sends `hello`, a filtered `baseline`, and debug-capability state after authentication.
+## Authentication
 
-Clients send authenticated command envelopes with a unique command ID. Commands cover move, attack, retreat, split, stop, produce, build, research, rally, diplomacy, and strategic strikes. The server validates ownership and all game rules. A successful command is published before its acknowledgement; the acknowledgement carries the applied projection revision. Duplicate command IDs return the cached acknowledgement.
+The game server accepts WebSocket upgrades at `/v2/game` from the configured browser origin. Open the socket and send `authenticate` with protocol version 10 and a fresh ticket from the auth service. The game checks the campaign scope, ticket expiry, replay store, active account session, and authoritative seat. Successful authentication sends `hello` with capabilities and the world descriptor, then a filtered `baseline` and debug state. [Auth server](../auth-server/README.md)
 
-Market commands are `marketPlaceOrder` with side, resource, amount and price in hundredths of a fund, `marketFillOrder` with an order ID and amount, and `marketCancelOrder` with an order ID. The projection lists public offers with currently fillable quantities and includes the viewer’s own fills in `marketSummary`.
+## Commands
 
-Treaty offers use `proposeTreaty` with a target, an optional name, a minimum duration in real days, and separate `from` and `to` article lists. An optional `amendId` replaces an incoming pending offer with an edited counterproposal. `respondTreaty` accepts, rejects, withdraws, or cancels an offer by ID. The diplomacy projection exposes treaty history only to the two parties. The AI assessment supplies the acceptance score for the full set of articles in the composer.
+Send a `command` envelope with a unique `commandId` and payload. The connection supplies country identity. The server validates current ownership, diplomacy, visibility, and command-specific rules. Successful commands publish their effects before their `commandAck`, which carries the applied revision. Duplicate command IDs return the cached acknowledgement for that account. The client presents pending intent until it receives the applicable revision.
 
-The client treats commands as pending intent. It does not change factual projection fields. Pending intent clears once the acknowledged revision is installed. If the acknowledgement is lost or late, the client requests a baseline because the outcome is unknown.
+- Move and attack can set `enqueue: true`. The server validates additions before appending, and revalidates the target and route when an order starts. An order that goes stale can stop the queue. A neutral-route order can request explicit war confirmation.
+- `delayArmies` accepts army IDs paired with active order serials and a schedule. An `offset` supplies `waitMs`, an `arrival` supplies `arrivalEpochMs`, and `resume` clears an active wait. Group estimates share one authoritative time. Private wait and travel data are projected only to the owner.
+- `cancelProvinceOrder` identifies the province, training or construction queue, and order ID. The ID guards against acting on an order that already finished or moved.
+- `marketPlaceOrder` supplies a side, resource, amount, and price in hundredths of a fund. `marketFillOrder` takes an order ID and amount. `marketCancelOrder` takes an order ID. The projection lists public offers with fillable quantities and includes the viewer's fills in `marketSummary`.
+- `proposeTreaty` supplies a target, optional name, minimum duration in real days, and separate `from` and `to` articles. An optional `amendId` counteroffers an incoming pending treaty. `respondTreaty` accepts, rejects, withdraws, or cancels by ID. The two parties receive their treaty history. Public diplomatic colors and effective relations use the corresponding projected relationship data.
 
-Each delta names `fromRevision` and `revision`. A gap, duplicate, or reversal triggers one resync request and a five-second resync deadline. Baselines replace the replica and increment a presentation generation. Heartbeats detect stale sockets; reconnect performs a new ticket exchange and baseline. A different world identity makes the session incompatible and requires returning to command.
+The complete command list and validation rules are in [the client message schema](../../packages/protocol/src/client-messages.ts).
 
-Nested server messages are validated with concrete schemas, including projected armies, naval states, queues, diplomacy, capabilities, timeline data, catalogs, world hashes, deltas, and kind-specific events. Events have monotonic IDs and required ownership/location fields where applicable. The publisher keeps a bounded per-country backlog until every current recipient accepts delivery. Clients deduplicate IDs.
+## Baselines, deltas, and reconnects
 
-The gateway rejects payloads above 32 KiB and closes a connection with code 1013 once queued socket data exceeds 2 MB. Debug clock, simulation speed, movement speed, time-of-day, and weather messages are ignored unless the server explicitly enables development controls.
+A delta names its `fromRevision` and `revision`. The client applies changes only from its installed revision. A revision mismatch or an acknowledgement timeout can trigger one resync request. The client gives the resync five seconds, then reconnects if needed. Reconnection obtains a fresh ticket and current baseline. A different world identity requires a new campaign launch.
+
+Nested messages validate concrete projections, catalogs, timeline, routes, market entries, treaties, and events. Events have monotonic IDs and carry the applicable ownership and location fields. The publisher keeps bounded per-country event backlogs, and the client deduplicates delivered IDs. [Server message schema](../../packages/protocol/src/server-schema.ts)
+
+## Connection limits
+
+The gateway caps WebSocket message size at 32 KiB. It applies per-socket inbound and resync limits and caps concurrent connections per account. Persistent send backpressure closes the socket with code 1013. Debug operations require the deployment gate and the authenticated account entitlement. [Configuration and operations](operations.md)

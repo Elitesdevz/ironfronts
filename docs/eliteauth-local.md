@@ -1,4 +1,4 @@
-# Local EliteAuth pilot
+# EliteAuth migration and rollback
 
 The auth service imports the prior `AUTH_DATABASE_PATH` as a read-only SQLite
 snapshot. The target uses the same path with the suffix `.eliteauth`. The
@@ -35,7 +35,7 @@ Run `npm ci && npm run build` for a public build that generates both
 campaign packages. Run `npm run build:frontend` when both maps have already
 been generated from the same source.
 
-Run `npm run build:backend` and `npm run qa:eliteauth` after installing
+With both maps generated, run `npm run build:backend` and `npm run qa:eliteauth` after installing
 and attaching the locked private package in a private checkout.
 
 Follow the [private backend install guide](private-backend-install.md)

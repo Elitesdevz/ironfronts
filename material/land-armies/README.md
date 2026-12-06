@@ -1,14 +1,10 @@
-# Original army and transport assets
+# Army, fleet, and transport models
 
-Eleven original Blender-authored families cover every playable troop, warship and convoy.
-Infantry, engineers and militia have separate field equipment and silhouettes; light and medium tanks use distinct geometry.
-Battleships carry heavy turrets, destroyers carry sonar and depth charges, and submarines have a pressure hull, dive planes and periscopes.
-Geometry, rigs, motion, material pixels and effect flipbooks come from the project's own Python sources.
+Ten model families cover the playable land forces, fleets, and transport convoys. The counts below are from the built LODs.
 
 | Family | Close triangles | Middle triangles | Distant triangles |
 | --- | ---: | ---: | ---: |
 | infantry | 37,832 | 15,888 | 5,294 |
-| engineer | 40,564 | 17,036 | 5,673 |
 | militia | 36,992 | 15,536 | 5,178 |
 | armored-car | 23,572 | 9,900 | 3,252 |
 | light-tank | 40,460 | 16,992 | 5,384 |
@@ -36,13 +32,11 @@ The old infantry/tank npm commands now invoke this builder.
 The builder overwrites generated files, including `.blend` files. Preserve manual
 Blender edits separately or incorporate them into the builder before regenerating.
 Blender uses metres, Z up and -Y forward; exported glTF uses Y up and +Z forward.
-Land families use runtime scale 2. The 26-metre transport
-uses scale 0.72 to fit the strategic map without overwhelming coastal settlements.
+Land models apply the current troop-scale multiplier of 1.3 to their authored scale. Naval models use their authored scale.
 
 ## Runtime behavior
 
-All families, LOD geometry, baked animation palettes and shared textures load
-before play. The three 2048-square material maps share one GPU texture array
+WebGPU warms the model families and shared textures before play. Canvas 2D shows army counters. The three 2048-square material maps share one GPU texture array
 (about 64 MiB including mipmaps). LOD switches at camera distances 180 and 600;
 a 300,000-triangle budget per family reduces detail further in crowded views.
 Wrapped copies outside the camera view are culled.
@@ -64,8 +58,7 @@ Skeletal animation uses real elapsed time so slow frames cannot separate recoil
 from its scheduled particles. Effects upload every rendered frame. Visual firing is illustrative, not one
 projectile per simulation damage event, and uses only visible target positions.
 
-All ships reuse the material atlas and resident LOD pipeline. It rides sea level,
-with subtle roll/pitch/heave, an animated propeller and a wake only when moving.
+Ships reuse the material atlas and LOD pipeline. Hulls stay in water at coasts. They follow sea level with subtle roll, pitch, and heave, and add an animated propeller and wake while moving.
 Both hull and wake follow the rendered wave height.
 Ship visibility is tested at sea level, not against seabed elevation. The common
 clip contract includes inert combat clips; the unarmed transport does not fire.
@@ -75,7 +68,7 @@ instead of the former 42-unit clearance margin.
 
 ## Validation
 
-Run `npm run check` and `npm run build`. With the dev server on port 5173, run
+See [Development and QA](../../docs/development.md#test-layout) for automated checks and map builds. With the dev server on port 5173, run
 `npm run check:land-visuals` for an isolated WebGPU scene (no account or campaign
 changes). Set `IRONFRONTS_BROWSER` to override the Chrome executable.
 The fixture captures combat, movement, loss, zoom, 400-model scenes, infantry
@@ -85,4 +78,4 @@ Open `artifacts/land-armies/review.html` for the generated visual review.
 
 Artillery is represented by its gun and carriage; trees and cities use their existing assets.
 
-`node scripts/qa/naval-models-check.mjs` verifies all eleven families in an isolated WebGPU scene, captures the land and naval rosters, and fails on missing models or GPU errors. `node scripts/qa/army-upgrades-check.mjs` and `node scripts/qa/command-ui-check.mjs` verify the refit dialog and army panels at phone and desktop widths. On Linux, set `IRONFRONTS_BROWSER=/usr/bin/chromium`; in environments requiring it, set `IRONFRONTS_NO_SANDBOX=true`.
+`node scripts/qa/naval-models-check.mjs` verifies the current land and naval families in an isolated WebGPU scene, captures the land and naval rosters, and fails on missing models or GPU errors. `node scripts/qa/army-upgrades-check.mjs` and `node scripts/qa/command-ui-check.mjs` verify the refit dialog and army panels at phone and desktop widths. On Linux, set `IRONFRONTS_BROWSER=/usr/bin/chromium`; in environments requiring it, set `IRONFRONTS_NO_SANDBOX=true`.

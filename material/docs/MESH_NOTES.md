@@ -1,4 +1,4 @@
-# Triangulation / mesh notes
+# World at War source mesh
 
 The original static payload contains a precomputed province mesh under `triangulations`. It is retained untouched in `source/triangulations.original.json` and decoded into convenient files under `mesh/`.
 
@@ -15,4 +15,4 @@ The original static payload contains a precomputed province mesh under `triangul
 - `mapBounds`: overall mesh bounds, also decoded by precision
 - `provinceSizes`: min/max province dimensions, also decoded by precision
 
-No shaders, textures or other rendering assets are included. The mesh is retained because it is intrinsic precomputed map geometry.
+The runtime terrain grid and render buffers are generated separately. [World package](../../docs/world-generator/artifacts.md)

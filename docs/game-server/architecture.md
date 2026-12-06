@@ -24,17 +24,17 @@ Account credentials, login sessions, ticket issuance, and public lobby endpoints
 
 1. Resolve configuration from environment variables.
 2. Load the world manifest, sidecar metadata, and required binary fields.
-3. Build the authoritative `WorldData`, movement graph inputs, and generated resource-node inputs; hash every gameplay artifact and their sorted aggregate.
+3. Build the authoritative `WorldData`, movement graph inputs, and canonical roads and province metadata, then hash the declared gameplay artifacts and their sorted aggregate.
 4. Read `GAME_DATA_PATH` if it exists.
 5. Reject and archive the save when its format, runtime version, game ID, game version, or aggregate world identity differs.
-6. Restore `GameRuntime`, or initialize scenario `OP-1939-01` in campaign mode.
+6. Restore `GameRuntime`, or initialize the configured World at War or Europe at War scenario.
 7. Restore the civil clock's original start epoch when a compatible save exists.
 8. Write an initial snapshot for a fresh game.
 9. Attach internal HTTP and gameplay WebSocket handling to one Node HTTP server.
 10. Start simulation, projection publication, persistence, and clock-sync timers.
 11. Bind to `127.0.0.1` on `GAME_PORT`.
 
-Startup is intentionally fail-fast. Malformed world files, unreadable JSON, invalid persisted seats, and filesystem errors prevent the process from accepting players.
+Malformed world files, unreadable or malformed save data, and filesystem errors can prevent startup. If runtime restore rejects an otherwise readable save, the server archives it and initializes a fresh campaign.
 
 ## State ownership
 
@@ -54,12 +54,12 @@ No client-supplied composition, position, damage, resource total, relation, cool
 
 ## Projection and publication
 
-Every connected country receives its own projection. A projection contains public country/territory data, that country's private economy and queues, and only armies/resource nodes allowed by fog of war.
+Every connected country receives its own projection. A projection contains public country/territory data, that country's private economy and queues, and only armies and composition allowed by fog of war. Public market offers and the viewer’s own fill history are projected separately.
 
 At 250 ms intervals, the process:
 
 1. Drains queued domain events once into bounded per-country backlogs.
-2. Builds at most one current projection per connected country.
+2. Builds at most one projection for each connected country and debug access level.
 3. Diffs it against each connection's last successfully delivered projection.
 4. Sends state changes and event-only deltas with events filtered for that country.
 5. Advances connection and process revisions only after socket delivery accepts the message.
@@ -84,6 +84,6 @@ When adding behavior, put validation and mutation with the owning domain. Avoid 
 
 - Unit and building completion events go only to the owning country.
 - Combat events go only to the attacker and defender countries named by the event.
-- Capture events are public.
+- Capture notifications and province ownership are public.
 
 These event notifications are transient presentation aids. They are not persisted across process restart. The publisher holds up to 512 filtered events per country while no recipient is connected or a socket is under backpressure, and removes a batch only after every current recipient accepts it. Reconnect baselines remain the durable reconciliation source, and clients deduplicate event IDs.

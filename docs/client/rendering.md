@@ -8,10 +8,10 @@ Initialization reports staged progress and performs:
 
 1. Fetch and index `world.json`.
 2. Configure wrapped world/camera bounds and minimum terrain-clearing altitude.
-3. Request a high-performance adapter, then default/fallback adapters if needed.
+3. Request a WebGPU adapter using the launch preset. Low and Medium hint low power, High uses the browser default, and Ultra hints high performance. Use default and fallback adapters if needed.
 4. Request `timestamp-query` only when supported and create performance query buffers.
 5. Fetch required binary world fields/meshes/instances in parallel.
-6. Reconstruct CPU sampling fields and deterministic resource-node positions.
+6. Reconstruct CPU height and province sampling fields.
 7. Optionally fetch the lazy movement graph and province details for diagnostics/settlement clearance.
 8. Build mutable political caches from province ownership/country colors.
 9. Upload terrain, surface, normals, baked albedo, navigation, coast, province, and political textures.
@@ -26,9 +26,9 @@ The world descriptor comes from the authenticated game handshake. `configureWorl
 
 The client chooses Canvas 2D when the browser lacks WebGPU or when WebGPU device, canvas, or resource initialization fails. Add `?renderer=canvas2d` to the main page after sign-in to force it. The Renderer tab of the World Inspector shows the active backend.
 
-The fallback draws an orthographic relief map from the generated elevation, albedo, coast, and navigation fields. It loads the canonical road centerlines and draws province and country borders, waterways, towns, and NATO-style counters. WebGPU road and waterway meshes, materials, and unit models are skipped. The country label atlas and ownership, diplomatic color, fog contact, movement, and combat presentations use the same in-session data as the WebGPU view. Map modes, overlays, quality presets, frame rate caps, debug views, weather, and the civil clock are available in either backend.
+The fallback draws an orthographic relief map from the generated elevation, albedo, coast, and navigation fields. It draws canonical road centerlines, province and country borders, waterways, urban ground, and army counters. WebGPU road and waterway meshes, materials, and unit models are skipped. The country label atlas and ownership, diplomatic color, fog contact, movement, and combat presentations use the same in-session data as the WebGPU view. Map modes, overlays, quality presets, frame rate caps, debug views, weather, and the civil clock are available in either backend.
 
-Drag with the right or middle mouse button to pan. Left drag also pans in Canvas 2D, and Alt-left-drag rotates and tilts the map. Shift-click owned armies to add or remove them from the selection. Choose Move or Attack, then left-click a destination or target. While either order is armed, Shift-click queues a separate order for each eligible selected army. Right-drag can reposition the camera while the order is armed. The flat map can pick units by their on-screen counter. If an active WebGPU device is lost, the renderer changes to Canvas 2D in place and retains the camera target, campaign, and game connection.
+Map inputs and army commands share the same selection logic across renderers. If an active WebGPU device is lost, the renderer changes to Canvas 2D in place and retains the camera target, campaign, and game connection. [Controls](README.md#controls)
 
 ## World representation
 
@@ -37,13 +37,13 @@ The generated package provides two main raster scales:
 - 4096-wide province/navigation/coast fields for picking and sharp strategic features.
 - 2048-wide height/surface/normal/albedo fields for terrain presentation.
 
-World X wraps. Terrain, props, roads, waterways, borders, markers, picking, labels, and camera normalization select consistent horizontal copies.
+World at War wraps horizontally. Europe at War uses bounded map coordinates. Rendering and picking share the campaign’s coordinate rules.
 
 The renderer keeps CPU copies of height/province data for sampling and uses immutable generated meshes/instance records for static presentation. Province ownership is mutable and patches political color/cache regions without rebuilding terrain.
 
 ## Frame pipeline
 
-Each animation frame updates camera/environment, resizes as needed, refreshes visibility only when relevant revisions change, writes shared uniforms, and submits one render pass. Major draw categories include:
+Each animation frame updates camera and environment, refreshes visibility when relevant revisions change, writes shared uniforms, and submits the scene. The resize observer and explicit initialization or graphics changes handle canvas sizing. Major draw categories include:
 
 - polar caps and ocean;
 - visible terrain chunks at one of four LODs;
@@ -51,7 +51,7 @@ Each animation frame updates camera/environment, resizes as needed, refreshes vi
 - dotted logical links whose physical road was suppressed;
 - chunk-filtered trees, buildings, and road furniture;
 - borders and optional diagnostic graph lines;
-- strategic resource markers;
+- province-center and sea-network markers, with visibility based on map zoom;
 - army models and shared counters/health markers;
 - country labels;
 - night city lights and procedural rain.
@@ -80,12 +80,9 @@ Country labels use their own canvas-backed atlas preparation and a WebGPU instan
 
 The province card displays daily funds, manpower, and one resource using the server's production projection.
 
-Army uploads use dynamic typed-array buffers for:
+Army presentation uploads bounded instance buffers for models, map counters, and route geometry. A homogeneous army uses up to four models. A mixed army reserves a slot for each unit family before distributing extras. Selected armies keep their own markers and routes. A delayed army holds its position and its own marker shows a clock.
 
-- at most four 3D unit-category models per army;
-- one shared map counter/health/selection marker;
-- fog/contact styling;
-- selected-artillery range presentation and targeting highlights.
+Fog draws full-vision areas at their normal brightness, contacts through a muted tint, and undiscovered areas darker. The projection independently controls which armies and composition can be rendered. Selected artillery shows its current range and a dotted range at its destination. Active ranged targets use the same red link for artillery and battleships.
 
 The client orchestration determines visual slot allocation; the renderer only consumes the resulting records.
 
@@ -103,21 +100,21 @@ Backing scale is absolute relative to CSS pixels—not multiplied by device pixe
 |---|---:|---:|---:|---:|---|---:|---:|---:|
 | Low | 0.75 | 0.45 | 9,000 | 6,000 | Off | 0.85 | 0.35 | 0.12 |
 | Medium | 1.0 | 0.70 | 22,000 | 14,000 | Off | 0.82 | 0.60 | 0.40 |
-| High | 1.25 | 1.0 | 60,000 | 40,000 | On | 1.0 | 1.0 | 0.75 |
-| Ultra | 1.5 | 1.25 | 400,000 | 400,000 | On | 1.18 | 1.0 | 1.0 |
+| High | 1.0 | 0.85 | 40,000 | 26,000 | On | 0.92 | 0.85 | 0.60 |
+| Ultra | 1.35 | 1.15 | 120,000 | 90,000 | On | 1.10 | 1.0 | 1.0 |
 
-Changing quality updates render scale, budgets, distances, furniture, rain count, and shader detail without changing authoritative state.
+Changing quality updates render scale, budgets, distances, furniture, rain count, and shader detail. WebGPU adapter selection happens at launch. Frame pacing uses a separate 30 FPS, 60 FPS, or uncapped setting.
 
 ## Diagnostics and performance
 
 The inspector exposes beauty, elevation, terrain class, province ID, normal, slope, river corridor, land/coast, road footprint, and navigation composite views. Lazy connection and waterway-network line buffers load only when requested.
 
-`PerformanceMonitor` records frame interval, main-thread phases, workload counts, and optional GPU timestamp samples. The automation API is exposed as `window.__ironfrontsRenderer` only in development or debug/benchmark mode.
+`PerformanceMonitor` records frame interval, main-thread phases, workload counts, and optional GPU timestamp samples. The automation API is exposed as `window.__ironfrontsRenderer` on debug-enabled campaign pages and the standalone benchmark page.
 
 `npm run visual-check` captures deterministic showcase/debug views and writes `artifacts/visual-report.json`. `npm run performance-check` measures overview, urban, weather, movement, zoom, and layer-ablation scenarios and writes JSON/Markdown reports. See [Development and QA](../development.md).
 
 ## Resource lifecycle
 
-`start` attaches runtime input and begins `requestAnimationFrame`; `stop` cancels it. `dispose` is terminal: it stops rendering, aborts interaction, clears callbacks/caches, removes GPU error listeners, destroys owned resources where implemented, and prevents reinitialization. Non-bfcache navigation invokes disposal.
+`start` attaches runtime input and begins frame scheduling. `stop` cancels it. A hidden tab cancels its pending frame, and showing it schedules one fresh frame. `dispose` stops rendering, aborts interactions, and releases owned resources. Non-bfcache navigation invokes disposal.
 
 Device loss releases the GPU resources. The active renderer switches to Canvas 2D and keeps the campaign session and UI live.

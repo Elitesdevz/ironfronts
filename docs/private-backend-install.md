@@ -5,11 +5,12 @@ GitHub Packages access.
 
 ```sh
 npm ci
-npm run build:frontend
+npm run build
 ```
 
-Follow the [game integration guide](eliteauth-local.md) for the backend
-build and startup commands.
+Use `npm run build:frontend` when both generated map packages are already available.
+
+See [development setup](development.md#local-process-order) for backend startup.
 
 ## Install the locked backend dependency
 

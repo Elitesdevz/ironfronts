@@ -40,13 +40,13 @@ Barracks and Ordnance Workshops can be built in any owned province. Tank Plants 
 | IV | +240% | +260% | 72 game hours |
 | V | +500% | +500% | 144 game hours |
 
-The Technology panel continues to govern military facilities, unit tiers, refits, and naval logistics. Industry is available from the province Build menu.
+The Technology panel governs military facilities, unit tiers, refits, and naval logistics. Industry is available in Build without research. The Train and Build workshop shows both current jobs and previews the upcoming entries in each queue.
 
 
 ## Opening balance and saves
 
 Opening reserves give countries room to build and trade, and local income supports their starting garrisons. The balance check covers every nation with territory on both compiled maps.
 
-Each stockpile holds up to 78 hours of gross production at the live Resources multiplier. For a resource with zero domestic output, storage uses the average of all countries with territory, sampled at the start of each campaign day. Storage updates immediately when the Resources multiplier changes. Surplus stock above the new limit is discarded. Hover over a resource in the HUD to see its storage limit.
+Each stockpile holds up to 78 real hours of gross production at the live Resources multiplier. Market reservations count toward that capacity. For a resource with zero domestic output, storage uses the average of all countries with territory, sampled at the start of each campaign day. Storage updates immediately when the Resources multiplier changes. Surplus stock above the new limit is discarded. Hover over a resource in the HUD to see its storage limit.
 
 Older saves retain stockpiles within the storage limits, ownership, military facilities, and military research. Existing engineers become infantry at the same level. Retired extraction construction and research orders are cleared, and base production is regenerated from the original map.
