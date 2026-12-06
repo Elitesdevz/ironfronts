@@ -13,7 +13,7 @@ import { sphereIntersectsFrustum, worldCopies } from './visibility';
 import { ARTILLERY_TARGET_VERTEX_COUNT } from '../shaders/artillery-targets';
 
 export const COMBAT_EFFECT_MAX_DISTANCE = 5_000;
-const overhaulFamilies = new Set(['transport']);
+const overhaulFamilies = new Set(['transport', 'destroyer', 'battleship', 'submarine']);
 const emptyModels = new Float32Array();
 
 type DrawCopies = (pass: GPURenderPassEncoder, count: number, instances: number, category: RenderCategory, copyMask?: number) => void;
