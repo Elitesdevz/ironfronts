@@ -1,4 +1,8 @@
 import { startArmyUpgrade } from './units/upgrades';
+import { relationOf } from './game-state';
+import { computeArmyVisibility } from './visibility';
+import { isNativeNavy } from './units/army';
+import { unitType } from './units/unit-catalog';
 /** Authoritative gameplay command boundary and ownership gate. */
 
 import { validateRally } from './commands/rally';
@@ -67,12 +71,41 @@ export function applyCommand(ctx: SimContext, command: GameCommand): CommandResu
     let order: QueuedArmyOrder;
     if (command.type === 'moveArmy') order = { kind: 'move', x: command.x, z: command.z };
     else if (command.target.kind === 'army') {
-      if (!ctx.state.armies[command.target.armyId]) return { ok: false, reason: 'Target army no longer exists.' };
+      const target = ctx.state.armies[command.target.armyId];
+      if (!target) return { ok: false, reason: 'No valid hostile force.' };
+      // Prevent an impossible queued attack from silently clearing the rest
+      // of the queue only when it eventually reaches the front.
+      if (target.ownerCountryId === army.ownerCountryId) {
+        return { ok: false, reason: 'That is one of your own forces.' };
+      }
+      const visibility = computeArmyVisibility(ctx.state, ctx.world, army.ownerCountryId).get(target.id);
+      if (!visibility || visibility === 'hidden') return { ok: false, reason: 'No valid hostile force.' };
+      if (relationOf(ctx.state, army.ownerCountryId, target.ownerCountryId) === 'allied') {
+        return { ok: false, reason: 'That is an allied force.' };
+      }
       order = { kind: 'attackArmy', targetArmyId: command.target.armyId };
     } else {
+      if (isNativeNavy(army)) return { ok: false, reason: 'Fleets cannot capture land. Select an enemy force to bombard.' };
+      if (army.units.length && army.units.every((group) => unitType(group.typeId).category === 'artillery')) {
+        return { ok: false, reason: 'Artillery-only armies must select an enemy currently in range.' };
+      }
       const provinceId = command.target.provinceId;
       const province = ctx.world.provinces.find(p => p.id === provinceId);
       if (!province) return { ok: false, reason: 'Unknown province.' };
+      if ((command.target.x === undefined) !== (command.target.z === undefined)) {
+        return { ok: false, reason: 'Attack point is incomplete.' };
+      }
+      if (command.target.x !== undefined && command.target.z !== undefined
+        && ctx.world.provinceAt(command.target.x, command.target.z) !== provinceId) {
+        return { ok: false, reason: 'Attack point does not belong to that province.' };
+      }
+      const ownerId = ctx.state.provinceOwners[provinceId] ?? 0;
+      if (ownerId === army.ownerCountryId) {
+        return { ok: false, reason: 'You already hold that province — move there instead.' };
+      }
+      if (ownerId > 0 && relationOf(ctx.state, army.ownerCountryId, ownerId) === 'allied') {
+        return { ok: false, reason: 'That province belongs to an ally — move there instead.' };
+      }
       order = { kind: 'attackProvince', provinceId: province.id,
         x: command.target.x ?? province.center[0], z: command.target.z ?? province.center[1] };
     }

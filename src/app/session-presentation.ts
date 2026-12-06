@@ -4,6 +4,7 @@ import { RemoteGameSession } from '../client/remote-session';
 import { realSecondsForHours } from '../game/session/simulation-speeds';
 import { initialTechnologyLevels, legacyResearchCovers, researchProjectLabel, TECHNOLOGY_BRANCHES, TECHNOLOGY_HOURS_BY_LEVEL, TECHNOLOGY_LABELS, technologyCost } from '../game/technology';
 import { required } from './dom';
+import { createProvinceOwnerPatchCollector } from './province-owner-patches';
 import { createDiplomacyPresentation } from './diplomacy-presentation';
 import type { Selection } from './selection';
 import type { ArmyPresentation } from './army-presentation';
@@ -32,8 +33,10 @@ export function bindSessionPresentation(
   // The world package contains scenario-start ownership. A continued session
   // must apply its authoritative snapshot before the first rendered frame;
   // capture events only cover changes that happen after this connection.
+  const provincePatches = createProvinceOwnerPatchCollector();
   const showProvinceOwners = (owners: RemoteGameSession['state']['provinceOwners']): void => {
-    renderer.setProvinceOwners(Object.entries(owners).map(([provinceId, countryId]) => ({ provinceId: Number(provinceId), countryId })));
+    const changes = provincePatches(owners);
+    if (changes.length) renderer.setProvinceOwners(changes);
   };
   let observedOwners = session.state.provinceOwners;
   showProvinceOwners(observedOwners);
@@ -63,20 +66,24 @@ export function bindSessionPresentation(
     for (const timer of pendingOwnerFrames) window.clearTimeout(timer);
     pendingOwnerFrames.clear();
   };
-  const syncDiplomaticRelations = (): void => {
+  const syncDiplomaticRelations = (immediate = false): void => {
     selection.pruneArmies();
+    if (document.hidden) return;
     renderer.setDiplomaticRelations(session.state.relations, session.state.diplomacy?.treaties);
     const owners = session.state.provinceOwners;
-    if (presentationGeneration !== session.baselineGeneration) {
-      presentation.resetBaseline(); presentationGeneration = session.baselineGeneration;
+    const newBaseline = presentationGeneration !== session.baselineGeneration;
+    if (newBaseline || immediate) {
+      presentation.resetBaseline();
+      presentationGeneration = session.baselineGeneration;
       clearOwnerFrames();
       observedOwners = owners;
       showProvinceOwners(owners);
-    } else if (owners !== observedOwners && Object.keys(owners).some((id) => owners[Number(id)] !== observedOwners[Number(id)])) {
+    } else if (owners !== observedOwners) {
       observedOwners = owners;
       // Ownership and troop motion use the same presentation delay.
       const timer = window.setTimeout(() => {
         pendingOwnerFrames.delete(timer);
+        if (document.hidden) return;
         presentation.syncArmyMarkers();
         showProvinceOwners(owners);
       }, ARMY_INTERPOLATION_DELAY_MS);
@@ -84,12 +91,15 @@ export function bindSessionPresentation(
     }
     presentation.syncArmyMarkers();
   };
-  session.addEventListener('change', syncDiplomaticRelations, attemptListener);
-  const onDiplomacySessionChange = (): void => syncDiplomacyView(session);
+  session.addEventListener('change', () => syncDiplomaticRelations(), attemptListener);
+  const onDiplomacySessionChange = (): void => {
+    if (!document.hidden) syncDiplomacyView(session);
+  };
   session.addEventListener('change', onDiplomacySessionChange, attemptListener);
   syncDiplomacyView(session);
 
   const syncMarket = (): void => {
+    if (document.hidden) return;
     const projection = session.state;
     uiStore.patch({ market: {
       viewerCountryId: projection.viewerCountryId,
@@ -114,6 +124,7 @@ export function bindSessionPresentation(
   // drives sunlight and the analogue HUD; gameplay uses simulation elapsed time.
   renderer.setTimeMultiplier(0);
   const updateCivilClock = (): void => {
+    if (document.hidden) return;
     const clock = session.readClock();
     uiStore.patch({ clock });
     renderer.setTimeOfDay(clock.hour + clock.minute / 60 + clock.second / 3_600);
@@ -130,6 +141,7 @@ export function bindSessionPresentation(
   // Replica/HUD refresh, decoupled from the authoritative simulation.
   let knownTechnologyLevels = { ...technologyView(session).levels };
   const hudTimer = window.setInterval(() => {
+    if (document.hidden) return; // no hidden-tab marker rebuilds or HUD patches
     // Fog visibility is O(foreignArmies × visionSources); compute it once per
     // HUD tick and share it between the marker upload and the selection card.
     const nextTechnology = technologyView(session);
@@ -154,6 +166,21 @@ export function bindSessionPresentation(
     inspector.syncWeatherUi(session, renderer);
     inspector.syncServerDiagnostics(session);
   }, 400);
+  // Catch up immediately on return, rather than waiting for the next 250/400ms
+  // timer or the next network delta. The replica never stops updating.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      clearOwnerFrames();
+      return;
+    }
+    syncDiplomaticRelations(true);
+    syncDiplomacyView(session);
+    syncMarket();
+    updateCivilClock();
+    presentation.syncCombatMarkers();
+    selection.refreshArmy();
+    selection.refreshProvince();
+  }, attemptListener);
   window.addEventListener('keydown', selection.onKey, attemptListener);
 
   attempt.onDispose(() => {

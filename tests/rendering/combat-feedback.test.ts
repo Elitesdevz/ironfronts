@@ -36,7 +36,7 @@ describe('attack-order feedback', () => {
     expect(remote).toContain('onAccepted?: () => void');
     expect(remote).toContain('onAccepted?.(armyId);');
     // re-send after respond(true) keeps the same callback
-    expect(remote).toContain('this.send(confirmedCommand, onAccepted);');
+    expect(remote).toContain('this.send(confirmedCommand, onAccepted, onRejected);');
   });
 
   it('rate-limits the under-attack alert so simultaneous battles cannot stack it', () => {

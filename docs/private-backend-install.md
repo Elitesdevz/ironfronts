@@ -15,7 +15,8 @@ build and startup commands.
 
 `backend-auth/package.json` and `backend-auth/package-lock.json` pin
 `@elitedevs-org/auth@0.1.0` from GitHub Packages. The lock records the
-registry URL and published integrity. Keep the root lockfile for the
+registry URL and published integrity. The backend workspaces resolve the
+package through the private attach step. Keep the root lockfile for the
 existing public dependency graph and workspaces.
 
 Start from a fresh checkout after the public `npm ci`. Use a new private
@@ -45,3 +46,9 @@ digests before seeding the cache. This checks the pinned bytes and install
 layout. Authorized online registry access is verified separately. Keep
 private package bytes, npm caches and registry configuration off public
 CI, previews and Git.
+
+After attaching the private package, run `npm run build:backend` and
+`npm run check` with both campaign worlds generated. The complete suite
+includes the authenticated gateway, account and live multiplayer tests.
+`npm run qa:eliteauth` also exercises migration and login in a browser
+using temporary saves and accounts.

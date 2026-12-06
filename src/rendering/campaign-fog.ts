@@ -1,7 +1,7 @@
 import { createRaster } from './canvas2d/map-view';
 import type { WorldManifest } from './types';
 
-export const CAMPAIGN_FOG_TINT = [48, 47, 45] as const;
+import { CAMPAIGN_FOG_TINT } from './world-fog';
 const HIDDEN_OPACITY = 0.4;
 const CONTACT_OPACITY = 0.3;
 const MAX_MASK_WIDTH = 2048;

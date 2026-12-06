@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand } from '../../src/game/commands';
-import { relationOf, setRelation, deserializeGameState } from '../../src/game/game-state';
+import { relationOf, setRelation } from '../../src/game/game-state';
+import { deserializeGameState } from '../../src/game/state-schema';
 import { areHostile, hasPassage, sharesVision } from '../../src/game/diplomacy/treaty-effects';
 import { REAL_DAY_MS, packageAcceptance, singleTreatyTerms, treatyKinds, type TreatyKind } from '../../src/game/treaty-rules';
 import { computeArmyVisibility } from '../../src/game/visibility';

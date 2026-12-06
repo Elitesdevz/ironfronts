@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand, type CommandResult, type GameCommand } from '../../src/game/commands';
 import { MAX_TRADE_AMOUNT, MAX_TRADE_PROPOSALS_PER_PAIR } from '../../src/game/trade';
-import { GAME_STATE_VERSION, deserializeGameState, emptyStockpile, setRelation, type GameState } from '../../src/game/game-state';
+import { GAME_STATE_VERSION, emptyStockpile, setRelation, type GameState } from '../../src/game/game-state';
+import { deserializeGameState } from '../../src/game/state-schema';
 import { MARKET_MAX_AMOUNT, MARKET_RESOURCES, marketTotals } from '../../src/game/economy/market-rules';
 import { clampStockpile } from '../../src/game/economy/stockpile-cap';
 import { stepAiMarket } from '../../src/game/ai/policies/market';

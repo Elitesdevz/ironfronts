@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BASE_UNIT_IDS } from '../../src/game/units/unit-catalog';
-import counterIcons from '../../src/ui/assets/army-counter-icons.json';
+import counterIcons from '../../material/metadata/army-counter-icons.json';
 import { drawOrderRoute, orderRoutePoints } from '../../src/rendering/order-route';
 import { battleLineSlot, stoppedColumnOffset } from '../../src/rendering/land-contact-formation';
 import {

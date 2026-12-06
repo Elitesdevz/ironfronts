@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { buildLandGraph } from '../../src/game/movement/graph';
 import {
-  GAME_STATE_VERSION, deserializeGameState, emptyStockpile, serializeGameState, setRelation, type GameState,
+  GAME_STATE_VERSION, emptyStockpile, serializeGameState, setRelation, type GameState,
 } from '../../src/game/game-state';
+import { deserializeGameState } from '../../src/game/state-schema';
 import { TERRAIN_CLASS, type WorldData } from '../../src/game/world-data';
 import type { SimContext } from '../../src/game/sim-context';
 import {

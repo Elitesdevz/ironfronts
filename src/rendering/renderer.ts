@@ -33,6 +33,7 @@ import { createHoverInfo, gameplayProvinceId, pickTerrainPoint, resolvePrimaryCl
 import { PoliticalCache } from './political-cache';
 import { createRendererLayouts, createRendererPipelines } from './renderer-pipelines';
 import { FrameSubmission } from './renderer-frame';
+import { FramePacer } from './frame-pacer';
 import type { InstanceLayer, PerformanceLayerVisibility } from './renderer-types';
 import { COUNTRY_LABEL_FADE_END_ALTITUDE } from '../shaders/country-labels';
 import type { Mesh } from './scene-meshes';
@@ -168,6 +169,7 @@ export class WorldRenderer {
   /** World-space centre of every province, keyed by gameplay province id. */
   private provinceCenterById = new Map<number, readonly [number, number]>();
   private waterwayMask!: Uint8Array;
+  private scenarioProvinceOwners!: Uint32Array;
   private provinceOwners!: Uint32Array;
   private campaignFog!: CampaignFog;
   private navalModelWater!: NavalModelWater;
@@ -186,16 +188,13 @@ export class WorldRenderer {
   private frameHandle = 0;
   private previousTime = performance.now();
   private elapsed = 0;
-  /** While the tab is hidden the rAF loop keeps ticking (to resume instantly)
-   *  but does no GPU/pick/uniform work — the WS session and audio are elsewhere
-   *  and keep running. */
+  /** Hidden tabs schedule no render frames at all. The visibility listener
+   *  restarts the loop on return; network and audio run independently. */
   private renderingSuspended = typeof document !== 'undefined' && document.hidden;
   private quality: QualityLevel = DEFAULT_QUALITY;
-  /** 0 = uncapped. Battery-saving opt-in independent of graphics quality.
-   *  A frame skipped for the cap must not advance `previousTime` — the next
-   *  rendered frame's elapsed time needs to reflect the real gap so
-   *  time-of-day/rain/gait animation don't run slow. */
-  private frameRateCap: FrameRateCap = 0;
+  /** Frame pacing is independent of graphics quality, and skipped frames
+   * never advance previousTime (so movement still follows real elapsed time). */
+  private readonly framePacer = new FramePacer();
   private readonly environment = new EnvironmentController();
   private reportedClock = '';
   private performanceMonitor = new PerformanceMonitor(false);
@@ -384,7 +383,7 @@ export class WorldRenderer {
   /** 0 clears the cap (native refresh rate). Does not affect renderScale,
    *  LOD, or any other quality-preset knob — purely a battery-saving throttle. */
   setFrameRateCap(cap: FrameRateCap): void {
-    this.frameRateCap = cap;
+    this.framePacer.setCap(cap);
   }
 
   setQuality(level: QualityLevel): void {
@@ -474,7 +473,13 @@ export class WorldRenderer {
   }
 
   private async initializeDevice(gpu: GPU): Promise<void> {
-    const device = await requestWebGpuDevice(gpu);
+    // High uses the browser/OS default adapter rather than forcing a discrete
+    // high-performance GPU; Low/Medium prefer efficiency, Ultra opts into power.
+    // Adapter selection occurs at campaign launch, not on live quality changes.
+    const preference: GPUPowerPreference | undefined = this.quality === 'ultra'
+      ? 'high-performance'
+      : this.quality === 'low' || this.quality === 'medium' ? 'low-power' : undefined;
+    const device = await requestWebGpuDevice(gpu, preference);
     if (this.disposed) {
       device.destroy();
       this.ensureLive();
@@ -527,7 +532,8 @@ export class WorldRenderer {
       new Uint8Array(navigationBuffer),
       this.manifest.fields.navigation.width * this.manifest.fields.navigation.height,
     );
-    this.provinceOwners = new Uint32Array(provinceOwnerData);
+    this.scenarioProvinceOwners = new Uint32Array(provinceOwnerData);
+    this.provinceOwners = this.scenarioProvinceOwners.slice();
     this.campaignFog = new CampaignFog(
       this.manifest.world, this.manifest.fields.provinceIds, this.provinceData, this.provinceOwners,
     );
@@ -744,7 +750,9 @@ export class WorldRenderer {
     this.attachRuntimeBindings();
     this.running = true;
     this.previousTime = performance.now();
-    this.frameHandle = requestAnimationFrame(this.frame);
+    this.framePacer.reset();
+    // Hidden tabs need zero rendering callbacks; visibilitychange resumes.
+    if (!this.renderingSuspended) this.frameHandle = requestAnimationFrame(this.frame);
   }
 
   stop(): void {
@@ -895,16 +903,17 @@ export class WorldRenderer {
     this.setProvinceOwners([{ provinceId, countryId }]);
   }
 
-  setProvinceOwners(changes: Array<{ provinceId: number; countryId: number }>): void {
+  setProvinceOwners(changes: Array<{ provinceId: number; countryId: number | undefined }>): void {
     const ownershipChanges: Array<{ provinceId: number; previousCountryId: number; countryId: number }> = [];
     for (const change of changes) {
       const encodedId = change.provinceId + 1;
       if (encodedId <= 0 || encodedId >= this.provinceOwners.length) throw new Error(`Unknown province ${change.provinceId}`);
-      if (!this.countryById.has(change.countryId)) throw new Error(`Unknown country ${change.countryId}`);
+      const countryId = change.countryId ?? this.scenarioProvinceOwners[encodedId];
+      if (!this.countryById.has(countryId)) throw new Error(`Unknown country ${countryId}`);
       const previousCountryId = this.provinceOwners[encodedId];
-      if (previousCountryId === change.countryId) continue;
-      this.provinceOwners[encodedId] = change.countryId;
-      ownershipChanges.push({ provinceId: encodedId, previousCountryId, countryId: change.countryId });
+      if (previousCountryId === countryId) continue;
+      this.provinceOwners[encodedId] = countryId;
+      ownershipChanges.push({ provinceId: encodedId, previousCountryId, countryId });
     }
     if (!ownershipChanges.length) return;
     this.campaignFog.ownershipChanged(ownershipChanges);
@@ -1369,20 +1378,27 @@ export class WorldRenderer {
   }
 
   private onVisibilityChange = (): void => {
-    this.renderingSuspended = document.hidden;
-    if (!document.hidden) this.previousTime = performance.now();
+    const hidden = document.hidden;
+    if (hidden === this.renderingSuspended) return;
+    this.renderingSuspended = hidden;
+    if (hidden) {
+      // Cancelling the queued callback prevents idle wakeups and GPU work.
+      cancelAnimationFrame(this.frameHandle);
+      this.frameHandle = 0;
+      return;
+    }
+    // Returning after minutes in the background must not advance animation by
+    // the whole hidden interval. The next frame starts from the current time.
+    this.previousTime = performance.now();
+    this.framePacer.reset();
+    if (this.running && !this.frameHandle) this.frameHandle = requestAnimationFrame(this.frame);
   };
 
   private frame = (time: number): void => {
     if (!this.running) return;
-    // Tab hidden: keep the loop alive so a return to the tab resumes with the
-    // same camera/state and no reload, but skip all rendering and picking.
-    if (this.renderingSuspended) {
-      this.previousTime = time;
-      this.frameHandle = requestAnimationFrame(this.frame);
-      return;
-    }
-    if (this.frameRateCap > 0 && time - this.previousTime < 1_000 / this.frameRateCap) {
+    this.frameHandle = 0;
+    if (this.renderingSuspended) return;
+    if (!this.framePacer.shouldRender(time)) {
       this.frameHandle = requestAnimationFrame(this.frame);
       return;
     }
@@ -1399,7 +1415,9 @@ export class WorldRenderer {
 
     let phaseStarted = performance.now();
     this.camera.update(deltaMs / 1000);
-    this.resize();
+    // ResizeObserver handles viewport/layout changes and setQuality() handles
+    // resolution changes. Reading canvas.clientWidth/Height on every frame can
+    // synchronously flush layout during animations; avoid that hot-path read.
     if (this.deviceReady) {
       this.updateVisibleTerrainChunks();
       this.armyOverlays?.updateVisibleUnitModels(this.armyVisibility);

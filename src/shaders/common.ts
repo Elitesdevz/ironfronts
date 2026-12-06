@@ -1,5 +1,4 @@
-import { WORLD_FOG_END_RATIO, WORLD_FOG_START_RATIO } from '../rendering/world-fog';
-import { CAMPAIGN_FOG_TINT } from '../rendering/campaign-fog';
+import { CAMPAIGN_FOG_TINT, WORLD_FOG_END_RATIO, WORLD_FOG_START_RATIO } from '../rendering/world-fog';
 
 export const commonWgsl = /* wgsl */ `
 struct Uniforms {

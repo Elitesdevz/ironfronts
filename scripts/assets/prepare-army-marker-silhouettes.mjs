@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { PNG } from 'pngjs';
-import counterIcons from '../../src/ui/assets/army-counter-icons.json' with { type: 'json' };
+import counterIcons from '../../material/metadata/army-counter-icons.json' with { type: 'json' };
 
 const TILE_SIZE = counterIcons.tileSize;
 const PADDING = 7;

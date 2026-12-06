@@ -60,6 +60,9 @@ describe('diplomacy side drawer', () => {
     expect(panel).toContain("panel.setAttribute('aria-labelledby', 'ifg-diplomacy-heading')");
     expect(commandDock).toContain("button.setAttribute('aria-controls', panel)");
     expect(commandDock).toContain("'ifg-diplomacy-panel'");
+    expect(commandDock).toContain("current.setAttribute('aria-expanded', 'true')");
+    expect(commandDock).toContain("previous.setAttribute('aria-expanded', 'false')");
+    expect(gameUi).toContain('dock.render(state.activeSidePanel)');
     expect(gameUi).toContain("diplomacyPanel.render(state.activeSidePanel === 'diplomacy'");
   });
 

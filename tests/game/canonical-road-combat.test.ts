@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { stepCombat, legalRetreatPaths } from '../../src/game/combat';
+import { LAND_CONTACT_RADIUS } from '../../src/game/combat/constants';
 import { autoRetreat } from '../../src/game/combat/retreat';
 import { GAME_STATE_VERSION, emptyStockpile, type BattleFrontState, type GameState } from '../../src/game/game-state';
 import { buildLandGraph, edgePosition, type LandGraph } from '../../src/game/movement/graph';
@@ -86,15 +87,15 @@ describe('canonical road combat and retreat', () => {
     const c = context([mover, blocker]);
     stepMovement(c, 10);
     expect(mover.x).toBeCloseTo(0, 6);
-    expect(mover.z).toBeCloseTo(54, 5);
+    expect(mover.z).toBeCloseTo(80 - LAND_CONTACT_RADIUS, 5);
     stepCombat(c, 0);
     expect(mover.status).toBe('engaged');
   });
 
   it('gives opposite-direction armies distinct approaches at a mid-edge meeting', () => {
     const initial = context([]);
-    const a = onRoad(initial.graph, 'a', 1, 70, 'forward');
-    const b = onRoad(initial.graph, 'b', 2, 90, 'reverse');
+    const a = onRoad(initial.graph, 'a', 1, 79, 'forward');
+    const b = onRoad(initial.graph, 'b', 2, 81, 'reverse');
     const c = context([a, b]);
     stepCombat(c, 0);
     const front = Object.values(c.state.battleFronts)[0];
@@ -110,7 +111,7 @@ describe('canonical road combat and retreat', () => {
   it('retreats forward when an attack comes from behind on the occupied edge', () => {
     const initial = context([]);
     const column = onRoad(initial.graph, 'column', 1, 80, 'forward');
-    const pursuer = onRoad(initial.graph, 'pursuer', 2, 60, 'forward');
+    const pursuer = onRoad(initial.graph, 'pursuer', 2, 78, 'forward');
     const safe = province(10, 100, 100);
     const c = context([column, pursuer], () => 10, [safe], { 10: 1 });
     stepCombat(c, 0);
@@ -121,8 +122,8 @@ describe('canonical road combat and retreat', () => {
 
   it('resolves the front province at contact across a province boundary', () => {
     const initial = context([]);
-    const a = onRoad(initial.graph, 'a', 1, 60, 'forward');
-    const b = onRoad(initial.graph, 'b', 2, 80, 'reverse');
+    const a = onRoad(initial.graph, 'a', 1, 69, 'forward');
+    const b = onRoad(initial.graph, 'b', 2, 71, 'reverse');
     const provinces = [province(10, 0, 0), province(20, 0, 80)];
     const c = context([a, b], (_x, z) => z < 50 ? 10 : 20, provinces, { 10: 1, 20: 2 });
     stepCombat(c, 0);
@@ -135,8 +136,8 @@ describe('canonical road combat and retreat', () => {
   it('marks both directions closed when a mid-edge army is encircled', () => {
     const initial = context([]);
     const center = onRoad(initial.graph, 'center', 1, 80, 'forward');
-    const rear = onRoad(initial.graph, 'rear', 2, 60, 'forward');
-    const ahead = onRoad(initial.graph, 'ahead', 2, 100, 'reverse');
+    const rear = onRoad(initial.graph, 'rear', 2, 78, 'forward');
+    const ahead = onRoad(initial.graph, 'ahead', 2, 82, 'reverse');
     const safe = province(10, 100, 100);
     const c = context([center, rear, ahead], () => 10, [safe], { 10: 1 });
     stepCombat(c, 0);

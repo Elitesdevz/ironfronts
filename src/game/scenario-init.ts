@@ -317,9 +317,12 @@ export function initGameState(
     battleFronts: {},
 
     relations: {},
+    // Match persisted-state schema defaults from the first simulated tick.
+    warStartedAtEpochMs: {},
     provinceDevastation: {},
     diplomacyMessages: {},
     diplomacyProposals: {},
+    treaties: {},
     resourceTradeProposals: {},
     nextDiplomacyId: 1,
     nextArmyId,

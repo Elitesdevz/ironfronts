@@ -1,5 +1,5 @@
 import { wrappedDistance } from '../game/geometry';
-import counterIcons from '../ui/assets/army-counter-icons.json';
+import counterIcons from '../../material/metadata/army-counter-icons.json';
 
 /** Do not keep drawing cached bombardment shots after the target leaves range. */
 export function canPresentArtilleryFire(

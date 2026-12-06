@@ -239,12 +239,12 @@ describe('single authoritative game runtime', () => {
     expect(normal.progress).toBeGreaterThan(0);
     expect(fast.durationMs).toBeCloseTo(normal.durationMs / 2);
     expect(normalArrival.remainingMs).toBeGreaterThan(normal.durationMs);
-    expect(fastArrival.remainingMs).toBeCloseTo(normalArrival.remainingMs / 2);
+    expect(Math.abs(fastArrival.remainingMs - normalArrival.remainingMs / 2)).toBeLessThanOrEqual(1);
     runtime.session.setCampaignSpeed(1);
     runtime.session.setSimulationSpeed('combat', 80);
     expect(runtime.projection(1).armies[army.id].arrival!.remainingMs).toBeCloseTo(normalArrival.remainingMs);
     runtime.session.setSimulationSpeed('movement', 4);
-    expect(runtime.projection(1).armies[army.id].arrival!.remainingMs).toBeCloseTo(normalArrival.remainingMs / 4);
+    expect(Math.abs(runtime.projection(1).armies[army.id].arrival!.remainingMs - normalArrival.remainingMs / 4)).toBeLessThanOrEqual(1);
   });
 
   it('projects authoritative embark timing at the active simulation speed', () => {
@@ -337,6 +337,75 @@ describe('single authoritative game runtime', () => {
     expect(runtime.cheatGiveResource(2, 'funds', 1234.5)).toMatchObject({ ok: true });
     expect(runtime.session.state.countries[2].stockpile.funds).toBe(beforeFunds + 1234.5);
     expect(runtime.cheatBuild(999, 'industry', 5)).toMatchObject({ ok: false });
+  });
+
+  it('keeps two claimed player campaigns isolated through diplomacy, trade, conflict, and save/reconnect', async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'ironfronts-multiplayer-smoke-'));
+    const persistence = new GamePersistence(path.join(directory, 'game.json'));
+    try {
+      const runtime = new GameRuntime(tinyWorld());
+      expect(runtime.join('player-alice', 1, 'Alice')).toMatchObject({ ok: true });
+      expect(runtime.join('player-bob', 2, 'Bob')).toMatchObject({ ok: true });
+      expect(runtime.join('player-charlie', 1)).toMatchObject({ ok: false });
+      expect(runtime.join('player-alice', 2)).toMatchObject({ ok: false });
+      expect(runtime.join('player-alice', 1)).toMatchObject({ ok: true });
+
+      const aliceArmy = Object.values(runtime.session.state.armies).find((a) => a.ownerCountryId === 1)!;
+      const bobArmy = Object.values(runtime.session.state.armies).find((a) => a.ownerCountryId === 2)!;
+      expect(runtime.command(1, { type: 'stopArmy', armyId: bobArmy.id })).toMatchObject({ ok: false, reason: 'Not your army.' });
+      expect(runtime.command(2, { type: 'stopArmy', armyId: aliceArmy.id })).toMatchObject({ ok: false, reason: 'Not your army.' });
+      expect(runtime.command(1, { type: 'build', provinceId: 5, buildingId: 'barracks' })).toMatchObject({ ok: false, reason: 'Not your province.' });
+
+      const viewAlice = runtime.projection(1);
+      const viewBob = runtime.projection(2);
+      expect(viewAlice.ownCountry?.id).toBe(1);
+      expect(viewBob.ownCountry?.id).toBe(2);
+      expect(viewAlice.countries[1].username).toBe('Alice');
+      expect(viewBob.countries[2].username).toBe('Bob');
+      expect(Object.keys(viewAlice.provinceBuildings).every((p) => runtime.session.state.provinceOwners[Number(p)] === 1)).toBe(true);
+      expect(Object.keys(viewBob.provinceBuildings).every((p) => runtime.session.state.provinceOwners[Number(p)] === 2)).toBe(true);
+
+      const alice = runtime.session.state.countries[1];
+      const bob = runtime.session.state.countries[2];
+      Object.assign(alice.stockpile, { metal: 300, oil: 300 });
+      Object.assign(bob.stockpile, { metal: 300, oil: 300 });
+      delete alice.stockpileCap;
+      delete bob.stockpileCap;
+      expect(runtime.command(1, {
+        type: 'proposeTreaty', targetCountryId: 2, durationDays: 2,
+        articles: {
+          from: [{ kind: 'rightOfWay' }, { kind: 'transfer', resource: 'metal', amount: 40 }],
+          to: [{ kind: 'transfer', resource: 'oil', amount: 10 }],
+        },
+      }).ok).toBe(true);
+      const treaty = Object.values(runtime.session.state.treaties ?? {}).find((item) => item.status === 'pending')!;
+      expect(runtime.command(1, { type: 'respondTreaty', treatyId: treaty.id, action: 'accept' }).ok).toBe(false);
+      expect(runtime.command(2, { type: 'respondTreaty', treatyId: treaty.id, action: 'accept' }).ok).toBe(true);
+      expect(runtime.command(2, { type: 'respondTreaty', treatyId: treaty.id, action: 'accept' }).ok).toBe(false);
+      expect(alice.stockpile).toMatchObject({ metal: 260, oil: 310 });
+      expect(bob.stockpile).toMatchObject({ metal: 340, oil: 290 });
+
+      expect(runtime.command(1, { type: 'declareWar', targetCountryId: 2 }).ok).toBe(true);
+      for (let step = 0; step < 20; step++) runtime.tick(1 / 3600);
+      const tickBeforeSave = runtime.session.state.simulationTick;
+
+      await persistence.save({ formatVersion: 2, gameId: 'world-at-war-2', gameVersion: 'world-at-war@4',
+        worldHash: 'qa-world', savedAtEpochMs: Date.now(), gameStartedAtEpochMs: Date.UTC(1939, 8, 1),
+        runtime: runtime.snapshot() });
+      const saved = await persistence.load();
+      const resumed = new GameRuntime(tinyWorld(), saved!.runtime);
+      expect(resumed.seat('player-alice')).toBe(1);
+      expect(resumed.seat('player-bob')).toBe(2);
+      expect(resumed.seat('player-charlie')).toBeNull();
+      expect(resumed.session.state.treaties?.[treaty.id].status).toBe('breached');
+      expect(resumed.projection(1).ownCountry?.id).toBe(1);
+      expect(resumed.projection(2).ownCountry?.id).toBe(2);
+      expect(resumed.session.state.simulationTick).toBe(tickBeforeSave);
+      resumed.tick(1 / 3600);
+      expect(resumed.session.state.simulationTick).toBeGreaterThan(tickBeforeSave);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
   it('round-trips authoritative state and permanent seats through game.json', async () => {

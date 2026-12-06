@@ -130,6 +130,9 @@ export function issueAttack(ctx: SimContext, command: AttackCommand): CommandRes
   const target = ctx.state.armies[command.target.armyId];
   if (!target) return { ok: false, reason: 'No valid hostile force.' };
   if (target.ownerCountryId === army.ownerCountryId) return { ok: false, reason: 'That is one of your own forces.' };
+  const contact = computeArmyVisibility(ctx.state, ctx.world, army.ownerCountryId).get(target.id);
+  // A contact can be targeted without revealing its detailed composition.
+  if (!contact || contact === 'hidden') return { ok: false, reason: 'No valid hostile force.' };
   if (relationOf(ctx.state, army.ownerCountryId, target.ownerCountryId) === 'allied') {
     return { ok: false, reason: 'That is an allied force.' };
   }
@@ -138,10 +141,6 @@ export function issueAttack(ctx: SimContext, command: AttackCommand): CommandRes
   }
   const reason = warDeclarationBlock(ctx.state, army.ownerCountryId, target.ownerCountryId);
   if (reason) return { ok: false, reason };
-  const contact = computeArmyVisibility(ctx.state, ctx.world, army.ownerCountryId).get(target.id);
-  // Any currently detected contact can be targeted. Its detailed composition
-  // remains redacted by the projection, but its map position is actionable.
-  if (!contact || contact === 'hidden') return { ok: false, reason: 'No valid hostile force.' };
   const required = relationOf(ctx.state, army.ownerCountryId, target.ownerCountryId) === 'war'
     ? [] : [target.ownerCountryId];
   const distance = wrappedDistance(army.x, army.z, target.x, target.z, ctx.world.width);
