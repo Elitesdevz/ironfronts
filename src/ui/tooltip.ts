@@ -152,14 +152,16 @@ function show(anchor: HTMLElement, source: ContentSource): void {
   openPanel(anchor, content, 0);
 }
 
-export function bindTooltip(anchor: HTMLElement, source: ContentSource): () => void {
+export function bindTooltip(
+  anchor: HTMLElement, source: ContentSource, { showOnClick = true } = {},
+): () => void {
   const open = (): void => {
     cancelClose(); window.clearTimeout(showTimer);
     showTimer = window.setTimeout(() => show(anchor, source), SHOW_DELAY_MS);
   };
   const close = (): void => { window.clearTimeout(showTimer); scheduleClose(0); };
   const click = (event: Event): void => {
-    if (activeAnchor === anchor) hide();
+    if (!showOnClick || activeAnchor === anchor) hide();
     else { event.stopPropagation(); window.clearTimeout(showTimer); show(anchor, source); }
   };
   anchor.addEventListener('pointerenter', open); anchor.addEventListener('pointerleave', close);

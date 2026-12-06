@@ -374,7 +374,7 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
       armyId, group && JSON.stringify(group.armyIds), army.name, army.identified, army.combat, army.targetingMode ?? '', army.activity,
       army.stance, army.canUpgrade, group?.mixedStance, group?.canSetStance, group?.shipCount, group?.troopCount,
       group && JSON.stringify([group.attack, group.defense]),
-      army.ownerUsername,
+      army.country, army.countryColor, army.ownerUsername, army.diplomacyCountryId,
       army.activityKind ?? '', Math.floor((army.activityProgress ?? 0) * 20),
       Math.round(army.activityDurationSeconds ?? 0),
       army.canDelay, army.delayActive, army.delayDisabledReason,
@@ -397,7 +397,8 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
       armyKey = nextArmyKey;
       if (showArmy && army) {
         renderSelectedArmyPanel(armyCard, army, (command) => actions.armyCommand(command),
-          (typeId) => dossier.openUnit(typeId), armyId ? (name) => actions.renameArmy(armyId, name) : undefined);
+          (typeId) => dossier.openUnit(typeId), armyId ? (name) => actions.renameArmy(armyId, name) : undefined,
+          actions.selectDiplomacyCountry);
       }
     }
 

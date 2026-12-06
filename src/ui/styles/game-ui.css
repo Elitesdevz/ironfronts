@@ -103,7 +103,9 @@
 /* ---- flag component ---- */
 .ifg-flag { display: inline-flex; flex: none; }
 .ifg-flag[role="img"] { cursor: help; }
-.ifg-flag:focus-visible { outline: 1px solid var(--ifg-brass-lit); outline-offset: 2px; }
+.ifg-flag:focus-visible, .ifg-flag-button:focus-visible { outline: 1px solid var(--ifg-brass-lit); outline-offset: 2px; }
+.ifg-flag-button { display: inline-flex; flex: none; padding: 0; border: 0; background: none; cursor: pointer; vertical-align: middle; }
+.ifg-flag-button:hover { filter: brightness(1.2); }
 .ifg-flag[data-variant="command"] { width: 30px; height: 21px; }
 .ifg-flag[data-variant="inline"] { width: 22px; height: 16px; }
 .ifg-flag[data-kind="flag"] img {

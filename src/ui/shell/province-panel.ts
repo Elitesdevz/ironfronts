@@ -41,7 +41,7 @@ const UNIT_PRODUCTION_ICON: Readonly<Partial<Record<string, IconName>>> = {
 
 export function createProvincePanel(
   store: Pick<UiStore, 'get'>,
-  actions: Pick<GameUiActions, 'clearSelection' | 'focusSelected' | 'produceUnit' | 'buildStructure' | 'cancelProvinceOrder'>,
+  actions: Pick<GameUiActions, 'clearSelection' | 'focusSelected' | 'produceUnit' | 'buildStructure' | 'cancelProvinceOrder' | 'selectDiplomacyCountry'>,
   dossier: CatalogDossier,
 ) {
   const selection = el('div', 'ifg-province-selection');
@@ -219,10 +219,12 @@ export function createProvincePanel(
     pvName.textContent = province.name;
     pvSub.textContent = `${province.owner} · ${province.terrain}${ownTag}`;
     provinceCard.classList.toggle('is-foreign', province.isOwn === false);
-    const nextPvFlagKey = `${province.owner}|${province.ownerColor}|${province.ownerUsername ?? ''}`;
+    const diplomacyCountryId = province.diplomacyCountryId;
+    const nextPvFlagKey = `${province.owner}|${province.ownerColor}|${province.ownerUsername ?? ''}|${diplomacyCountryId ?? ''}`;
     if (nextPvFlagKey !== pvFlagKey) {
       pvFlagKey = nextPvFlagKey;
-      pvFlagHost.replaceChildren(createCountryFlag(province.owner, province.ownerColor, 'inline', province.ownerUsername));
+      pvFlagHost.replaceChildren(createCountryFlag(province.owner, province.ownerColor, 'inline', province.ownerUsername,
+        diplomacyCountryId !== undefined ? () => actions.selectDiplomacyCountry(diplomacyCountryId) : undefined));
     }
     pvFieldValue.get('Allegiance')!.textContent = province.isOwn
       ? (province.occupied ? 'Your command (occupied)' : 'Your command')

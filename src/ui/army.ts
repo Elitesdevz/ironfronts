@@ -166,6 +166,7 @@ export function renderSelectedArmyPanel(
   onCommand: (command: ArmyPanelCommand) => void,
   onInspectUnit?: (typeId: string) => void,
   onRename?: (name: string) => void,
+  onOpenDiplomacy?: (countryId: number) => void,
 ): void {
   const group = 'armyIds' in army ? army : undefined;
   const armyId = 'id' in army ? army.id : undefined;
@@ -326,7 +327,9 @@ export function renderSelectedArmyPanel(
     }
   }
   const headerControls = node('span', 'ifg-army-panel__header-controls');
-  headerControls.append(createCountryFlag(army.country, army.countryColor, 'command', army.ownerUsername));
+  const diplomacyCountryId = army.diplomacyCountryId;
+  headerControls.append(createCountryFlag(army.country, army.countryColor, 'command', army.ownerUsername,
+    diplomacyCountryId !== undefined && onOpenDiplomacy ? () => onOpenDiplomacy(diplomacyCountryId) : undefined));
   if (army.supply) {
     const supplyBar = node('span', 'ifg-army-panel__supply-bar');
     supplyBar.setAttribute('role', 'img');

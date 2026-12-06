@@ -46,6 +46,7 @@ export function createSelectionViews(session: RemoteGameSession) {
     targetingMode: TargetingMode,
     showQueueCount = true,
   ): ArmyStackView {
+    const owner = session.state.countries[view.ownerCountryId];
     const now = session.serverNow();
     const wait = view.movementDelay?.wait;
     const isWaiting = wait !== undefined && wait.resumeAtEpochMs > now && view.status !== 'engaged';
@@ -141,7 +142,8 @@ export function createSelectionViews(session: RemoteGameSession) {
       id: view.id,
       country: view.ownerName,
       countryColor: view.ownerColor,
-      ownerUsername: session.state.countries[view.ownerCountryId]?.username,
+      ownerUsername: owner?.username,
+      diplomacyCountryId: !view.own && owner?.controller === 'player' ? owner.id : undefined,
       name: view.name,
       identified: comp !== null,
       unitCount: comp?.unitCount ?? 0,
@@ -199,6 +201,7 @@ export function createSelectionViews(session: RemoteGameSession) {
     provinceId: number, name: string, terrain: string,
   ): SelectedProvince {
     const summary = session.describeProvince(provinceId);
+    const owner = session.state.countries[summary.ownerId];
     const daily = summary.dailyProduction;
     const resourceSpeed = session.speedFor('resources');
     return {
@@ -206,7 +209,8 @@ export function createSelectionViews(session: RemoteGameSession) {
       name,
       owner: summary.ownerName,
       ownerColor: summary.ownerColor,
-      ownerUsername: session.state.countries[summary.ownerId]?.username,
+      ownerUsername: owner?.username,
+      diplomacyCountryId: !summary.isOwn && owner?.controller === 'player' ? owner.id : undefined,
       terrain,
       dailyProduction: daily && {
         ...daily, amount: daily.amount * resourceSpeed, funds: daily.funds * resourceSpeed,

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createSelection } from '../../../src/app/selection';
-import type { RemoteGameSession, GroupArmyCommand } from '../../../src/client/remote-session';
+import { createSelectionViews } from '../../../src/app/selection-views';
+import { RemoteGameSession, type GroupArmyCommand } from '../../../src/client/remote-session';
 import type { WorldRenderer } from '../../../src/renderer';
 import type { AudioManager } from '../../../src/audio/audio-manager';
 import { createInitialState, createUiStore } from '../../../src/ui/ui-state';
@@ -41,6 +42,8 @@ function setup() {
     army(id: string) { return this.state.armies[id] ?? null; },
     ownsArmy(id: string) { return this.army(id)?.own ?? false; },
     ownsProvince: (id: number) => state.provinceOwners[id] === 1,
+    describeProvince: RemoteGameSession.prototype.describeProvince,
+    pendingForProvince: () => false,
     unit: unitType, pendingForArmy: () => false, speedFor: () => 1, serverNow: () => 0,
     submitArmyCommands,
     queueArmyOrder: vi.fn(() => ({ ok: true })),
@@ -67,6 +70,21 @@ function setup() {
 }
 
 describe('army selection and order queue', () => {
+  it('links army and province flag views to their foreign player owner', () => {
+    const { click, context, reproject, store, testSession } = setup();
+    const { projectSelectedProvince } = createSelectionViews(testSession as unknown as RemoteGameSession);
+    click(10);
+    expect(store.get().selectedArmy?.diplomacyCountryId).toBeUndefined();
+    click(40);
+    expect(store.get().selectedArmy?.diplomacyCountryId).toBe(2);
+    expect(projectSelectedProvince(13, 'Border province', 'Plains').diplomacyCountryId).toBe(2);
+
+    context.state.countries[2].controller = 'ai';
+    reproject();
+    expect(store.get().selectedArmy?.diplomacyCountryId).toBeUndefined();
+    expect(projectSelectedProvince(13, 'Border province', 'Plains').diplomacyCountryId).toBeUndefined();
+  });
+
   it('reports Delay eligibility and locks the live dialog to the original orders and selection', async () => {
     const { click, select, store, testSession, context, reproject } = setup();
     click(10);

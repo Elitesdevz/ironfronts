@@ -105,6 +105,7 @@ export interface SelectedProvince {
   readonly name: string;
   readonly owner: string;
   readonly ownerUsername?: string;
+  readonly diplomacyCountryId?: number;
   readonly ownerColor: string;
   readonly terrain: string;
   readonly dailyProduction?: import('@ironfronts/protocol').ProvinceDailyProduction;
@@ -267,6 +268,7 @@ export interface ArmyStackView {
   readonly country: string;
   readonly countryColor: string;
   readonly ownerUsername?: string;
+  readonly diplomacyCountryId?: number;
   readonly name: string;
   readonly unitCount: number;
   /** 0..1 */
