@@ -9,6 +9,7 @@ from mathutils import Vector
 
 SOURCE = Path(__file__).resolve().parent
 REPO = SOURCE.parents[2]
+sys.dont_write_bytecode=True
 sys.path.insert(0,str(SOURCE))
 from shipyard import Ship
 

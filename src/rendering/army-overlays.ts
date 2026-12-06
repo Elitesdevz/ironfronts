@@ -93,6 +93,12 @@ export class ArmyOverlays {
       }
       unit.model?.dispose();
       unit.model = next;
+      // A family can recover after startup while the army records are stationary.
+      const bit = 1 << unit.kind;
+      if (!(this.armyModelMode & bit)) {
+        this.armyModelMode |= bit;
+        this.visibleArmyModelState.sourceRevision = -1;
+      }
       unit.state.sourceRevision = -1;
     } catch (error) {
       console.warn('Could not load ' + unit.family + ' from ' + directory, error);
@@ -256,8 +262,7 @@ export class ArmyOverlays {
       for(const phase of this.landTransitions.keys())if(!activePhases.has(phase))this.landTransitions.delete(phase);
       // mode is a bitmask of which kinds have a loaded skinned overlay, so the
       // procedural fallback only hides for the kinds that are actually covered.
-      const modelMode = this.landUnits.reduce((mask,unit) => mask | (unit.model ? 1 << unit.kind : 0),0);
-      this.armyModelMode = modelMode;
+      const modelMode = this.armyModelMode;
       this.device.queue.writeBuffer(
         this.armyModels.params, 0, new Uint32Array([Math.max(1, cappedModels), modelMode, 1, 0]),
       );
