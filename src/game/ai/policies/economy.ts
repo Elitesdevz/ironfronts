@@ -42,7 +42,8 @@ export function developIndustry(session: SimContext, { countryId }: Pick<Economy
     queue.some(order => order.ownerCountryId === countryId && order.buildingId === 'industry'))) return;
   let best: { provinceId: number; score: number } | undefined;
   for (const province of session.world.provinces) {
-    if (session.state.provinceOwners[province.id] !== countryId || session.state.constructionQueues[province.id]?.length) continue;
+    if (!province.urban || session.state.provinceOwners[province.id] !== countryId
+      || session.state.constructionQueues[province.id]?.length) continue;
     const economy = session.state.provinceEconomies?.[province.id];
     const resource = economy?.resource;
     const option = buildOptions(session, province.id, countryId).find(entry => entry.id === 'industry');

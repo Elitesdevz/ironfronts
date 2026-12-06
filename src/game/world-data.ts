@@ -8,6 +8,7 @@
 
 export interface WorldProvince {
   readonly id: number;
+  readonly name?: string;
   /** World-space centre [x, z] (world units). */
   readonly center: readonly [number, number];
   readonly terrainId: number;

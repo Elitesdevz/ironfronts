@@ -1,6 +1,6 @@
 import { armyCamouflageLevel, isNativeNavy } from './army';
 import { stepFleetMovement } from '../naval/navigation';
-import { COMBAT_SNAP } from '../combat/constants';
+import { LAND_CONTACT_RADIUS } from '../combat/constants';
 import { supplyEffectiveness } from '../combat/supply';
 import { SpatialIndex } from '../spatial-index';
 import type { SimContext } from '../sim-context';
@@ -14,10 +14,13 @@ import { advanceLandRoad, ROAD_BONUS, STRATEGIC_MOVEMENT_SCALE } from '../moveme
 import { beginFinalSeaLeg, beginNavalCrossing, isNavalStatus, isSeaEdge, stepNavalCrossing } from '../movement/naval';
 import { wrappedDistance } from '../geometry';
 import { computeArmyVisibility } from '../visibility';
-import { relationOf } from '../game-state';
+import { areHostile, hasCeasefire } from '../diplomacy/treaty-effects';
+import { breachOnTerritorialArrival, firstCeasefireEntry, ownerAt } from '../diplomacy/ceasefire-movement';
+import { breakCeasefire } from '../diplomacy/war';
 import { GAME_PACE } from '../pacing';
-import { captureProvinceAtArmyNode, type CaptureEvent } from '../combat/capture';
-import { edgeDistanceAtPoint, edgeIdBetween, edgePositionFrom } from '../movement/graph';
+import { captureAlongRoad, captureProvinceAtArmyPosition, type CaptureEvent } from '../combat/capture';
+import { edgeDistanceAtPoint, edgeIdBetween, edgePolyline, edgePositionFrom } from '../movement/graph';
+import { movementHoursAfterWait, type MovementWallInterval } from '../movement/delay';
 export {
   currentMovementLeg, remainingOrderTravelHours, movementEdgeTravelCost,
   ENEMY_LAND_SPEED_MULTIPLIER, type CurrentMovementLeg,
@@ -39,9 +42,9 @@ const EMPTY_VISIBILITY: ReturnType<typeof computeArmyVisibility> = new Map();
 // can land a few world units short of/past the exact node position (the last
 // movement step snaps to distance, not to the node) while another idle stack
 // sits right on it — visually on top of each other but on technically
-// different nodes, and previously never merging. MERGE_RADIUS matches
-// COMBAT_SNAP's "close enough to be the same spot" scale.
+// different nodes, and previously never merging.
 const MERGE_RADIUS = 26;
+const RETREAT_CLEARANCE = 26;
 
 function mergeArrivedStacks(session: SimContext, arrivedIds: ReadonlySet<string>): void {
   const worldWidth = session.world.width;
@@ -62,19 +65,35 @@ function mergeArrivedStacks(session: SimContext, arrivedIds: ReadonlySet<string>
 }
 
 /** Advance every ordered stack, including explicit timed naval crossings. */
-export function stepMovement(session: SimContext, dtHours: number, contactTimes?: Map<string, number>): CaptureEvent[] {
+export function stepMovement(
+  session: SimContext, dtHours: number, contactTimes?: Map<string, number>, wallInterval?: MovementWallInterval,
+): CaptureEvent[] {
   const { graph, world } = session;
   const captures: CaptureEvent[] = [];
   const positions = new SpatialIndex(Object.values(session.state.armies), world.width);
   const arrivedIds = new Set<string>();
   const visibilityByCountry = new Map<number, ReturnType<typeof computeArmyVisibility>>();
+  const endEpochMs = session.wallTimeMs ?? Date.now();
+  const interval = wallInterval ?? {
+    endEpochMs, startEpochMs: endEpochMs - dtHours * 3_600_000 / (session.simulationSpeeds?.movement ?? 1),
+  };
   for (const army of Object.values(session.state.armies)) {
     ensureArmyRuntimeState(army);
-    if (isNativeNavy(army)) { const moving = Boolean(army.order); if (!army.upgrade) stepFleetMovement(session, army, dtHours); if (moving && !army.order && !army.navalTargetArmyId) arrivedIds.add(army.id); positions.update(army); continue; }
     const order = army.order;
-    if (!order || army.upgrade || army.status === 'engaged') continue;
+    if (army.upgrade || army.status === 'engaged') continue;
+    const travelHours = order?.wait ? movementHoursAfterWait(order, dtHours, interval) : dtHours;
+    if (order?.wait && travelHours <= 0) continue;
+    if (isNativeNavy(army)) {
+      stepFleetMovement(session, army, travelHours);
+      if (order && !army.order && !army.navalTargetArmyId) arrivedIds.add(army.id);
+      positions.update(army);
+      continue;
+    }
+    if (!order) continue;
     if (isNavalStatus(army.status)) {
-      stepNavalCrossing(session, army, order, dtHours);
+      const previousOwner = hasCeasefire(session.state, army.ownerCountryId) ? ownerAt(session, army) : undefined;
+      stepNavalCrossing(session, army, order, travelHours);
+      if (previousOwner !== undefined) breachOnTerritorialArrival(session, army.ownerCountryId, previousOwner, army);
       if (!army.order) arrivedIds.add(army.id);
       positions.update(army);
       continue;
@@ -89,7 +108,7 @@ export function stepMovement(session: SimContext, dtHours: number, contactTimes?
     const baseSpeed = stackBaseSpeed(army) * STRATEGIC_MOVEMENT_SCALE
       * (army.status === 'retreating' ? GAME_PACE.movement.retreatMultiplier : 1)
       * supplyEffectiveness(army);
-    let budget = baseSpeed * dtHours;
+    let budget = baseSpeed * travelHours;
     let contactAt: number | undefined;
 
     while (budget > 1e-9 && order.path.length > 0) {
@@ -151,7 +170,7 @@ export function stepMovement(session: SimContext, dtHours: number, contactTimes?
         army.edge = null;
         order.path.shift();
         order.edgeProgress = 0;
-        const capture = captureProvinceAtArmyNode(session, army);
+        const capture = captureProvinceAtArmyPosition(session, army);
         if (capture) captures.push(capture);
         continue;
       }
@@ -164,7 +183,9 @@ export function stepMovement(session: SimContext, dtHours: number, contactTimes?
       const contact = sweptContact(
         session, army, edgeId, travelFrom, travelStart, requested, positions,
       );
-      const travel = advanceLandRoad(session, army, edgeId, travelFrom, travelStart, contact.distance, budget);
+      const entry = hasCeasefire(session.state, army.ownerCountryId) ? firstCeasefireEntry(session, army.ownerCountryId,
+        edgePolyline(graph, edgeId, travelFrom, travelStart, travelStart + contact.distance)) : undefined;
+      const travel = advanceLandRoad(session, army, edgeId, travelFrom, travelStart, entry?.distance ?? contact.distance, budget);
       const advance = travel.distance;
       budget = Math.max(0, budget - travel.used);
       const reachedContact = contact.armyId !== undefined && advance >= contact.distance - CONTACT_EPSILON;
@@ -175,6 +196,10 @@ export function stepMovement(session: SimContext, dtHours: number, contactTimes?
         contactTimes.set(key, Math.max(contactTimes.get(key) ?? 0, elapsed));
       }
       if (advance <= 1e-9) break;
+      if (entry && advance >= entry.distance - CONTACT_EPSILON) {
+        breakCeasefire(session.state, army.ownerCountryId, entry.owner, session.wallTimeMs ?? Date.now());
+      }
+      captureAlongRoad(session, army, edgeId, travelFrom, travelStart, advance, captures);
       if (advance >= segmentLength - 1e-9) {
         army.x = targetX;
         army.z = targetZ;
@@ -190,8 +215,6 @@ export function stepMovement(session: SimContext, dtHours: number, contactTimes?
         army.graphNodeId = targetNode;
         order.path.shift();
         order.edgeProgress = 0;
-        const capture = captureProvinceAtArmyNode(session, army);
-        if (capture) captures.push(capture);
       } else {
         army.edge.distanceAlongEdge += increasing ? advance : -advance;
         const point = edgePositionFrom(
@@ -209,18 +232,18 @@ export function stepMovement(session: SimContext, dtHours: number, contactTimes?
     if (contactAt !== undefined && contactTimes) {
       // Co-located enemies can share a front. Every participant reached at
       // this stop has the same entry time, not just the closest sweep blocker.
-      for (const other of positions.query(army.x,army.z,COMBAT_SNAP + CONTACT_EPSILON)) {
+      for (const other of positions.query(army.x,army.z,LAND_CONTACT_RADIUS + CONTACT_EPSILON)) {
         if (other===army || !canEnterCloseCombat(other)
-          || relationOf(session.state,army.ownerCountryId,other.ownerCountryId)!=='war'
+          || !areHostile(session.state, army.ownerCountryId, other.ownerCountryId)
           || !armiesInContact(army,other,world.width)) continue;
         const key=contactPairKey(army.id,other.id);
         contactTimes.set(key,Math.max(contactTimes.get(key) ?? 0,contactAt));
       }
     }
     if (army.retreat?.protected && !order.path.includes(army.retreat.protectedUntilNodeId)
-      && !positions.query(army.x, army.z, COMBAT_SNAP).some((other) => other !== army
-        && relationOf(session.state, army.ownerCountryId, other.ownerCountryId) === 'war'
-        && wrappedDistance(army.x, army.z, other.x, other.z, world.width) <= COMBAT_SNAP)) {
+      && !positions.query(army.x, army.z, RETREAT_CLEARANCE).some((other) => other !== army
+        && areHostile(session.state, army.ownerCountryId, other.ownerCountryId)
+        && wrappedDistance(army.x, army.z, other.x, other.z, world.width) <= RETREAT_CLEARANCE)) {
       army.retreat.protected = false;
     }
     if (order.path.length === 0 && order.seaDestination) {
@@ -235,7 +258,7 @@ export function stepMovement(session: SimContext, dtHours: number, contactTimes?
         const target = order.target?.kind === 'army'
           ? session.state.armies[order.target.armyId] : null;
         if (target && (visibility.get(target.id) ?? 'hidden') !== 'hidden'
-          && relationOf(session.state, army.ownerCountryId, target.ownerCountryId) === 'war') {
+          && areHostile(session.state, army.ownerCountryId, target.ownerCountryId)) {
           continue;
         }
       }

@@ -1,8 +1,10 @@
 import type { BuildingId } from '../units/unit-types';
 import type { ArmyStance } from '../units/army';
+import type { DelayArmyOrder, DelaySchedule } from '../movement/delay-schedule';
 import type { TechnologyBranch } from '../game-state';
 import type { TradeLeg } from '../game-state';
-import type { MarketResource } from '../trade';
+import type { MarketResource, MarketSide } from '../economy/market-rules';
+import type { TreatyTerms } from '../treaty-rules';
 
 export interface MoveArmyCommand {
   readonly type: 'moveArmy';
@@ -134,13 +136,11 @@ export interface EndAllianceCommand {
   readonly targetCountryId: number;
 }
 
-export interface MarketTradeCommand {
-  readonly type: 'marketTrade';
-  readonly countryId: number;
-  readonly action: 'buy' | 'sell';
-  readonly resource: MarketResource;
-  readonly amount: number;
-}
+export type MarketCommand = { readonly countryId: number } & (
+  | { readonly type: 'marketPlaceOrder'; readonly side: MarketSide; readonly resource: MarketResource; readonly amount: number; readonly priceCents: number }
+  | { readonly type: 'marketFillOrder'; readonly orderId: string; readonly amount: number }
+  | { readonly type: 'marketCancelOrder'; readonly orderId: string }
+);
 
 export interface ProposeResourceTradeCommand {
   readonly type: 'proposeResourceTrade';
@@ -159,12 +159,17 @@ export interface RespondResourceTradeCommand {
 
 export type GameCommand =
   | MoveArmyCommand | AttackCommand | RetreatArmyCommand | SplitArmyCommand
-  | { readonly type: 'upgradeArmy'; readonly countryId: number; readonly armyId: string; readonly quoteKey: string }
+  | { readonly type: 'delayArmies'; readonly countryId: number;
+    readonly armies: readonly DelayArmyOrder[]; readonly schedule: DelaySchedule }
+  | { readonly type: 'upgradeArmy'; readonly countryId: number; readonly armyId: string; readonly quoteKey: string;
+    readonly groups?: ReadonlyArray<{ typeId: string; count: number }> }
   | StopArmyCommand | RenameArmyCommand | SetStanceCommand | ProduceCommand | BuildCommand | ResearchCommand | RallyCommand
   | CancelProvinceOrderCommand
   | SendDiplomaticMessageCommand | ProposeDiplomacyCommand | RespondDiplomacyCommand
   | DeclareWarCommand | EndAllianceCommand | StrikeCommand
-  | MarketTradeCommand | ProposeResourceTradeCommand | RespondResourceTradeCommand;
+  | ({ readonly type: 'proposeTreaty'; readonly countryId: number; readonly targetCountryId: number; readonly amendId?: string } & TreatyTerms)
+  | { readonly type: 'respondTreaty'; readonly countryId: number; readonly treatyId: string; readonly action: 'accept' | 'reject' | 'withdraw' | 'cancel' }
+  | MarketCommand | ProposeResourceTradeCommand | RespondResourceTradeCommand;
 
 export type GameCommandType = GameCommand['type'];
 

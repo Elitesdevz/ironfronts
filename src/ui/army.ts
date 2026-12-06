@@ -16,7 +16,8 @@ import { createRankInsignia, catalogueLevel } from './rank-insignia';
 import { createCountryFlag } from './flags';
 import { COMBAT_FRONTAGE } from '../game/combat/constants';
 import { formatEta } from './shell/dom';
-import type { ArmyActivityKind, ArmyStackView, CombatStatus } from './ui-state';
+import type { ArmyActivityKind, ArmySelectionView, ArmyStackView, CombatStatus } from './ui-state';
+import { formatLocalArrival } from './army-delay-time';
 
 export type { ArmyStackView, CombatStatus } from './ui-state';
 
@@ -75,7 +76,7 @@ export function describeArmy(army: ArmyStackView): Array<[string, string]> {
 }
 
 export type ArmyPanelCommand =
-  | 'upgrade' | 'move' | 'attack' | 'retreat' | 'split' | 'stop' | 'deselect'
+  | 'upgrade' | 'move' | 'attack' | 'delay' | 'retreat' | 'split' | 'stop' | 'deselect'
   | 'stance-attack' | 'stance-attack-defend' | 'stance-defend' | 'stance-defend-retreat' | 'stance-retreat';
 
 const STANCE_OPTIONS: ReadonlyArray<{ command: ArmyPanelCommand; icon: IconName; label: string; description: string }> = [
@@ -115,7 +116,7 @@ export function supplyTooltip(supply: NonNullable<ArmyStackView['supply']>, spee
 const ACTIVITY_ICON: Record<ArmyActivityKind, IconName> = {
   holding: 'cmd-stop', moving: 'cmd-move', embarking: 'activity-embark',
   atSea: 'activity-embark', disembarking: 'activity-disembark', combat: 'note-combat',
-  retreating: 'cmd-retreat',
+  retreating: 'cmd-retreat', delayed: 'cmd-delay',
 };
 
 function node<K extends keyof HTMLElementTagNameMap>(
@@ -161,18 +162,25 @@ function startActivityClock(
 /** Populate the large centered selected-army command overlay. */
 export function renderSelectedArmyPanel(
   host: HTMLElement,
-  army: ArmyStackView,
+  army: ArmySelectionView,
   onCommand: (command: ArmyPanelCommand) => void,
   onInspectUnit?: (typeId: string) => void,
   onRename?: (name: string) => void,
+  onOpenDiplomacy?: (countryId: number) => void,
 ): void {
-  const sameArmy = host.dataset.armyId === army.id;
+  const group = 'armyIds' in army ? army : undefined;
+  const armyId = 'id' in army ? army.id : undefined;
+  const selectionKey = group ? JSON.stringify(group.armyIds) : armyId;
+  const sameArmy = host.dataset.selectionKey === selectionKey;
   const reportScroll = sameArmy ? host.querySelector<HTMLElement>('.ifg-army-panel__report')?.scrollTop ?? 0 : 0;
   const unitScroll = sameArmy ? host.querySelector<HTMLElement>('.ifg-army-panel__units')?.scrollTop ?? 0 : 0;
   const bodyScroll = sameArmy ? host.querySelector<HTMLElement>('.ifg-army-panel__body')?.scrollTop ?? 0 : 0;
-  host.dataset.armyId = army.id;
+  if (armyId) host.dataset.armyId = armyId;
+  else delete host.dataset.armyId;
+  host.dataset.selectionKey = selectionKey ?? '';
   host.dataset.combat = army.combat;
   const header = node('header', 'ifg-army-panel__header');
+  header.dataset.windowDragHandle = '';
   const identity = node('span', 'ifg-army-panel__identity');
   const nameLabel = node('strong', 'ifg-army-panel__name', army.name);
   identity.append(nameLabel);
@@ -190,9 +198,9 @@ export function renderSelectedArmyPanel(
   const initialActivityProgress = Math.min(1, Math.max(0, army.activityProgress ?? 0));
   operationFill.style.width = `${initialActivityProgress * 100}%`;
   operationTrack.append(operationFill);
-  operation.append(operationTrack);
+  if (!group) operation.append(operationTrack);
   const liveFills = [operationFill];
-  if (activityKind === 'embarking' || activityKind === 'disembarking') {
+  if (!group && (activityKind === 'embarking' || activityKind === 'disembarking')) {
     const navalTrack = node('span', 'ifg-army-panel__naval-track');
     const navalFill = node('i');
     navalFill.style.width = `${initialActivityProgress * 100}%`;
@@ -202,10 +210,20 @@ export function renderSelectedArmyPanel(
   }
   const activityTime = node('time', 'ifg-army-panel__activity-time',
     formatActivityDuration(army.activityRemainingSeconds ?? Number.NaN));
-  headerActivity.append(operation, activityTime);
+  const timing = node('span', 'ifg-army-panel__activity-timing');
+  timing.append(activityTime);
+  const arrival = army.delayedArrivalEpochMs === undefined ? undefined : formatLocalArrival(army.delayedArrivalEpochMs);
+  if (army.delayedArrivalEpochMs !== undefined) {
+    const eta = node('time', 'ifg-army-panel__delayed-arrival', `ETA ${formatLocalArrival(army.delayedArrivalEpochMs, true)}`);
+    eta.dateTime = new Date(army.delayedArrivalEpochMs).toISOString();
+    timing.append(eta);
+  }
+  headerActivity.append(operation, timing);
   bindTooltip(headerActivity, () => ({
     title: army.activity,
-    description: activityKind === 'combat'
+    description: arrival
+      ? `${group ? 'Shared estimated arrival' : 'Estimated arrival'} ${arrival} (local time).${group ? '' : ' The countdown shows when movement resumes.'}`
+      : group ? 'Each selected army follows its own orders.' : activityKind === 'combat'
       ? 'Predicted time until the first active front resolves.'
       : activityKind === 'embarking' || activityKind === 'disembarking'
         ? 'Time remaining to the final destination; the blue line tracks the 30-minute port phase.'
@@ -219,12 +237,15 @@ export function renderSelectedArmyPanel(
   const compositionStats = node('span', 'ifg-army-panel__header-stats');
   compositionStats.append(
     headerMetric('Speed', 'stat-speed', army.identified === false || army.speed === undefined ? '--' : `${Math.round(army.speed).toLocaleString()}/h`),
-    headerMetric(army.domain === 'naval' ? 'Ships' : 'Troops', 'stat-troops', army.identified === false ? '--' : String(army.unitCount)),
+    headerMetric(group?.shipCount && group.troopCount ? 'Troops / Ships'
+      : group?.shipCount || army.domain === 'naval' ? 'Ships' : 'Troops', 'stat-troops',
+    group?.shipCount && group.troopCount ? `${group.troopCount} / ${group.shipCount}`
+      : army.identified === false ? '--' : String(army.unitCount)),
   );
   const close = node('button', 'ifg-army-panel__close');
   close.type = 'button';
-  close.title = 'Deselect army';
-  close.setAttribute('aria-label', 'Deselect army');
+  close.title = group ? 'Deselect armies' : 'Deselect army';
+  close.setAttribute('aria-label', close.title);
   close.append(createIcon('close'));
   close.addEventListener('click', () => onCommand('deselect'));
   const health = node('section', 'ifg-army-panel__health');
@@ -258,7 +279,9 @@ export function renderSelectedArmyPanel(
 
   const stats = node('section', 'ifg-army-panel__stats');
   const combatSpeed = army.combatSpeed ?? 1;
-  stats.append(node('small', 'ifg-army-panel__eyebrow', 'Combat Profile Per Hour'));
+  const profileTitle = node('small', 'ifg-army-panel__eyebrow', group ? 'Base Combat Profile Per Hour' : 'Combat Profile Per Hour');
+  if (group) bindTooltip(profileTitle, () => ({ title: 'Combined base firepower', description: 'Actual damage depends on each army’s combat and target.' }));
+  stats.append(profileTitle);
   const statTable = node('table', 'ifg-army-panel__stat-table');
   const statHead = node('thead');
   const headingRow = node('tr');
@@ -288,11 +311,14 @@ export function renderSelectedArmyPanel(
   headerStances.setAttribute('role', 'group');
   headerStances.setAttribute('aria-label', 'Combat stance');
   if (army.own) {
+    if (group?.mixedStance) headerStances.append(node('span', 'ifg-army-panel__mixed-stance', 'Mixed stances'));
     for (const option of STANCE_OPTIONS) {
       const btn = node('button', 'ifg-army-panel__stance');
       btn.type = 'button';
-      const active = (army.stance ?? 'attack-defend') === option.command.slice('stance-'.length);
+      const active = !group?.mixedStance && (army.stance ?? 'attack-defend') === option.command.slice('stance-'.length);
       btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+      btn.disabled = Boolean(group && !group.canSetStance);
       btn.setAttribute('aria-label', option.label);
       btn.append(createIcon(option.icon, 'ifg-army-panel__stance-icon'));
       bindTooltip(btn, () => ({ title: option.label, description: option.description }));
@@ -301,7 +327,10 @@ export function renderSelectedArmyPanel(
     }
   }
   const headerControls = node('span', 'ifg-army-panel__header-controls');
-  headerControls.append(createCountryFlag(army.country, army.countryColor, 'command', army.ownerUsername));
+  const diplomacyCountryId = army.diplomacyCountryId;
+  headerControls.append(createCountryFlag(army.country, army.countryColor, 'command', army.ownerUsername,
+    diplomacyCountryId !== undefined && onOpenDiplomacy
+      ? { label: 'Open diplomacy with', onClick: () => onOpenDiplomacy(diplomacyCountryId) } : undefined));
   if (army.supply) {
     const supplyBar = node('span', 'ifg-army-panel__supply-bar');
     supplyBar.setAttribute('role', 'img');
@@ -316,6 +345,8 @@ export function renderSelectedArmyPanel(
     const supplyDisplay = node('span', 'ifg-army-panel__supply-display');
     supplyDisplay.append(createIcon('supply', 'ifg-army-panel__supply-icon'), supplyBar);
     headerControls.append(supplyDisplay);
+  } else if (group) {
+    headerControls.append(node('span', 'ifg-army-panel__mixed-stance', 'Supply —'));
   }
   headerControls.append(headerStances);
   header.append(headerActivity, identity, headerControls, close);
@@ -323,8 +354,8 @@ export function renderSelectedArmyPanel(
   summary.append(health, stats);
 
   const commands = node('div', 'ifg-army-panel__commands ifg-army-panel__commands--primary');
-  // Order tiles retain their full label; narrow layouts also show it below the icon.
-//   // label and explanation remain available to assistive tech and on hover/focus.
+  commands.dataset.windowDragToolbar = '';
+  // Narrow layouts show the label below each icon.
   interface CommandTip { description?: string; disabledReason?: string; }
   const command = (
     label: string, icon: IconName, key: ArmyPanelCommand,
@@ -366,20 +397,28 @@ export function renderSelectedArmyPanel(
         description: 'Advance to contact against a visible hostile force or province.',
         disabledReason: 'No visible hostile target in range.',
       }),
+      command('Delay', 'cmd-delay', 'delay', army.canDelay === true, army.delayActive === true, {
+        description: 'Delay movement or synchronize the arrival of selected armies.',
+        disabledReason: army.delayDisabledReason,
+      }),
       command('Retreat', 'cmd-retreat', 'retreat', army.canRetreat === true, retreatActive, {
         description: 'Choose a friendly destination away from the enemy line.',
-        disabledReason: retreatHint,
+        disabledReason: group ? 'Select a single army to issue a retreat order.' : retreatHint,
       }),
       command('Split', 'cmd-split', 'split', army.canSplit === true, splitActive, {
         description: 'Divide this force into two separate formations.',
-        disabledReason: 'This force is too small to divide.',
+        disabledReason: group ? 'Select a single army to split it.' : army.delayActive
+          ? 'Remove the movement delay before splitting this army.' : 'This force is too small to divide.',
       }),
       command('Stop', 'cmd-stop', 'stop', army.canStop === true, false, {
         description: 'Cancel the current movement or order and hold position.',
         disabledReason: 'No active order to cancel.',
       }),
+      command('Upgrade', 'cmd-upgrade', 'upgrade', army.canUpgrade ?? (army.upgradeQuote?.canStart === true && !army.upgrading), false, {
+        description: 'Choose troops to refit and review the cost and time.',
+        disabledReason: group ? 'No selected army can upgrade right now.' : army.upgradeQuote?.reason,
+      }),
     );
-    if (army.upgradeQuote?.entries.length) commands.append(command('Upgrade', 'cmd-upgrade', 'upgrade', !army.upgrading, false, { description: 'Review the whole-army refit, total cost and time. Split first to upgrade fewer troops.' }));
   }
 
   const composition = node('section', 'ifg-army-panel__composition');
@@ -445,13 +484,13 @@ export function renderSelectedArmyPanel(
       node('small', 'ifg-army-panel__eyebrow', 'Combat overview'),
       node('strong', undefined, battle
         ? battle.role === 'mixed' ? 'Contested battle' : battle.role === 'attack' ? 'Offensive' : 'Defensive line'
-        : bombarding ? 'Bombarding' : 'Not engaged'),
+        : group ? 'Individual army reports' : bombarding ? 'Bombarding' : 'Not engaged'),
     );
     battleHeader.append(
       battleTitle,
       node('span', 'ifg-battle__front-count', battle
         ? `${battle.frontCount} ${battle.frontCount === 1 ? 'front' : 'fronts'}`
-        : bombarding ? 'Ranged fire' : 'No active front'),
+        : group ? '—' : bombarding ? 'Ranged fire' : 'No active front'),
     );
 
     const battleSides = node('div', 'ifg-battle__sides');
@@ -520,7 +559,7 @@ export function renderSelectedArmyPanel(
       'Friendly HP lost since this battle began.');
     stat('note-attacked', 'Enemy losses', battle ? String(roundDisplayedHp(battle.enemyCasualties)) : '---',
       'Enemy HP lost since this battle began.');
-    stat('stat-troops', 'Frontage', `${frontageUsed}/${frontageLimit}`,
+    stat('stat-troops', 'Frontage', group ? '---' : `${frontageUsed}/${frontageLimit}`,
       battle ? 'Troops committed across active fronts versus their frontage limit.' : 'Potential frontage if this army enters combat.');
     activity.append(battleStats);
   }
@@ -538,6 +577,7 @@ export function renderSelectedArmyPanel(
   report.scrollTop = reportScroll;
   unitRow.scrollTop = unitScroll;
   body.scrollTop = bodyScroll;
+  if (group) return;
   const nameStyle = getComputedStyle(nameLabel);
   const nameCanvas = document.createElement('canvas');
   const nameContext = nameCanvas.getContext('2d');

@@ -131,7 +131,8 @@ fn waterwayFragment(input: WaterwayOutput) -> @location(0) vec4f {
   }
   let fog = smoothstep(4000.0, 12000.0, distance(uniforms.camera.xyz, input.worldPosition));
   let worldFog = mapFog(input.worldPosition.xz);
-  let foggedColor = mix(mix(color, distanceFogColor(), fog * 0.40), worldFogColor(), worldFog);
+  let distanceFogged = mix(color, distanceFogColor(), fog * 0.40);
+  let foggedColor = mix(applyCampaignFog(distanceFogged, input.worldPosition.xz), worldFogColor(), worldFog);
   return vec4f(foggedColor, input.visibility * visualCoverage * 0.985 * (1.0 - worldFog));
 }
 `;

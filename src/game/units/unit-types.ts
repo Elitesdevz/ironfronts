@@ -7,9 +7,11 @@
  * balanced further in later phases.
  *
  * No behaviour lives here: movement, combat and production all read
- * these fields. Research gating is represented by `requiredBuilding` only
- * for now; a `techTag` field can be added later without touching consumers.
+ * these fields. Training is limited by the unit's research and facility tier.
  */
+
+import type { MilitaryBuildingId } from '../building-ids';
+import type { UnitTechnologyBranch } from '../technology-branches';
 
 export type UnitCategory = 'infantry' | 'recon' | 'armor' | 'artillery' | 'naval';
 
@@ -25,9 +27,7 @@ export interface DamageProfile {
   readonly submarine?: number;
 }
 
-/** Production buildings. */
-export type MilitaryBuildingId = 'barracks' | 'tankPlant' | 'ordnance' | 'missileSite';
-export type BuildingId = MilitaryBuildingId | 'industry';
+export type { BuildingId, MilitaryBuildingId } from '../building-ids';
 
 export interface ResourceCost {
   readonly funds?: number;
@@ -50,7 +50,7 @@ export interface UnitType {
   /** Visual/gameplay family shared by all levels of this unit. */
   readonly baseId: string;
   readonly level: number;
-  readonly technology: Exclude<import('../technology-branches').TechnologyBranch, 'training'>;
+  readonly technology: UnitTechnologyBranch;
   readonly domain?: 'land' | 'naval';
   readonly camouflageLevel?: number;
   readonly revealLevel?: number;

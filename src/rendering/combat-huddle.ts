@@ -3,14 +3,8 @@ import { wrappedDeltaX, wrapX } from '../game/geometry';
 /**
  * Purely visual "combat huddle" for engaged army-stack pairs.
  *
- * Two hostile stacks trigger a fight once they come within COMBAT_SNAP world
- * units (see src/game/combat/constants.ts) — but that authoritative trigger
- * range is still wide enough (and a front can gain reinforcements from an
- * adjacent road node afterward) that a fight can render far apart on the map,
- * reading as distant icons rather than a clash. This module never touches
- * simulation coordinates; it only computes a render-layer nudge the caller
- * adds to the *displayed* position, so it can never desync the client from
- * the authoritative sim or multiplayer state.
+ * Fleets can fight from far enough apart that a small visual nudge helps
+ * their markers read as one battle. The simulation coordinates stay fixed.
  *
  * Grouping is keyed off the authoritative battle-front id the sim already
  * assigns (PlayerArmyView.battleFronts[].id — see src/game/player-view.ts),

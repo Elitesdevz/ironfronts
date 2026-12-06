@@ -15,24 +15,27 @@ npm run check --workspace @ironfronts/protocol
 npm run check --workspace @ironfronts/game-core
 ```
 
-Repository-wide validation:
+Repository-wide validation with the private backend attached:
 
 ```sh
+npm run build:world
+npm run build:europe
 npm run check
 ```
 
-The root command runs workspace TypeScript checks, the root strict/no-unused TypeScript check, script linting, architecture tests, and Vitest. The root `pretest`/test workflow builds the world first and can be substantially heavier than a workspace-only type check.
+The root check includes workspace and root TypeScript, script linting, architecture checks, and Vitest. Use `npx vitest run <test-file>` for focused checks. [Development and QA](../development.md#test-layout)
 
 Server-focused coverage currently lives in:
 
 - `tests/server/game-runtime.test.ts`: seats, lobby, projections, delta behavior, snapshot save/restore.
-- `tests/server/ticket-protocol.test.ts`: ticket signing/verification, nonce replay, and v7 command/event schemas.
+- `tests/server/ticket-protocol.test.ts`: ticket signing/verification, nonce replay, and v10 command and event schemas.
 - `tests/server/publisher-delivery.test.ts` and `gateway-backpressure.test.ts`: event-only publication, retry identity, and overload handling.
 - `tests/client/game-connection-lifecycle.test.ts`: baseline timeout, malformed messages, reconnect, resync, and cleanup.
 - `tests/client/game-clock.test.ts`: shared server timing and clock constants.
 - `tests/game/timeline-balance.test.ts`: continuous fixed-step combat duration and timestep stability.
 - `tests/game/state-invariants.test.ts` and `tests/client/world-integrity.test.ts`: schema defaults, invalid references, and world artifact identity.
-- `tests/game/*`: authoritative state, commands, movement, visibility, combat, retreat, capture, production, construction, resources, and scenario initialization.
+- `tests/game/*` covers authoritative rules including the order queue, movement delays, market, treaties, and construction.
+- `tests/integration/live-multiplayer-sessions.test.ts` covers real auth and two-player WebSocket sessions with temporary persistence.
 - `tests/architecture/architecture.test.ts`: dependency and ownership boundaries.
 
 ## Important invariants
@@ -42,13 +45,13 @@ When changing the server, preserve these properties:
 - The authenticated seat supplies command country identity.
 - Every army/province mutation passes an authoritative ownership check.
 - `GameState` remains JSON-serializable plain data.
-- A player projection never contains another country's private economy, queues, orders, hidden armies, or hidden resource nodes.
+- A player projection never contains another country's private economy, queues, orders, hidden armies, or private movement waits.
 - Projection deltas are calculated from the exact last projection stored for that connection.
 - Save operations remain serialized and use same-directory atomic rename.
 - World/save compatibility is checked before restore.
 - Simulation systems retain deterministic ordering.
 - All due close-combat damage is computed before any due damage is applied.
-- Friendly/peaceful overlap does not merge armies, start a battle, or declare war.
+- Peaceful opposition starts no battle or war. Eligible friendly armies can merge through the normal arrival rules.
 - Order confirmation and all required war declarations commit atomically.
 - A split either creates and routes the complete detachment or changes nothing.
 
@@ -80,9 +83,9 @@ Resolution: this is expected for an intentional incompatible ruleset/world reset
 
 ### Persisted country assignments are invalid
 
-Symptom: runtime construction fails before listening.
+Symptom: the server archives a readable snapshot during restore.
 
-Cause: duplicate country claims, empty account IDs, or country IDs absent from restored state.
+Cause: duplicate country claims, empty account IDs, country IDs absent from restored state, or another invalid runtime reference.
 
 Resolution: restore a known-good snapshot. Treat manual JSON repair as a last resort and preserve the original.
 
@@ -106,7 +109,7 @@ The connection did not authenticate within five seconds. Obtain a fresh ticket a
 
 ### Invalid ticket, expired ticket, or reused ticket
 
-Check shared secret, audience, protocol `6`, game ID, expiry in epoch milliseconds, nonce uniqueness, and whether the account still maps to the claimed authoritative seat. Tickets are intentionally single-use within a process.
+Check the shared secret, campaign audience, protocol v10, expiry, live auth session, and authoritative seat. Obtain a fresh ticket on every attempt. The persistent replay store also rejects reuse after restart. Check `AUTH_INTERNAL_ORIGIN` if the authority probe fails.
 
 ### Client replica revision gap
 
@@ -136,7 +139,7 @@ If simulation appears frozen while health responds, compare `simulationTick` acr
 4. Add only ownership gating/dispatch to `src/game/commands.ts`.
 5. Adapt the protocol payload in `GameRuntime.command` without accepting client country identity.
 6. Project any required authoritative result without leaking unrelated state.
-7. Update [Protocol v7](protocol.md), relevant simulation documentation, and focused coverage.
+7. Update [Protocol v10](protocol.md), relevant simulation documentation, and focused coverage.
 
 ## Adding a simulation system
 

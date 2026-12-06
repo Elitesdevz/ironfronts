@@ -6,15 +6,23 @@ import { AudioManager } from '../audio/audio-manager';
 import type { WorldRenderer } from '../renderer';
 import { RemoteGameSession } from '../client/remote-session';
 import { CombatEffectPool, effectDensityForDistance } from '../rendering/combat-effects';
-import { buildArmyCompositionRows, buildArmyFormation, canPresentArtilleryFire } from '../rendering/army-map-presentation';
+import { buildArmyCompositionRows, buildArmyFormation, canPresentArtilleryFire, visualKindForUnit } from '../rendering/army-map-presentation';
 import { ArmyMotionInterpolator, type ArmyMotionSample, type ArmyPickEntry } from '../rendering/army-motion';
 import { buildBattleAnchors, combatHuddleOffset, groupEngagedByFront } from '../rendering/combat-huddle';
 import { MISSILE_RANGE } from '../game/strike';
+import { NAVAL_CONTACT_RADIUS } from '../game/combat/constants';
+import type { VisionCircle } from '../rendering/campaign-fog';
 import { wrapX, wrappedDeltaX, wrappedDistance } from '../game/geometry';
 import type { Notify } from './notifications';
 import type { Selection } from './selection';
 import { createCombatFeedback } from './combat-feedback';
 import { diplomacyRelation } from './diplomacy-presentation';
+import { SpatialIndex } from '../game/spatial-index';
+import { relationKey } from '../game/game-state';
+import { treatyHasArticle } from '../game/treaty-rules';
+import { battleLineSlot, stoppedColumnOffset } from '../rendering/land-contact-formation';
+
+const TRANSPORT_COUNTER_KIND = visualKindForUnit('transport');
 
 export function createArmyPresentation(
   session: RemoteGameSession,
@@ -148,7 +156,7 @@ export function createArmyPresentation(
   function syncArmyMarkers(
     session: RemoteGameSession, renderer: WorldRenderer,
   ): void {
-    const { selectedArmyId, selectedProvinceId, targetingMode } = selection;
+    const { selectedArmyIds, selectedProvinceId, targetingMode } = selection;
     let cursor = 0;
     let count = 0;
     let modelCursor = 0;
@@ -232,7 +240,7 @@ export function createArmyPresentation(
         }
       }
       for (const ids of groupsByRep.values()) {
-        if (ids.length < 2 || (selectedArmyId !== null && ids.includes(selectedArmyId))) continue;
+        if (ids.length < 2 || ids.some(id => selectedArmyIds.has(id))) continue;
         let repId = ids[0];
         let repCount = -1;
         let sum = 0;
@@ -246,19 +254,10 @@ export function createArmyPresentation(
       }
     }
 
-    // Combat huddle (visual only): every engaged army is grouped by the
-    // authoritative battle-front id it reports (not a distance/grid heuristic,
-    // so it can never miss a pair the sim itself considers engaged) and pulled
-    // toward its cluster's centroid, so the army badges below and the
-    // continuous fight FX (spawnOngoingBattleFx, spawned at that same centroid)
-    // converge on the exact same spot instead of drifting apart. The player
-    // projection never ships a front's own x/z, hence the centroid rather than
-    // an authoritative anchor point. session.state.armies is never written
-    // here — only the marker/model scratch buffers this function packs, and
-    // only x/z (not the route target) are nudged.
+    // Close land combat holds its physical position. The huddle is still useful for fleets.
     const battleAnchors = buildBattleAnchors(groupEngagedByFront(
       Object.values(session.state.armies)
-        .filter((a) => a.status === 'engaged')
+        .filter((a) => a.status === 'engaged' && a.composition?.domain === 'naval')
         .map((a) => ({
           id: a.id, x: a.x, z: a.z, ownerCountryId: a.ownerCountryId,
           frontIds: (a.battleFronts ?? []).map((f) => f.id),
@@ -266,15 +265,25 @@ export function createArmyPresentation(
     ));
 
     landCombatVisuals.clear();
-    const armies = Object.values(session.state.armies);
-    const selectedArmy = selectedArmyId ? session.state.armies[selectedArmyId] : undefined;
-    if (selectedArmy) {
-      // The selected route and marker get first use of the shared buffers.
-      armies.splice(armies.indexOf(selectedArmy), 1);
-      armies.unshift(selectedArmy);
-    }
+    const allArmies = Object.values(session.state.armies);
+    const armies = selectedArmyIds.size === 0 ? allArmies : [
+      ...[...selectedArmyIds].flatMap(id => session.state.armies[id] ? [session.state.armies[id]] : []),
+      ...allArmies.filter(army => !selectedArmyIds.has(army.id)),
+    ];
+    const ceasefirePairs = new Set((session.state.diplomacy?.treaties ?? [])
+      .filter(treaty => treaty.status === 'active' && treatyHasArticle(treaty, 'ceasefire'))
+      .map(treaty => relationKey(treaty.fromCountryId, treaty.toCountryId)));
+    const landPositions = new SpatialIndex(armies.filter((army) => army.composition?.domain !== 'naval'
+      && !['atSea', 'embarking', 'disembarking'].includes(army.status)), worldWidth);
     const displayedPositions = new Map<string, { x: number; z: number }>();
+    const visionCountries = session.state.visionCountryIds;
+    const visionCircles: VisionCircle[] = [];
+    let remainingSelected = selectedArmyIds.size;
     for (const army of armies) {
+      const selected = selectedArmyIds.has(army.id);
+      if (selected) remainingSelected -= 1;
+      const vision = visionCountries && army.vision ? { x: army.x, z: army.z, ...army.vision } : undefined;
+      if (vision) visionCircles.push(vision);
       const identified = army.contact === 'visible';
       const markerColor = army.own ? army.ownerColor
         : relationTintedColor(army.ownerColor, diplomacyRelation(session, army.ownerCountryId));
@@ -284,16 +293,22 @@ export function createArmyPresentation(
       const moveRoute = army.moveRoute?.length
         ? army.moveRoute
         : renderer.expandRoadRoute(army.moveRoadRoute, army.x, army.z);
+      const wait = army.own ? army.movementDelay?.wait : undefined;
+      const waiting = wait !== undefined && wait.resumeAtEpochMs > motionNow;
       const armyMotionRaw = armyMotionInterpolator.sample(
         army.id,
         army.x,
         army.z,
-        army.motion ? { ...army.motion, verifiedRoute:moveRoute } : undefined,
+        !wait && army.motion ? { ...army.motion, verifiedRoute:moveRoute } : undefined,
         motionNow,
         renderer.manifest?.world.width ?? 0,
-        session.state.timeline,
+        wait ? undefined : session.state.timeline,
       );
-      if (army.id === selectedArmyId) selectedCenter = armyMotionRaw;
+      if (vision) {
+        vision.x = armyMotionRaw.x;
+        vision.z = armyMotionRaw.z;
+      }
+      if (selected && selectedArmyIds.size === 1) selectedCenter = armyMotionRaw;
       const battleAnchor = army.status === 'engaged' ? battleAnchors.get(army.id) : undefined;
       const huddle = battleAnchor ? combatHuddleOffset({ x: army.x, z: army.z }, battleAnchor, undefined, undefined, worldWidth) : null;
       // Nudge the displayed x/z (and the in-flight motion target, so a stack
@@ -311,7 +326,6 @@ export function createArmyPresentation(
       displayedPositions.set(army.id, armyMotion);
 
       const destination = army.moveOrder ?? army.suspendedOrder;
-      const selected = army.id === selectedArmyId;
       if (army.own && destination && routeCount < 4_096) {
         const color = (army.moveIntent ?? army.suspendedOrder?.intent) === 'attack' ? 1 : 0;
         const retreat = army.status === 'retreating' ? 1 : 0;
@@ -356,7 +370,11 @@ export function createArmyPresentation(
             count: army.composition?.unitCount ?? 0,
             health: army.composition?.health ?? 0,
           }];
-          compositionRows = [{kind:5,count:army.composition?.unitCount ?? 0,health:army.composition?.health ?? 0}];
+          compositionRows = [{
+            kind: TRANSPORT_COUNTER_KIND,
+            count: army.composition?.unitCount ?? 0,
+            health: army.composition?.health ?? 0,
+          }];
         }
       }
       armyMarkerScratch.fill(0, cursor, cursor + 28);
@@ -368,17 +386,18 @@ export function createArmyPresentation(
       const clusterSum = clusterAggregate.get(army.id);
       armyMarkerScratch[cursor + 4] = clusterSum ?? (identified ? army.composition?.unitCount ?? 0 : 0);
       armyMarkerScratch[cursor + 5] = identified ? army.composition?.health ?? 0 : 0;
-      // Marker flags: bit 0 selected, bit 1 engaged / under fire, bit 2 cluster.
-      armyMarkerScratch[cursor + 6] = (army.id === selectedArmyId ? 1 : 0)
+      // Marker flags: bit 0 selected, bit 1 engaged, bit 2 cluster, bit 3 waiting.
+      armyMarkerScratch[cursor + 6] = (selected ? 1 : 0)
         | (army.status === 'engaged' ? 2 : 0)
-        | (clusterSum !== undefined ? 4 : 0);
-      armyMarkerScratch[cursor + 7] = compositionRows.length;
+        | (clusterSum !== undefined ? 4 : 0)
+        | (waiting ? 8 : 0);
+      armyMarkerScratch[cursor + 7] = Math.min(6, compositionRows.length);
       for (let row = 0; row < 6; row += 1) {
         const lane = row < 4 ? row : row - 4;
         const countBase = row < 4 ? cursor + 8 : cursor + 12;
         const kindBase = row < 4 ? cursor + 16 : cursor + 20;
         armyMarkerScratch[countBase + lane] = compositionRows[row]?.count ?? 0;
-        armyMarkerScratch[kindBase + lane] = compositionRows[row]?.kind ?? 6;
+        armyMarkerScratch[kindBase + lane] = compositionRows[row]?.kind ?? -1;
       }
       armyMarkerScratch[cursor + 24] = armyMotion.targetX;
       armyMarkerScratch[cursor + 25] = armyMotion.targetZ;
@@ -392,16 +411,17 @@ export function createArmyPresentation(
         remainingMs: armyMotion.remainingMs,
       });
 
-      if (identified && selected && army.artillery) {
+      if (identified && selected && count + remainingSelected < 1_024 && army.artillery
+        && (army.composition?.domain !== 'naval' || army.artillery.range > NAVAL_CONTACT_RADIUS)) {
         writeRangeRing(armyMotion.x, armyMotion.z, army.artillery.range, armyMotion, false);
-        if (army.moveOrder) {
+        if (army.moveOrder && count + remainingSelected < 1_024) {
           writeRangeRing(army.moveOrder.x, army.moveOrder.z, army.artillery.range, undefined, true);
         }
       }
       if (identified && formation.length) {
         const firstModelCursor=modelCursor;
         const target = army.moveOrder;
-        const marching = Boolean(target) && army.status !== 'engaged';
+        const marching = Boolean(target) && !wait && army.status !== 'engaged';
         // Head along the actual first leg of the authoritative road route (own
         // armies only) so the column sits on the road even where it bends;
         // fall back to a straight line at the destination.
@@ -416,17 +436,22 @@ export function createArmyPresentation(
         const rangedCandidate=rangedTargetId ? session.state.armies[rangedTargetId] : undefined;
         const rangedTarget=rangedCandidate && canPresentArtilleryFire(army, rangedCandidate, worldWidth)
           && (!army.own || diplomacyRelation(session,rangedCandidate.ownerCountryId)==='war') ? rangedCandidate : undefined;
-        const opponent = army.status === 'engaged' ? Object.values(session.state.armies).find((other) =>
-          other.ownerCountryId !== army.ownerCountryId && other.contact === 'visible'
+        const land = army.composition?.domain !== 'naval';
+        const closeCombat = land && army.status === 'engaged';
+        const opponent = army.status === 'engaged' ? armies.find((other) =>
+          other.ownerCountryId !== army.ownerCountryId
           && other.battleFronts?.some((front) => army.battleFronts?.some((own) => own.id === front.id)))
           : rangedTarget;
         const opponentAnchor = opponent ? battleAnchors.get(opponent.id) : undefined;
         const opponentHuddle = opponent && opponentAnchor ? combatHuddleOffset(opponent, opponentAnchor, undefined, undefined, worldWidth) : { x: 0, z: 0 };
         let opponentDx = opponent ? opponent.x + opponentHuddle.x - armyMotion.x : 0;
         if (worldW) opponentDx -= Math.round(opponentDx / worldW) * worldW;
-        const desiredHeading = opponent
-          ? Math.atan2(opponentDx, -(opponent.z + opponentHuddle.z - armyMotion.z))
-          : routeLookaheadHeading(route, target, armyMotion.x, armyMotion.z, worldW) ?? previousHeading ?? 0;
+        const opponentDz = opponent ? opponent.z + opponentHuddle.z - armyMotion.z : 0;
+        let desiredHeading = routeLookaheadHeading(route, target, armyMotion.x, armyMotion.z, worldW) ?? previousHeading ?? 0;
+        if (opponent) {
+          desiredHeading = Math.hypot(opponentDx, opponentDz) < .001
+            ? (army.id < opponent.id ? 0 : Math.PI) : Math.atan2(opponentDx, -opponentDz);
+        }
         const heading = previousHeading === undefined
           ? desiredHeading
           : dampAngle(previousHeading, desiredHeading, marching ? 0.4 : 0.25);
@@ -434,10 +459,29 @@ export function createArmyPresentation(
         if(opponent && !marching){
           if(!stationaryHullHeadings.has(army.id))stationaryHullHeadings.set(army.id,previousHeading??heading);
         } else stationaryHullHeadings.delete(army.id);
-        const forwardX = Math.sin(heading);
-        const forwardZ = -Math.cos(heading);
-        const rightX = Math.cos(heading);
-        const rightZ = Math.sin(heading);
+        const formationHeading = closeCombat ? desiredHeading : heading;
+        const forwardX = Math.sin(formationHeading);
+        const forwardZ = -Math.cos(formationHeading);
+        const rightX = Math.cos(formationHeading);
+        const rightZ = Math.sin(formationHeading);
+        let stoppingAt = land && marching && target && wrappedDistance(armyMotion.x, armyMotion.z, target.x, target.z, worldW) < 28
+          ? target : undefined;
+        if (land && marching) {
+          let closest = stoppingAt
+            ? wrappedDistance(armyMotion.x, armyMotion.z, stoppingAt.x, stoppingAt.z, worldW) : 28;
+          for (const other of landPositions.query(armyMotion.x, armyMotion.z, 28)) {
+            if (other.ownerCountryId === army.ownerCountryId) continue;
+            const pair = relationKey(army.ownerCountryId, other.ownerCountryId);
+            if (session.state.relations[pair] !== 'war' || ceasefirePairs.has(pair)) continue;
+            const dx = wrappedDeltaX(armyMotion.x, other.x, worldW), dz = other.z - armyMotion.z;
+            const ahead = dx * forwardX + dz * forwardZ;
+            if (ahead < 0 || ahead > closest || Math.abs(dx * rightX + dz * rightZ) > 5) continue;
+            closest = ahead;
+            // A waiting formation already occupies space in front of its center.
+            const stopAhead = other.moveOrder ? ahead / 2 : Math.min(ahead / 2, ahead - 12);
+            stoppingAt = { x: armyMotion.x + forwardX * stopAhead, z: armyMotion.z + forwardZ * stopAhead };
+          }
+        }
         // Two layouts, 0 A.D.-style: a tight box at rest, and a narrow column
         // strung along the heading while marching so the stack hugs the road
         // instead of sprawling across it. A small deterministic per-unit jitter
@@ -457,15 +501,29 @@ export function createArmyPresentation(
         const armyJitter = hashUnit(army.id);
         for (let index = 0; index < formation.length && modelCount < 4_096; index += 1) {
           const group = formation[index];
-          const [slotR, slotF] = army.composition?.domain === 'naval' && formation.length === 1 ? [0,0] : slots[index];
+          const [slotR, slotF] = closeCombat ? battleLineSlot(index, group.kind)
+            : !land && formation.length === 1 ? [0,0] : slots[index];
           const jr = (hashUnit(`${army.id}:${index}:r`) - 0.5) * jitterR;
           const jf = (hashUnit(`${army.id}:${index}:f`) - 0.5) * jitterF + (armyJitter - 0.5) * 1.5;
           const right = slotR * (army.composition?.domain === 'naval' ? 3 : 1) + jr;
           const forward = slotF * (army.composition?.domain === 'naval' ? 4 : 1) + jf;
-          const x = armyMotion.x + rightX * right + forwardX * forward;
-          const z = armyMotion.z + rightZ * right + forwardZ * forward;
-          const targetX = armyMotion.targetX + rightX * right + forwardX * forward;
-          const targetZ = armyMotion.targetZ + rightZ * right + forwardZ * forward;
+          const startOffset = stoppingAt ? stoppedColumnOffset(armyMotion, stoppingAt, forwardX, forwardZ, forward, index, group.kind, worldW) : forward;
+          const motionTarget = { x: armyMotion.targetX, z: armyMotion.targetZ };
+          const endOffset = stoppingAt ? stoppedColumnOffset(motionTarget, stoppingAt, forwardX, forwardZ, forward, index, group.kind, worldW) : forward;
+          let x = armyMotion.x + rightX * right + forwardX * startOffset;
+          let z = armyMotion.z + rightZ * right + forwardZ * startOffset;
+          let targetX = motionTarget.x + rightX * right + forwardX * endOffset;
+          let targetZ = motionTarget.z + rightZ * right + forwardZ * endOffset;
+          if (!land) {
+            const placement = renderer.placeNavalModel(group.kind,
+              { start: { x, z }, end: { x: targetX, z: targetZ } },
+              { start: armyMotion, end: motionTarget },
+              { x: forwardX, z: forwardZ });
+            if (!placement) continue;
+            ({ x, z } = placement.start);
+            ({ x: targetX, z: targetZ } = placement.end);
+          }
+          const modelMarching = marching && (!stoppingAt || Math.hypot(targetX - x, targetZ - z) > .05);
           const modelKey = `${army.id}:${index}`;
           activeModelKeys.add(modelKey);
           const previous = previousArmyModelPositions.get(modelKey) ?? { x, z };
@@ -480,13 +538,13 @@ export function createArmyPresentation(
           armyModelScratch[modelCursor + 4] = group.count;
           armyModelScratch[modelCursor + 5] = group.health;
           // Flags: selected, moving, retreating, firing; renderer adds transition state.
-          armyModelScratch[modelCursor + 6] = (army.id === selectedArmyId ? 1 : 0)
-            | (marching ? 2 : 0)
+          armyModelScratch[modelCursor + 6] = (selected ? 1 : 0)
+            | (modelMarching ? 2 : 0)
             | (army.status === 'retreating' ? 4 : 0)
             | (army.status === 'engaged' || (opponent && !marching) ? 8 : 0);
           armyModelScratch[modelCursor + 7] = heading;
           const phase = hashUnit(modelKey);
-          const travelled = (landTravel.get(modelKey) ?? 0) + (marching ? Math.min(30, Math.hypot(x-previousX,z-previous.z)) : 0);
+          const travelled = (landTravel.get(modelKey) ?? 0) + (modelMarching ? Math.min(30, Math.hypot(x-previousX,z-previous.z)) : 0);
           landTravel.set(modelKey, travelled);
           armyModelScratch[modelCursor + 8] = travelled;
           armyModelScratch[modelCursor + 9] = phase;
@@ -621,6 +679,7 @@ export function createArmyPresentation(
         writeRangeRing(center[0], center[1], MISSILE_RANGE, undefined, true);
       }
     }
+    renderer.setCampaignVision(visionCountries, visionCircles);
     renderer.setArmyMarkers(armyMarkerScratch, count, armyPickScratch, armyModelScratch, modelCount);
     renderer.setSelectedArmyCenter(selectedCenter);
     renderer.setOrderRoutes(routeScratch, routeCount);
@@ -628,7 +687,8 @@ export function createArmyPresentation(
     const now = Date.now();
     for (const army of armies) {
       if (targetCount >= ArmyOverlays.ARTILLERY_TARGET_CAPACITY) break;
-      if (army.moveOrder || army.upgrade || army.composition?.domain !== 'land' || !army.artillery) continue;
+      if (army.moveOrder || army.upgrade || !army.artillery) continue;
+      if (army.composition?.domain === 'naval' && army.artillery.range <= NAVAL_CONTACT_RADIUS) continue;
       const observed = landBombardmentTargets.get(army.id);
       const targetId = army.own ? army.artillery.targetArmyId
         : observed && now - observed.at < 2_500 ? observed.target : undefined;
@@ -641,7 +701,7 @@ export function createArmyPresentation(
       const dx = routeWidth ? wrappedDeltaX(fromX, wrapX(to.x, routeWidth), routeWidth) : to.x - fromX;
       if (Math.hypot(dx, to.z - from.z) < 0.1) continue;
       artilleryTargetScratch.set([
-        fromX, from.z, fromX + dx, to.z, army.id === selectedArmyId ? 1 : 0, 0, 0, 0,
+        fromX, from.z, fromX + dx, to.z, selectedArmyIds.has(army.id) ? 1 : 0, 0, 0, 0,
       ], targetCount * 8);
       targetCount += 1;
     }

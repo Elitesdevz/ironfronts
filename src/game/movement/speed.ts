@@ -5,7 +5,7 @@ import { TERRAIN_CLASS } from '../world-data';
 import { wrappedDistance } from '../geometry';
 import { supplyEffectiveness } from '../combat/supply';
 import { GAME_PACE } from '../pacing';
-import { relationOf } from '../game-state';
+import { areHostile } from '../diplomacy/treaty-effects';
 import type { LandGraph } from './graph';
 import { edgeIdBetween, edgePolyline, edgePositionFrom } from './graph';
 import type { EdgeCost } from './pathfind';
@@ -55,7 +55,7 @@ export function landMovementSpeedMultiplierAt(
   const provinceId = session.world.provinceAt(x, z);
   const ownerId = provinceId >= 0 ? (session.state.provinceOwners[provinceId] ?? 0) : 0;
   const hostile = ownerId > 0 && ownerId !== countryId
-    && (relationOf(session.state, countryId, ownerId) === 'war' || prospectiveWars.has(ownerId));
+    && (areHostile(session.state, countryId, ownerId) || prospectiveWars.has(ownerId));
   return terrain * ROAD_BONUS * (hostile ? ENEMY_LAND_SPEED_MULTIPLIER : 1);
 }
 

@@ -10,27 +10,21 @@ This documentation intentionally does not cover account/session management, brow
 
 - [Architecture](architecture.md): process boundaries, source layout, ownership, data flow, and extension points.
 - [Configuration and operations](operations.md): environment, startup, health, logs, deployment, shutdown, and recovery.
-- [Protocol v7](protocol.md): gameplay WebSocket, commands, messages, revisions, delivery, and errors.
+- [Protocol v10](protocol.md): gameplay WebSocket, commands, messages, revisions, delivery, and errors.
 - [Authoritative simulation](simulation.md): tick order, movement, combat, retreat, artillery, economy, production, construction, research, capture, AI, and fog of war.
 - [Validation and troubleshooting](validation.md): checks, useful diagnostics, failure modes, and invariants.
 
 ## Quick start
 
-From the repository root:
-
-```sh
-npm install
-npm run build:world
-npm run game:dev
-```
+Install and attach EliteAuth, then run `npm run game:dev` from the repository root. The command builds the World package before starting its watcher. Run `npm run game:europe:dev` for Europe. [Private backend install](../private-backend-install.md)
 
 The default process listens on `127.0.0.1:3002`, loads authoritative world data from `public/world`, and stores the game at `data/game.json`. In production, set both secrets and place a reverse proxy or trusted service in front of the loopback-only listener. See [Configuration and operations](operations.md).
 
 ## Stable contracts
 
-- Gameplay protocol version: `6`
-- Game ID: `world-at-war-2`
-- Default game version: `world-at-war@4`
+- Gameplay protocol version: `10`
+- World at War uses campaign ID `world-at-war-2` and ruleset `world-at-war@4`.
+- Europe at War uses campaign ID `europe-at-war-1` and ruleset `europe-at-war@1`.
 - Save envelope format and runtime snapshot version: `2`; contained game state version: `4`
 - Default live campaign speed is 50 simulation seconds per real second.
 - Authoritative simulation scheduler cadence: 10 pumps per real second
@@ -51,8 +45,8 @@ waypoints do not merge the ordered stack into friendly troops and discard its qu
 A successful direct move, attack, stop, retreat or split replaces the queue;
 a rejected command leaves it intact.
 
-The server revalidates each leg when it starts. A lost target, blocked route or
-required new war stops the queue and exposes the reason in the army activity line.
+The server revalidates each leg when it starts. An invalid addition leaves existing orders intact. A lost target, blocked route, or
+required new war stops the queue when that order reaches the front and exposes the reason in the army activity line.
 Queued orders never silently declare a new war.
 
 The selected army shows its pending count and dashed arrows to queued destinations.
@@ -60,3 +54,5 @@ These indicate intent; the solid active route is the authoritative legal road pa
 Hidden enemy positions are never used to draw queued target arrows. Queue support
 is negotiated in the handshake so a new client cannot turn an enqueued command
 into an immediate replacement on an older server.
+
+The active order may also carry a persisted real-time wait. A group schedule uses one authoritative instant and each army's current travel time. [Army orders](../game-design/army-orders.md)

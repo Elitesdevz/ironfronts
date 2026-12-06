@@ -16,6 +16,7 @@ import { formatDamageRate } from '../combat-format';
 import { createCountryFlag } from '../flags';
 import { createIcon, type IconName } from '../icons';
 import { createDiplomacyPanel } from '../diplomacy-panel';
+import { createPlayerProfileWindow } from '../player-profile';
 import { createTradePanel } from '../trade-panel';
 import { buildNotification } from '../notifications';
 import { bindTooltip } from '../tooltip';
@@ -32,6 +33,7 @@ import { createProvincePanel } from './province-panel';
 import { createSettingsOverlay } from './settings-overlay';
 import { createTechnologyPanel } from './technology-panel';
 import { createCommandDock } from './command-dock';
+import { bindWindowDrag } from '../window-drag';
 
 export type { GameUiActions, GameUiHandle } from './actions';
 
@@ -123,23 +125,49 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
 
   const dock = createCommandDock(actions.navSelect);
 
+  let profileTrigger: HTMLElement | null = null;
+  const closeProfile = (restoreFocus = true): void => {
+    actions.closePlayerProfile();
+    const trigger = profileTrigger;
+    profileTrigger = null;
+    if (!restoreFocus || !trigger) return;
+    const selector = `[data-profile-country="${trigger.dataset.profileCountry}"][data-profile-link="${trigger.dataset.profileLink}"]`;
+    const target = trigger.isConnected ? trigger : diplomacyPanel.element.querySelector<HTMLElement>(selector);
+    (target ?? diplomacyPanel.element.querySelector<HTMLButtonElement>('.ifg-dip__close'))?.focus({ preventScroll: true });
+  };
   const diplomacyPanel = createDiplomacyPanel({
     close: () => actions.navSelect('diplomacy'),
     selectCountry: actions.selectDiplomacyCountry,
+    openPlayerProfile: (countryId, trigger) => {
+      actions.openPlayerProfile(countryId);
+      if (store.get().playerProfile?.country.id === countryId) profileTrigger = trigger;
+    },
     sendMessage: actions.sendDiplomaticMessage,
-    proposeAlliance: actions.proposeAlliance,
-    offerPeace: actions.offerPeace,
+    submitTreaty: actions.submitTreaty,
     declareWar: actions.declareWar,
-    endAlliance: actions.endAlliance,
-    respondProposal: actions.respondDiplomacy,
-    proposeTrade: actions.proposeResourceTrade,
+    now: actions.diplomacyNow,
+    resources: () => store.get().resources,
     respondTrade: actions.respondResourceTrade,
+  });
+  const playerProfile = createPlayerProfileWindow(() => closeProfile(), (action, profile) => {
+    closeProfile(false);
+    const id = profile.country.id;
+    switch (action) {
+      case 'diplomacy': actions.selectDiplomacyCountry(id); break;
+      case 'message': case 'treaties': diplomacyPanel.followCableAction(id, action); break;
+      case 'locate': {
+        const point = profile.country.territory?.locate;
+        if (point) actions.focusWorld?.(point.x, point.z);
+        break;
+      }
+      case 'research': actions.navSelect('research'); break;
+      case 'market': actions.navSelect('trade'); break;
+    }
   });
 
   const tradePanel = createTradePanel({
     close: () => actions.navSelect('trade'),
-    buy: actions.marketBuy,
-    sell: actions.marketSell,
+    submit: actions.marketOrder,
   });
 
   // ---------------- technology tree + two authoritative research slots ----------------
@@ -171,16 +199,23 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
   const armyCard = el('section', 'ifg-army-panel');
   armyCard.hidden = true;
   armyCard.setAttribute('aria-live', 'polite');
+  bindWindowDrag(armyCard);
 
   const settings = createSettingsOverlay(actions);
 
   root.append(topbar, dock.element, diplomacyPanel.element, tradePanel.element, technologyPanel.element,
-    modeCluster, notifyStack, provincePanel.selection, armyCard,
+    modeCluster, notifyStack, provincePanel.selection, armyCard, playerProfile.element,
     provincePanel.picker, dossier.element, settings.element);
   document.body.append(root);
 
   const onKey = (event: KeyboardEvent): void => {
     if (event.key === 'Escape' && store.get().phase === 'in-game') {
+      if (store.get().playerProfile) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        closeProfile();
+        return;
+      }
       if (dossier.isOpen()) { event.preventDefault(); dossier.close(); return; }
       if (!provincePanel.picker.hidden) {
         event.preventDefault();
@@ -213,7 +248,8 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
     root.hidden = state.phase !== 'in-game';
     root.dataset.phase = state.phase;
     diplomacyPanel.render(state.activeSidePanel === 'diplomacy', state.diplomacy);
-    tradePanel.render(state.activeSidePanel === 'trade', state.resources, state.market.busy, state.market.feedback);
+    playerProfile.render(state.activeSidePanel === 'diplomacy' ? state.playerProfile : null);
+    tradePanel.render(state.activeSidePanel === 'trade', state);
     technologyPanel.render(state);
     dock.render(state.activeSidePanel);
 
@@ -362,6 +398,8 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
     provincePanel.render(state);
     const province = state.selectedProvince;
     const army = state.selectedArmy;
+    const armyId = army && 'id' in army ? army.id : undefined;
+    const group = army && 'armyIds' in army ? army : undefined;
 
     // Army card — shown whenever a stack is selected (province takes priority).
     const showArmy = Boolean(army) && !province;
@@ -370,10 +408,14 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
     // patches the store every in-game minute; a full JSON.stringify(army) here
     // rebuilt the whole panel (portraits included) on every one of those.
     const nextArmyKey = showArmy && army ? [
-      army.id, army.name, army.identified, army.combat, army.targetingMode ?? '', army.activity,
-      army.ownerUsername,
+      armyId, group && JSON.stringify(group.armyIds), army.name, army.identified, army.combat, army.targetingMode ?? '', army.activity,
+      army.stance, army.canUpgrade, group?.mixedStance, group?.canSetStance, group?.shipCount, group?.troopCount,
+      group && JSON.stringify([group.attack, group.defense]),
+      army.country, army.countryColor, army.ownerUsername, army.diplomacyCountryId,
       army.activityKind ?? '', Math.floor((army.activityProgress ?? 0) * 20),
       Math.round(army.activityDurationSeconds ?? 0),
+      army.canDelay, army.delayActive, army.delayDisabledReason,
+      Math.round((army.delayedArrivalEpochMs ?? 0) / 10_000),
       army.speed, army.combatSpeed, army.resourceSpeed, Math.round(army.supply?.current ?? 0), army.supply?.connected,
       Math.round((army.health ?? 0) * 100), Math.round((army.strength ?? 0) * 100),
       Math.round(army.hp ?? 0), Math.round(army.maxHp ?? 0),
@@ -388,11 +430,12 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
       (army.battleFronts ?? []).map((front) =>
         `${front.id}:${Math.round(front.friendlyHp)}:${Math.round(front.enemyHp)}:${Math.round(front.estimatedRealSeconds ?? 0)}`).join(','),
     ].join('|') : '';
-    if (nextArmyKey !== armyKey && !(army && armyCard.querySelector('.ifg-army-panel__name-input') && armyCard.dataset.armyId === army.id)) {
+    if (nextArmyKey !== armyKey && !(armyId && armyCard.querySelector('.ifg-army-panel__name-input') && armyCard.dataset.armyId === armyId)) {
       armyKey = nextArmyKey;
       if (showArmy && army) {
         renderSelectedArmyPanel(armyCard, army, (command) => actions.armyCommand(command),
-          (typeId) => dossier.openUnit(typeId), (name) => actions.renameArmy(army.id, name));
+          (typeId) => dossier.openUnit(typeId), armyId ? (name) => actions.renameArmy(armyId, name) : undefined,
+          actions.selectDiplomacyCountry);
       }
     }
 
@@ -414,6 +457,8 @@ export function mountGameUi(store: UiStore, actions: GameUiActions): GameUiHandl
     destroy() {
       unsubscribe();
       window.removeEventListener('keydown', onKey);
+      tradePanel.destroy();
+      diplomacyPanel.destroy();
       root.remove();
     },
   };

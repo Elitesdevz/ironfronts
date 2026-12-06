@@ -33,6 +33,7 @@ import { calculateFrontDamageRates, type CombatRateModifiers } from './combat';
 import { armySupplyPlan, supplyEffectiveness, supplyRefillMultiplier, supplyShortfalls } from './combat/supply';
 import { armyParticipatesInFront } from './combat/membership';
 import { activeLandArtilleryFire } from './combat/artillery';
+import { NAVAL_CONTACT_RADIUS } from './combat/constants';
 import {
   activeTransportStats, combatDomain, transportHealthFraction, transportHp,
   transportMaxHp, transportShipCount,
@@ -253,7 +254,8 @@ export function projectArmyView(
   }) : undefined;
   const artilleryGroups = fullyVisible && !army.transport
     ? army.units.filter((group) => unitType(group.typeId).engagementRange > 0) : [];
-  const artilleryRange = Math.max(fullyVisible && combatDomain(army) === 'naval' && !army.transport ? 26 : 0, ...artilleryGroups.map((group) => unitType(group.typeId).engagementRange));
+  const navalContact = fullyVisible && combatDomain(army) === 'naval' && !army.transport ? NAVAL_CONTACT_RADIUS : 0;
+  const artilleryRange = Math.max(navalContact, ...artilleryGroups.map((group) => unitType(group.typeId).engagementRange));
   const rangedFire = own ? activeLandArtilleryFire(state, army) : undefined;
   const targetContact = rangedFire
     ? (visibility ?? computeArmyVisibility(state, world, viewerCountryId)).get(rangedFire.targetArmyId) : undefined;

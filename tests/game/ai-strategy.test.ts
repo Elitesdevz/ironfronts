@@ -6,9 +6,10 @@ import type { SimContext } from '../../src/game/sim-context';
 import type { WorldData, WorldProvince } from '../../src/game/world-data';
 import { makeGroup, type ArmyStack } from '../../src/game/units/army';
 import { stepAi } from '../../src/game/ai/simple-ai';
+import { stepAiTreaties } from '../../src/game/ai/policies/treaties';
 import { dueAiChecks } from '../../src/game/ai/schedule';
 import { applyCommand } from '../../src/game/commands';
-import { captureProvinceAtArmyNode } from '../../src/game/combat/capture';
+import { captureProvinceAtArmyPosition } from '../../src/game/combat/capture';
 
 /**
  * A one-dimensional corridor so `applyCommand` can really path: node N sits
@@ -147,12 +148,12 @@ describe('strategic AI: committing to a fight', () => {
     expect(attack(13).ok).toBe(true);
     army.graphNodeId = 3;
     army.x = CENTERS[3];
-    expect(captureProvinceAtArmyNode(c, army)?.provinceId).toBe(13);
+    expect(captureProvinceAtArmyPosition(c, army)?.provinceId).toBe(13);
 
     expect(attack(14).ok).toBe(false);
     army.graphNodeId = 4;
     army.x = CENTERS[4];
-    expect(captureProvinceAtArmyNode(c, army)).toBeNull();
+    expect(captureProvinceAtArmyPosition(c, army)).toBeNull();
     expect(c.state.provinceOwners[14]).toBe(2);
   });
 
@@ -356,28 +357,24 @@ describe('strategic AI: diplomacy', () => {
     return c;
   }
 
-  it('sues for peace with the strongest enemy when losing a three-front war', () => {
+  it('seeks a ceasefire with the strongest enemy when losing a three-front war', () => {
     const c = losingOnThreeFronts();
-
-    stepAi(c);
-
-    const pending = Object.values(c.state.diplomacyProposals ?? {});
+    stepAiTreaties(c, 1_000);
+    stepAiTreaties(c, 46 * 60_000);
+    const pending = Object.values(c.state.treaties ?? {}).filter(treaty => treaty.fromCountryId === 1);
     expect(pending).toHaveLength(1);
-    // Country 2 holds two provinces to 3 and 4's one each, and is the only
-    // player-controlled belligerent `proposeDiplomacy` will accept.
     expect(pending[0]).toMatchObject({
-      fromCountryId: 1, toCountryId: 2, kind: 'peace', status: 'pending',
+      fromCountryId: 1, toCountryId: 2, articles: { from: [{ kind: 'ceasefire' }], to: [{ kind: 'ceasefire' }] }, status: 'pending',
     });
   });
 
   it('only offers once per cooldown, not every pass', () => {
     const c = losingOnThreeFronts();
-
-    stepAi(c);
+    stepAiTreaties(c, 1_000);
+    stepAiTreaties(c, 46 * 60_000);
     c.state.clock.gameTimeHours += 48;
-    stepAi(c);
-
-    expect(Object.values(c.state.diplomacyProposals ?? {})).toHaveLength(1);
+    stepAiTreaties(c, 48 * 60_000);
+    expect(Object.values(c.state.treaties ?? {}).filter(treaty => treaty.fromCountryId === 1)).toHaveLength(1);
   });
 
   it('accepts an incoming peace offer while losing', () => {

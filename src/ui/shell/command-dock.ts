@@ -5,7 +5,7 @@ import { el } from './dom';
 const SECTIONS: ReadonlyArray<{ id: NavId; label: string; icon: IconName; panel?: string }> = [
   { id: 'research', label: 'Technology', icon: 'nav-technology', panel: 'ifg-technology-panel' },
   { id: 'diplomacy', label: 'Diplomacy', icon: 'nav-diplomacy', panel: 'ifg-diplomacy-panel' },
-  { id: 'trade', label: 'Trade', icon: 'nav-trade', panel: 'ifg-trade-panel' },
+  { id: 'trade', label: 'Market', icon: 'nav-trade', panel: 'ifg-trade-panel' },
   { id: 'economy', label: 'Economy', icon: 'nav-economy' },
   { id: 'events', label: 'Objectives', icon: 'nav-objectives' },
 ];

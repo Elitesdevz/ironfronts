@@ -9,6 +9,9 @@ import type {
 } from '../ui-state';
 import type { GameUiActions } from './actions';
 import { el, formatEta } from './dom';
+import { FACILITY_IDS, type FacilityId } from '../../game/building-ids';
+import { TECHNOLOGY_LABELS } from '../../game/technology';
+import { bindWindowDrag } from '../window-drag';
 
 // below for the id -> filename mapping). Not every branch has art yet, so lookups
 // are optional — the panel falls back to its plain background when art is missing.
@@ -17,6 +20,13 @@ const technologyBackdropAssets = import.meta.glob('../assets/technology/backdrop
 }) as Record<string, string>;
 const technologyBackdropUrl = (category: TechnologyCategory): string | undefined => {
   return technologyBackdropAssets[`../assets/technology/backdrop-${category}.jpg`];
+};
+
+const FACILITY_DESCRIPTIONS: Record<FacilityId, string> = {
+  barracks: 'Unlocks higher-tier Barracks for infantry and militia.',
+  tankPlant: 'Unlocks higher-tier Tank Plants for armored cars and tanks.',
+  ordnance: 'Unlocks higher-tier Ordnance Workshops for artillery and higher-tier Missile Sites.',
+  shipyard: 'Unlocks higher-tier Shipyards for training warships in coastal cities.',
 };
 
 interface TechnologyLineDefinition {
@@ -37,16 +47,17 @@ const TECHNOLOGY_CATEGORIES: ReadonlyArray<{
     { id: 'militia', technology: 'infantry', label: 'Territorial Militia', shortLabel: 'Militia', icon: 'unit-militia', description: 'Low-cost territorial infantry. Camouflage improves with Infantry Doctrine. Armored cars can reveal it.' },
     { id: 'commandos', label: 'Commandos', shortLabel: 'Commandos', icon: 'unit-commandos', description: 'A future elite infiltration and raiding troop family.', comingSoon: true },
   ] },
-  { id: 'training', label: 'Training', icon: 'structure-barracks', lines: [
-    { id: 'training', technology: 'training', label: 'Military Facilities', shortLabel: 'Facilities', icon: 'structure-barracks', description: 'Expands military training and production methods.' },
-  ] },
+  { id: 'training', label: 'Training', icon: 'structure-barracks', lines: FACILITY_IDS.map((id) => ({
+    id, technology: id, label: TECHNOLOGY_LABELS[id], shortLabel: id === 'ordnance' ? 'Ordnance' : TECHNOLOGY_LABELS[id],
+    icon: BUILDING_ICON[id], description: FACILITY_DESCRIPTIONS[id],
+  })) },
   { id: 'hybrid', label: 'Support', icon: 'unit-armored-car', lines: [
     { id: 'hybrid', technology: 'hybrid', label: 'Mobile Support', shortLabel: 'Mobile Support', icon: 'unit-armored-car', description: 'Coordinates reconnaissance vehicles and artillery support.' },
   ] },
   { id: 'armored', label: 'Armored', icon: 'unit-medium-tank', lines: [
     { id: 'armored', technology: 'armored', label: 'Armored Warfare', shortLabel: 'Armor', icon: 'unit-medium-tank', description: 'Improves tank protection, engines and heavy firepower.' },
   ] },
-  { id: 'navy', label: 'Navy', icon: 'tech-navy', lines: [
+  { id: 'navy', label: 'Navy', icon: 'unit-battleship', lines: [
     { id: 'transport-service', technology: 'navy', label: 'Naval Logistics', shortLabel: 'Transports', icon: 'unit-transport', description: 'Improves the temporary transport fleet used by embarked land armies.' },
     { id: 'battleship', technology: 'battleship', label: 'Battleships', shortLabel: 'Battleships', icon: 'unit-battleship', description: 'Develops heavy surface ships with long-range guns.' },
     { id: 'destroyer', technology: 'destroyer', label: 'Destroyers', shortLabel: 'Destroyers', icon: 'unit-destroyer', description: 'Develops fast escorts that detect and counter submarines.' },
@@ -66,16 +77,16 @@ const TECHNOLOGY_CATEGORIES: ReadonlyArray<{
  * Level 1 is the always-available baseline for every branch.
  */
 function technologyLevelUnlockText(branch: TechnologyBranch, level: number): string {
-  const shipyard = `Requires a coastal Ordnance Works at Tier ${level}.`;
+  const shipyard = `Warship production requires a Level ${level} Shipyard in a coastal city.`;
   if (branch === 'battleship') return `Battleship Level ${level}. ${shipyard}`;
   if (branch === 'destroyer') return `Destroyer Level ${level} with reveal level ${level}. ${shipyard}`;
-  if (branch === 'navy') return `Transport and Submarine Level ${level}, with submarine camouflage ${level}. Submarines require a coastal Ordnance Works at Tier ${level}.`;
+  if (branch === 'navy') return `Transport and Submarine Level ${level}, with submarine camouflage ${level}. ${shipyard}`;
   if (level === 1) return 'Baseline — always available.';
   switch (branch) {
     case 'infantry':
       return `Infantry & Militia Level ${level} (militia camouflage ${level}) — also needs Barracks Tier ${level}.`;
-    case 'training':
-      return `Tier ${level} Barracks, Tank Plant and Ordnance Works.`;
+    case 'barracks': case 'tankPlant': case 'ordnance': case 'shipyard':
+      return `Unlocks Level ${level} ${TECHNOLOGY_LABELS[branch]} construction.`;
     case 'hybrid':
       return level === 8
         ? 'Armored Car & Artillery Level 8, and the Missile Site (strategic warheads).'
@@ -92,7 +103,7 @@ function technologyUnlocks(branch: TechnologyBranch, level: number): readonly Te
   const building = (id: string, label: string, buildingLevel = level): TechnologyUnlock => ({ kind: 'building', id, level: buildingLevel, label });
   switch (branch) {
     case 'infantry': return [unit('infantry', 'Infantry'), unit('militia', 'Militia')];
-    case 'training': return [building('barracks', 'Barracks'), building('tankPlant', 'Tank plant'), building('ordnance', 'Ordnance')];
+    case 'barracks': case 'tankPlant': case 'ordnance': case 'shipyard': return [building(branch, TECHNOLOGY_LABELS[branch])];
     case 'hybrid': return [unit('armored-car', 'Armored car'), unit('artillery', 'Artillery'), ...(level === 8 ? [building('missileSite', 'Missile site', 1)] : [])];
     case 'armored': return [unit('light-tank', 'Light tank'), unit('medium-tank', 'Medium tank')];
     case 'navy': return [unit('transport', 'Transport'), unit('submarine', 'Submarine')];
@@ -126,6 +137,7 @@ export function createTechnologyPanel(
   techTabs.setAttribute('role', 'tablist');
   const techBody = el('div', 'ifg-tech__body');
   technologyPanel.append(techHead, techTabs, techBody);
+  bindWindowDrag(technologyPanel, techHead);
   let selectedTechTab: TechnologyCategory = 'infantry';
   let selectedTechnology: TechnologyBranch = 'infantry';
   let selectedLine = 'infantry';
@@ -217,7 +229,7 @@ export function createTechnologyPanel(
           slot !== null && slot.branch === branch && slot.targetLevel === candidate));
         const nodeIcon = el('span', 'ifg-tech__node-visual');
         nodeIcon.append(createIcon(line.icon));
-        if (candidate > 1 && branch && branch !== 'training') nodeIcon.append(createRankInsignia(candidate, 'ifg-tech__node-rank'));
+        if (candidate > 1 && branch) nodeIcon.append(createRankInsignia(candidate, 'ifg-tech__node-rank'));
         node.append(nodeIcon, el('small', undefined, `Lvl. ${candidate}`));
         bindTooltip(node, () => ({
           title: `${line.label} · Level ${candidate}`,
@@ -254,7 +266,7 @@ export function createTechnologyPanel(
         const activeDef = definitionFor(active.branch);
         slot.append(createIcon(activeDef.icon, 'ifg-tech__slot-icon'));
         const copy = el('span');
-        copy.append(el('b', undefined, `${activeDef.label} · Level ${active.targetLevel}`),
+        copy.append(el('b', undefined, `${active.label ?? activeDef.label} · Level ${active.targetLevel}`),
           el('small', undefined, `${Math.round(active.progress * 100)}% · ${formatEta(active.etaSeconds)} remaining`));
         const bar = el('span', 'ifg-tech__bar');
         const fill = el('i'); fill.style.width = `${Math.round(active.progress * 100)}%`; bar.append(fill);
@@ -290,7 +302,7 @@ export function createTechnologyPanel(
     const detailHero = el('div', 'ifg-tech__detail-hero');
     const selectedVisual = el('span', 'ifg-tech__detail-visual');
     selectedVisual.append(createIcon(selectedDef.icon));
-    if (selectedTechnologyLevel > 1 && selectedTechnology !== 'training') selectedVisual.append(createRankInsignia(selectedTechnologyLevel, 'ifg-tech__detail-rank'));
+    if (selectedTechnologyLevel > 1) selectedVisual.append(createRankInsignia(selectedTechnologyLevel, 'ifg-tech__detail-rank'));
     detailHero.append(selectedVisual);
     const detailCopy = el('span');
     detailCopy.append(el('b', undefined, `${selectedDef.label} · Level ${selectedTechnologyLevel}`),

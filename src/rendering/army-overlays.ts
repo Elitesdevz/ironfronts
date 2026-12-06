@@ -121,6 +121,10 @@ export class ArmyOverlays {
   setCombatEffects(records: Float32Array, count: number): void {
     if (!this.combatEffects) return;
     const capped = Math.min(count, ArmyOverlays.COMBAT_EFFECT_CAPACITY);
+    // Most strategic-map frames have no active combat effects. Avoid a new
+    // typed-array allocation and GPU queue.writeBuffer every empty frame.
+    // Still upload one zero when the last visible effect expires.
+    if (capped === 0 && this.combatEffects.count === 0) return;
     if (capped > 0) {
       this.device.queue.writeBuffer(
         this.combatEffects.buffer, 0,
@@ -317,6 +321,10 @@ export class ArmyOverlays {
     const model = this.landUnits.find(unit=>unit.kind===kind)?.model;
     return model ? { point: model.fireMuzzle, scale: model.metadata.scale, pivot:model.turretPivot } : undefined;
 
+  }
+
+  navalHullRadius(kind: number): number | undefined {
+    return this.landUnits.find(unit => unit.kind === kind)?.model?.hullRadius;
   }
 
   drawRoutes(pass: GPURenderPassEncoder, drawCopies: DrawCopies): void {

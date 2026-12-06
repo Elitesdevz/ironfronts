@@ -10,7 +10,8 @@
  * than `Map` so `JSON.stringify` works directly.
  */
 
-import { parseGameState } from './state-schema';
+import type { MarketState } from '../economy/market';
+import type { Treaty } from '../treaty-rules';
 import type { ArmyStack } from '../units/army';
 import type { TechnologyBranch, TechnologyLevels } from '../technology-branches';
 
@@ -36,6 +37,8 @@ export interface ResearchState {
   totalHours: number;
   /** Navy research purchased before Battleships and Destroyers became separate branches. */
   legacyFleetUnlock?: boolean;
+  /** Shared Military Facilities project paid for in a previous version. */
+  legacyFacilityUnlock?: boolean;
 }
 
 export interface ResourceShortageState {
@@ -68,6 +71,8 @@ export interface CountryState {
   controller: ControllerType;
   stockpile: Stockpile;
   stockpileCap?: Stockpile;
+  /** Offer escrow counts toward warehouse capacity and is unavailable for spending. */
+  marketReserved?: Stockpile;
   /** Passive per-game-hour income, recomputed by the economy system. */
   income: Stockpile;
   upkeep?: Stockpile;
@@ -105,6 +110,7 @@ export interface ProvinceBuildings {
   barracks: number;
   tankPlant: number;
   ordnance: number;
+  shipyard?: number;
   /** Rocket-launch site: accrues strategic warheads and defines the reach a
    *  strike can be aimed within. Additive field — pre-missile v2 saves default
    *  it to 0 on load (see GameSession.restore), no GAME_VERSION bump. */
@@ -137,6 +143,8 @@ export interface ProductionOrder {
    * a factory mid-build does not hand you the previous owner's unit.
    */
   readonly ownerCountryId: number;
+  /** Amount charged when queued, used to refund unused work. */
+  readonly paidCost?: Partial<Stockpile>;
   /** Game-hours of work already applied. */
   progressWork?: number;
   /** Total game-hours required (from the unit type, at this building level). */
@@ -263,6 +271,7 @@ export interface GameState {
 
   /** Every country with territory, keyed by id. */
   countries: Record<number, CountryState>;
+  combatRecords?: import('../combat/records').CampaignCombatRecords;
   /** Dense: province id -> owning country id (authority). */
   provinceOwners: Record<number, number>;
   /** Sparse: only provinces that have at least one building. */
@@ -299,8 +308,11 @@ export interface GameState {
   diplomacyMessages?: Record<string, DiplomacyMessage>;
   /** Optional for compatibility with v2 snapshots created before diplomacy. */
   diplomacyProposals?: Record<string, DiplomacyProposal>;
+  treaties?: Record<string, Treaty>;
+  treatyAiSchedule?: Record<number, { checkAt: number; offerAt: number }>;
   /** Optional additive field — absent on saves from before resource trading. */
   resourceTradeProposals?: Record<string, ResourceTradeProposal>;
+  market?: MarketState;
   /** Shared monotonic id source for diplomacy and trade records. */
   nextDiplomacyId?: number;
 
@@ -368,10 +380,6 @@ export function setRelation(state: GameState, a: number, b: number, relation: Re
  */
 export function serializeGameState(state: GameState): string {
   return JSON.stringify(state);
-}
-
-export function deserializeGameState(json: string): GameState {
-  return parseGameState(JSON.parse(json));
 }
 
 /** Trusted runtime state is already plain data; validation belongs to restore. */

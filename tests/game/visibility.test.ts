@@ -81,11 +81,18 @@ describe('fog of war visibility', () => {
     expect(computeArmyVisibility(s, bordered, 1).get('e')).toBe('hidden');
   });
 
-  it('reveals a foreign stack that walks onto ground the viewer owns', () => {
-    const s = state(true, [army('p', 1, 0, 0), army('e', 2, 3_000, 0)]);
+  it('identifies foreign troops on friendly ground while retaining camouflage', () => {
+    const s = state(true, [army('p', 1, 0, 0), army('e', 2, 3_000, 0), army('m', 2, 3_040, 0, 'militia')]);
     s.provinceOwners = { 9: 1 };
     const owned: WorldData = { ...world, provinceAt: () => 9 };
-    expect(computeArmyVisibility(s, owned, 1).get('e')).toBe('contact');
+    let visibility = computeArmyVisibility(s, owned, 1);
+    expect(visibility.get('e')).toBe('visible');
+    expect(visibility.get('m')).toBe('hidden');
+    s.provinceOwners[9] = 3;
+    s.relations['1:3'] = 'allied';
+    visibility = computeArmyVisibility(s, owned, 1);
+    expect(visibility.get('e')).toBe('visible');
+    expect(visibility.get('m')).toBe('hidden');
   });
 
   it('foreignDetailVisible: own always, others only without fog', () => {

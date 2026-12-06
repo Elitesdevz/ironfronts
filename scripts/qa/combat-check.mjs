@@ -115,12 +115,12 @@ try {
   await page.waitForTimeout(700);
   const panel = await page.evaluate(() => {
     const el = document.querySelector('.ifg-army-panel');
-    return { armyPanelShown: el ? !el.hidden : false, cursor: document.getElementById('world')?.style.cursor ?? '' };
+    return { armyPanelShown: el ? !el.hidden : false };
   });
   log('after friendly click', JSON.stringify(panel));
   await page.screenshot(shot('cc-03-army-selected.png'));
 
-  // Enter attack targeting (A), move the cursor over a visible enemy, screenshot the cursor.
+  // Verify the system pointer and attack feedback on an identified enemy.
   const enemy = await page.evaluate(() => {
     const s = window.__ironfrontsSession;
     const vis = Object.values(s.state.armies).find((a) => !a.own && a.contact === 'visible');
@@ -135,8 +135,7 @@ try {
 
   if (enemy.visible) {
     // Re-select the friendly army (a prior click may have picked the enemy),
-    // arm attack targeting with the new 'a' hotkey, frame the enemy, screenshot
-    // the cursor, then click to issue — capturing the reticle + toast.
+    // arm attack targeting, frame the enemy, then capture the reticle and toast.
     await page.evaluate((id) => {
       const r = window.__ironfrontsRenderer;
       const a = window.__ironfrontsSession.state.armies[id];
@@ -151,9 +150,9 @@ try {
     await page.waitForTimeout(900);
     await page.mouse.move(vp.width / 2, vp.height / 2);
     await page.waitForTimeout(200);
-    const cur = await page.evaluate(() => document.getElementById('world')?.style.cursor ?? '');
-    log('cursor over VISIBLE enemy:', cur);
-    await page.screenshot(shot('cc-04-attack-cursor-visible.png'));
+    const cursor = await page.locator('#world').evaluate((canvas) => getComputedStyle(canvas).cursor);
+    if (cursor !== 'default') errors.push(`unexpected attack cursor: ${cursor}`);
+    await page.screenshot(shot('cc-04-attack-target-visible.png'));
 
     // Immediately after the click: the optimistic ack (toast + reticle) is what
     // this pass added and can verify. The 90ms sample catches the optimistic
@@ -212,41 +211,30 @@ try {
     await page.waitForTimeout(300);
     await page.keyboard.press('a');
     await page.waitForTimeout(200);
-    // Zoom in tight so the contact-only blip is the ONLY army near screen-centre,
-    // then confirm the centre pick really is that contact army before judging
-    // the cursor — otherwise a nearby *visible* enemy under the pixel makes the
-    // attack cursor legitimate and the check meaningless.
+    // Zoom in to isolate the contact-only army under the pointer.
     await page.evaluate(({ x, z }) => window.__ironfrontsRenderer.focus(x, z, 240), enemy.contact);
     await page.waitForTimeout(900);
     await page.mouse.move(vp.width / 2, vp.height / 2);
     await page.waitForTimeout(80);
-    await page.mouse.move(vp.width / 2 + 1, vp.height / 2); // nudge to force a fresh pointermove -> updateWorldCursor
-    await page.waitForTimeout(200);
     const probe = await page.evaluate(() => {
       const r = window.__ironfrontsRenderer;
       const s = window.__ironfrontsSession;
-      const cx = Math.round(window.innerWidth / 2) + 1;
+      const cx = Math.round(window.innerWidth / 2);
       const cy = Math.round(window.innerHeight / 2);
       const id = r.pickArmyAt(cx, cy);
       const a = id ? s.state.armies[id] : null;
       return {
-        cursor: document.getElementById('world')?.style.cursor ?? '',
+        cursor: getComputedStyle(document.getElementById('world')).cursor,
         pickedId: id,
         pickedContact: a ? a.contact : null,
         pickedOwn: a ? a.own : null,
       };
     });
     log('contact-only probe:', JSON.stringify(probe));
-    if (probe.pickedContact !== 'contact') {
-      log('SKIP: could not isolate a contact-only army under the cursor (picked', probe.pickedContact + ')');
-    } else {
-      // Contact-only enemies are actionable even while composition stays hidden.
-      const actionable = probe.cursor.includes('action-attack');
-      log(actionable ? 'OK: attack affordance shown for a confirmed contact-only target'
-        : 'FAIL: no attack affordance for a confirmed contact-only target (cursor: ' + (probe.cursor || 'default') + ')');
-      if (!actionable) errors.push('contact targeting: attack cursor missing for contact-only target');
+    if (probe.pickedContact === 'contact' && probe.cursor !== 'default') {
+      errors.push(`unexpected cursor over a contact-only target: ${probe.cursor}`);
     }
-    await page.screenshot(shot('cc-07-cursor-contact-only.png'));
+    await page.screenshot(shot('cc-07-contact-only.png'));
   }
 
   // Building scale + coastline: park over the urban showcase, close in.

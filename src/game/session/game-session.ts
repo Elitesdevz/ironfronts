@@ -18,7 +18,8 @@ import { MAX_SIMULATION_STEP_HOURS } from './time';
 import { GAME_PACE, NORMAL_GAME_SPEED } from './pacing';
 import { uniformSimulationSpeeds, type SimulationSpeeds, type SimulationSpeedTrack } from './simulation-speeds';
 import type { GameState } from '../game-state';
-import { cloneGameState, relationOf, serializeGameState, setRelation } from '../game-state';
+import { cloneGameState, relationOf, serializeGameState } from '../game-state';
+import { declareTreatyWar, warDeclarationBlock } from '../diplomacy/war';
 import type { LandGraph } from '../movement/graph';
 import type { ScenarioSelection } from '../scenario';
 import { scenarioById } from '../scenario-catalog';
@@ -36,8 +37,12 @@ import { stepWarheads } from '../strike';
 import { stepTechnology } from '../technology';
 import { stepAi } from '../ai/simple-ai';
 import { canAiIssueMovement, dueAiChecks, staggerOverdueAiChecks } from '../ai/schedule';
+import { stepAiMarket } from '../ai/policies/market';
+import { stepAiTreaties } from '../ai/policies/treaties';
+import { cancelCountryMarketOrders } from '../economy/market';
 import { advanceQueuedArmyOrders, applyCommand as runCommand, type CommandResult, type GameCommand } from '../commands';
 import { wrappedDistance } from '../geometry';
+import type { MovementWallInterval } from '../movement/delay';
 
 /** Longest game-time step a single `tick` will integrate; larger dt is accumulated
  *  so a stall can't teleport armies through provinces. */
@@ -53,6 +58,7 @@ export class GameSession {
   private speeds: SimulationSpeeds;
   private tickWallTimeMs?: number;
   private startedAiPlanning = false;
+  private nextMarketPassAtMs?: number;
   readonly state: GameState;
   readonly graph: LandGraph;
   readonly world: WorldData;
@@ -133,17 +139,27 @@ export class GameSession {
   /** Advance the simulation by `dtHours` of game time. Safe to call with
    *  a large dt (e.g. after a stall) — it is accumulated and sub-stepped. */
   tick(
-    dtHours: number, { wallTimeMs = Date.now(), planAi = true }: { wallTimeMs?: number; planAi?: boolean } = {},
+    dtHours: number, { wallTimeMs = Date.now(), planAi = true, movementWallInterval }: {
+      wallTimeMs?: number; planAi?: boolean; movementWallInterval?: MovementWallInterval;
+    } = {},
   ): void {
     if (!Number.isFinite(dtHours)) throw new Error('Simulation duration must be finite.');
     if (!(dtHours > 0)) return;
     const maxCampaignStep = MAX_TICK_HOURS * this.campaignSpeed / this.fastestMultiplier;
     this.state.clock.pendingHours = (this.state.clock.pendingHours ?? 0) + dtHours;
+    const endEpochMs = movementWallInterval?.endEpochMs ?? wallTimeMs;
+    const startEpochMs = movementWallInterval?.startEpochMs
+      ?? endEpochMs - (this.state.clock.pendingHours / this.campaignSpeed)
+        / GAME_PACE.clock.simulationHoursPerRealSecond * 1_000;
+    const msPerHour = (endEpochMs - startEpochMs) / this.state.clock.pendingHours;
+    let stepStart = startEpochMs;
     this.tickWallTimeMs = wallTimeMs;
     try {
       while ((this.state.clock.pendingHours ?? 0) > 1e-12) {
         const stepHours = Math.min(maxCampaignStep, this.state.clock.pendingHours ?? 0);
-        this.step(stepHours);
+        const stepEnd = stepStart + stepHours * msPerHour;
+        this.step(stepHours, { startEpochMs: stepStart, endEpochMs: stepEnd });
+        stepStart = stepEnd;
         this.state.clock.pendingHours = Math.max(0, (this.state.clock.pendingHours ?? 0) - stepHours);
       }
       if (planAi) {
@@ -153,13 +169,19 @@ export class GameSession {
         }
         const due = dueAiChecks(this.state, wallTimeMs, this.speeds.combat);
         if (due.size) stepAi(this, due, canAiIssueMovement(wallTimeMs));
+        if (wallTimeMs >= (this.nextMarketPassAtMs ?? 0)) {
+          const starting = this.nextMarketPassAtMs === undefined;
+          stepAiMarket(this.state, wallTimeMs, starting);
+          stepAiTreaties(this, wallTimeMs, starting);
+          this.nextMarketPassAtMs = wallTimeMs + 5_000;
+        }
       }
     } finally {
       this.tickWallTimeMs = undefined;
     }
   }
 
-  private step(dtHours: number): void {
+  private step(dtHours: number, movementWallInterval: MovementWallInterval): void {
     this.state.simulationTick += 1;
     const clock = this.state.clock;
     const baseHours = dtHours / this.campaignSpeed;
@@ -196,7 +218,7 @@ export class GameSession {
     advanceQueuedArmyOrders(this);
     const captureCount = this.pendingCaptures.length;
     const contactTimes = new Map<string, number>();
-    for (const cap of stepMovement(this, movementHours, contactTimes)) this.pendingCaptures.push(cap);
+    for (const cap of stepMovement(this, movementHours, contactTimes, movementWallInterval)) this.pendingCaptures.push(cap);
     if (combatHours !== movementHours) {
       for (const [id, hours] of contactTimes) contactTimes.set(id, hours * combatHours / movementHours);
     }
@@ -234,7 +256,7 @@ export class GameSession {
 
   /** Entering or capturing foreign land forces war if not already. */
   declareWar(a: number, b: number): void {
-    setRelation(this.state, a, b, 'war');
+    if (!warDeclarationBlock(this.state, a, b)) declareTreatyWar(this.state, a, b, this.wallTimeMs);
   }
 
   // ---- command boundary --------------------------------------------
@@ -334,6 +356,7 @@ export class GameSession {
   claimCountry(countryId: number): boolean {
     const country = this.state.countries[countryId];
     if (!country) return false;
+    if (country.controller !== 'player') cancelCountryMarketOrders(this.state, countryId);
     country.controller = 'player';
     return true;
   }

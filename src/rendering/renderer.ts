@@ -17,9 +17,11 @@ import {
 import { buildCountryColorBuffer, CountryLabelLayer } from './country-overlay';
 import { loadCountryLabelFont } from '../country-labels/atlas';
 import { isValidCountryLabelPoint } from '../country-labels/territory';
-import { buildDiplomacyColorData, findCountryByName } from './diplomacy';
+import { activeTreatyColors, buildDiplomacyColorData, findCountryByName } from './diplomacy';
+import type { Treaty, TreatyKind } from '../game/treaty-rules';
 import { EnvironmentController, type TimeOfDayState } from './environment-controller';
 import { safeEdgeFogWidth } from './edge-fog';
+import { CampaignFog, type VisionCircle } from './campaign-fog';
 import { FRAME_UNIFORM_BYTES, packFrameUniforms } from './frame-uniforms';
 import { uploadMipmappedTexture, uploadTexture } from './gpu-utils';
 import { createMaterialTexture, createTreeMaterialTexture } from './material-texture';
@@ -31,6 +33,7 @@ import { createHoverInfo, gameplayProvinceId, pickTerrainPoint, resolvePrimaryCl
 import { PoliticalCache } from './political-cache';
 import { createRendererLayouts, createRendererPipelines } from './renderer-pipelines';
 import { FrameSubmission } from './renderer-frame';
+import { FramePacer } from './frame-pacer';
 import type { InstanceLayer, PerformanceLayerVisibility } from './renderer-types';
 import { COUNTRY_LABEL_FADE_END_ALTITUDE } from '../shaders/country-labels';
 import type { Mesh } from './scene-meshes';
@@ -42,6 +45,7 @@ import {
   extractFrustumPlanes, sphereIntersectsFrustum, sphereIntersectsHorizontalWorldWindow, WORLD_COPY_INDICES, worldCopies,
 } from './visibility';
 import { sampleWrappedField } from './world-sampling';
+import { NavalModelWater, type NavalModelLeg } from './naval-model-placement';
 import { defaultWorldAssetReader, type CanvasWorldAssetBuffers, type WorldAssetBuffers, type WorldAssetReader } from './world-assets';
 import { getVisibleInstanceView, updateVisibleInstanceView } from './visible-instance-cache';
 
@@ -73,8 +77,6 @@ export class WorldRenderer {
   /** Gameplay-layer map tap handler. Return true to consume the click
    *  (army selection / move order) and suppress province selection. */
   onMapClick?: (clientX: number, clientY: number, shiftKey: boolean) => boolean;
-  /** Right-click / secondary tap: issue a move/attack order for the selected army. */
-  onMapCommand?: (clientX: number, clientY: number) => boolean;
   onTimeOfDayChange?: (state: TimeOfDayState) => void;
 
   private readonly canvas: HTMLCanvasElement;
@@ -167,11 +169,16 @@ export class WorldRenderer {
   /** World-space centre of every province, keyed by gameplay province id. */
   private provinceCenterById = new Map<number, readonly [number, number]>();
   private waterwayMask!: Uint8Array;
+  private scenarioProvinceOwners!: Uint32Array;
   private provinceOwners!: Uint32Array;
+  private campaignFog!: CampaignFog;
+  private navalModelWater!: NavalModelWater;
+  private campaignFogTexture?: GPUTexture;
   private provinceById = new Map<number, ProvinceRecord>();
   private countryById = new Map<number, CountryRecord>();
   private playerCountryId = 0;
   private readonly diplomaticRelations = new Map<number, DiplomaticRelation>();
+  private treatyColors = new Map<number, TreatyKind>();
   private countryLabels?: CountryLabelLayer;
   private running = false;
   private initialized = false;
@@ -181,16 +188,13 @@ export class WorldRenderer {
   private frameHandle = 0;
   private previousTime = performance.now();
   private elapsed = 0;
-  /** While the tab is hidden the rAF loop keeps ticking (to resume instantly)
-   *  but does no GPU/pick/uniform work — the WS session and audio are elsewhere
-   *  and keep running. */
+  /** Hidden tabs schedule no render frames at all. The visibility listener
+   *  restarts the loop on return; network and audio run independently. */
   private renderingSuspended = typeof document !== 'undefined' && document.hidden;
   private quality: QualityLevel = DEFAULT_QUALITY;
-  /** 0 = uncapped. Battery-saving opt-in independent of graphics quality.
-   *  A frame skipped for the cap must not advance `previousTime` — the next
-   *  rendered frame's elapsed time needs to reflect the real gap so
-   *  time-of-day/rain/gait animation don't run slow. */
-  private frameRateCap: FrameRateCap = 0;
+  /** Frame pacing is independent of graphics quality, and skipped frames
+   * never advance previousTime (so movement still follows real elapsed time). */
+  private readonly framePacer = new FramePacer();
   private readonly environment = new EnvironmentController();
   private reportedClock = '';
   private performanceMonitor = new PerformanceMonitor(false);
@@ -379,7 +383,7 @@ export class WorldRenderer {
   /** 0 clears the cap (native refresh rate). Does not affect renderScale,
    *  LOD, or any other quality-preset knob — purely a battery-saving throttle. */
   setFrameRateCap(cap: FrameRateCap): void {
-    this.frameRateCap = cap;
+    this.framePacer.setCap(cap);
   }
 
   setQuality(level: QualityLevel): void {
@@ -469,7 +473,13 @@ export class WorldRenderer {
   }
 
   private async initializeDevice(gpu: GPU): Promise<void> {
-    const device = await requestWebGpuDevice(gpu);
+    // High uses the browser/OS default adapter rather than forcing a discrete
+    // high-performance GPU; Low/Medium prefer efficiency, Ultra opts into power.
+    // Adapter selection occurs at campaign launch, not on live quality changes.
+    const preference: GPUPowerPreference | undefined = this.quality === 'ultra'
+      ? 'high-performance'
+      : this.quality === 'low' || this.quality === 'medium' ? 'low-power' : undefined;
+    const device = await requestWebGpuDevice(gpu, preference);
     if (this.disposed) {
       device.destroy();
       this.ensureLive();
@@ -501,6 +511,9 @@ export class WorldRenderer {
     this.camera.minimumAltitude = Math.max(80,this.heightData.reduce((peak,height)=>Math.max(peak,height),0)+24);
     this.roadCenterlines = new Float32Array(roadCenterlineBuffer);
     this.provinceData = new Uint16Array(provinceBuffer);
+    this.navalModelWater = new NavalModelWater(
+      this.manifest.world, this.manifest.fields.coast, new Uint8Array(buffers.coastBuffer),
+    );
     const [network, connections, details] = await Promise.all([
       this.assets.fetchWorldJson<CanonicalRoadNetworkMetadata>(this.manifest.sidecars.roadNetwork.url),
       this.assets.fetchWorldBinary(this.manifest.buffers.connections.url).catch(() => undefined),
@@ -519,7 +532,11 @@ export class WorldRenderer {
       new Uint8Array(navigationBuffer),
       this.manifest.fields.navigation.width * this.manifest.fields.navigation.height,
     );
-    this.provinceOwners = new Uint32Array(provinceOwnerData);
+    this.scenarioProvinceOwners = new Uint32Array(provinceOwnerData);
+    this.provinceOwners = this.scenarioProvinceOwners.slice();
+    this.campaignFog = new CampaignFog(
+      this.manifest.world, this.manifest.fields.provinceIds, this.provinceData, this.provinceOwners,
+    );
     this.countryColors = buildCountryColorBuffer(this.manifest.politics.countries);
     const { width, height, wrapX } = this.manifest.world;
     this.edgeFogWidth = wrapX ? 0 : safeEdgeFogWidth(width, height, this.provinceCenterById.values());
@@ -637,6 +654,7 @@ export class WorldRenderer {
       this.manifest.politics.countries,
       this.diplomaticRelations,
       this.playerCountryId,
+      this.treatyColors,
     );
     this.diplomacyColorTexture = uploadTexture(this.device,
       'diplomacy country colors', diplomacyColors.length / 4, 1,
@@ -669,6 +687,12 @@ export class WorldRenderer {
     if (!this.manifest.world.wrapX && this.provinceCenterById.size === 0) {
       throw new Error('Europe edge fog requires province centers.');
     }
+    this.campaignFogTexture = this.device.createTexture({
+      label: 'campaign vision shading',
+      size: [this.campaignFog.width, this.campaignFog.height],
+      format: 'rgba8unorm',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
+    });
     this.commonBindGroup = this.device.createBindGroup({
       label: 'world resources',
       layout: this.commonLayout,
@@ -693,6 +717,7 @@ export class WorldRenderer {
         }) },
         { binding: 16, resource: this.armyUnitSilhouettesTexture.createView() },
         { binding: 17, resource: this.armyRosterPlateTexture.createView() },
+        { binding: 18, resource: this.campaignFogTexture.createView() },
       ],
     });
 
@@ -725,7 +750,9 @@ export class WorldRenderer {
     this.attachRuntimeBindings();
     this.running = true;
     this.previousTime = performance.now();
-    this.frameHandle = requestAnimationFrame(this.frame);
+    this.framePacer.reset();
+    // Hidden tabs need zero rendering callbacks; visibilitychange resumes.
+    if (!this.renderingSuspended) this.frameHandle = requestAnimationFrame(this.frame);
   }
 
   stop(): void {
@@ -746,7 +773,6 @@ export class WorldRenderer {
     this.onProvinceSelected = undefined;
     this.onTimeOfDayChange = undefined;
     this.onMapClick = undefined;
-    this.onMapCommand = undefined;
     this.canvas2d?.dispose();
     this.canvas2d = undefined;
     delete this.canvas.dataset.renderer;
@@ -761,6 +787,8 @@ export class WorldRenderer {
     this.device.removeEventListener('uncapturederror', this.onUncapturedError);
     if (this.contextConfigured) this.context.unconfigure();
     this.depthTexture?.destroy();
+    this.campaignFogTexture?.destroy();
+    this.campaignFogTexture = undefined;
     this.frameSubmission?.dispose();
     this.device.destroy();
     this.contextConfigured = false;
@@ -845,13 +873,14 @@ export class WorldRenderer {
     if (!country) return undefined;
     this.playerCountryId = country.id;
     this.diplomaticRelations.clear();
+    this.treatyColors.clear();
     this.refreshDiplomacyTexture();
     this.notifyDiplomacyChange();
     return country;
   }
 
   /** Replace the presentation cache with the viewer's authoritative relations. */
-  setDiplomaticRelations(relations: Readonly<Record<string, 'peace' | 'allied' | 'war'>>): void {
+  setDiplomaticRelations(relations: Readonly<Record<string, 'peace' | 'allied' | 'war'>>, treaties: readonly Treaty[] = []): void {
     const next = new Map<number, DiplomaticRelation>();
     for (const [key, relation] of Object.entries(relations)) {
       if (relation === 'peace') continue;
@@ -859,8 +888,11 @@ export class WorldRenderer {
       const other = a === this.playerCountryId ? b : b === this.playerCountryId ? a : 0;
       if (other > 0 && this.countryById.has(other)) next.set(other, relation);
     }
-    if (next.size === this.diplomaticRelations.size
+    const colors = activeTreatyColors(treaties, this.playerCountryId);
+    if (colors.size === this.treatyColors.size && [...colors].every(([id, kind]) => this.treatyColors.get(id) === kind)
+      && next.size === this.diplomaticRelations.size
       && [...next].every(([id, relation]) => this.diplomaticRelations.get(id) === relation)) return;
+    this.treatyColors = colors;
     this.diplomaticRelations.clear();
     for (const [id, relation] of next) this.diplomaticRelations.set(id, relation);
     this.refreshDiplomacyTexture();
@@ -871,18 +903,20 @@ export class WorldRenderer {
     this.setProvinceOwners([{ provinceId, countryId }]);
   }
 
-  setProvinceOwners(changes: Array<{ provinceId: number; countryId: number }>): void {
+  setProvinceOwners(changes: Array<{ provinceId: number; countryId: number | undefined }>): void {
     const ownershipChanges: Array<{ provinceId: number; previousCountryId: number; countryId: number }> = [];
     for (const change of changes) {
       const encodedId = change.provinceId + 1;
       if (encodedId <= 0 || encodedId >= this.provinceOwners.length) throw new Error(`Unknown province ${change.provinceId}`);
-      if (!this.countryById.has(change.countryId)) throw new Error(`Unknown country ${change.countryId}`);
+      const countryId = change.countryId ?? this.scenarioProvinceOwners[encodedId];
+      if (!this.countryById.has(countryId)) throw new Error(`Unknown country ${countryId}`);
       const previousCountryId = this.provinceOwners[encodedId];
-      if (previousCountryId === change.countryId) continue;
-      this.provinceOwners[encodedId] = change.countryId;
-      ownershipChanges.push({ provinceId: encodedId, previousCountryId, countryId: change.countryId });
+      if (previousCountryId === countryId) continue;
+      this.provinceOwners[encodedId] = countryId;
+      ownershipChanges.push({ provinceId: encodedId, previousCountryId, countryId });
     }
     if (!ownershipChanges.length) return;
+    this.campaignFog.ownershipChanged(ownershipChanges);
     const encodedIds = ownershipChanges.map((change) => change.provinceId);
     if (this.canvas2d) this.canvas2d.updateOwnership(encodedIds, this.playerCountryId);
     else if (this.deviceReady) {
@@ -890,6 +924,10 @@ export class WorldRenderer {
     }
     this.countryLabels?.refreshOwnership(ownershipChanges);
     if (this.hoveredId) this.updateHover(this.hoveredId, true);
+  }
+
+  setCampaignVision(countryIds: readonly number[] | null | undefined, circles: readonly VisionCircle[]): void {
+    this.campaignFog?.setCoverage(countryIds, circles);
   }
 
   setPropsVisible(enabled: boolean): void { this.showProps = enabled; }
@@ -1108,6 +1146,12 @@ export class WorldRenderer {
     this.armyOverlays?.setArtilleryTargets(records, count);
   }
 
+  placeNavalModel(
+    kind: number, preferred: NavalModelLeg, anchor: NavalModelLeg, forward: { x: number; z: number },
+  ): NavalModelLeg | null {
+    return this.navalModelWater.place(preferred, anchor, forward, this.armyOverlays?.navalHullRadius(kind) ?? 12);
+  }
+
   setSelectedArmyCenter(sample: ArmyMotionSample | undefined): void {
     this.mapReferences?.setArmyCenter(sample, this.elapsed);
   }
@@ -1166,6 +1210,10 @@ export class WorldRenderer {
    *  (the province-details sidecar failed to load). */
   provinceCenter(provinceId: number): readonly [number, number] | null {
     return this.provinceCenterById.get(provinceId) ?? null;
+  }
+
+  provinceName(provinceId: number): string | undefined {
+    return this.toHoverInfo(provinceId + 1)?.name;
   }
 
   /** Province whose settlement/centre node is under the pointer. This is
@@ -1246,13 +1294,6 @@ export class WorldRenderer {
   }
 
   private attachInteraction(signal: AbortSignal): void {
-    // Right-click issues an order for the selected army (see main.ts). The
-    // browser context menu is already suppressed by the camera; this makes the
-    // gameplay layer act on it.
-    this.canvas.addEventListener('contextmenu', (event) => {
-      event.preventDefault();
-      this.onMapCommand?.(event.clientX, event.clientY);
-    }, { signal });
     this.canvas.addEventListener('pointerdown', (event) => {
       if (event.button !== 0) return;
       if (event.pointerType === 'touch' && !event.isPrimary) {
@@ -1337,20 +1378,27 @@ export class WorldRenderer {
   }
 
   private onVisibilityChange = (): void => {
-    this.renderingSuspended = document.hidden;
-    if (!document.hidden) this.previousTime = performance.now();
+    const hidden = document.hidden;
+    if (hidden === this.renderingSuspended) return;
+    this.renderingSuspended = hidden;
+    if (hidden) {
+      // Cancelling the queued callback prevents idle wakeups and GPU work.
+      cancelAnimationFrame(this.frameHandle);
+      this.frameHandle = 0;
+      return;
+    }
+    // Returning after minutes in the background must not advance animation by
+    // the whole hidden interval. The next frame starts from the current time.
+    this.previousTime = performance.now();
+    this.framePacer.reset();
+    if (this.running && !this.frameHandle) this.frameHandle = requestAnimationFrame(this.frame);
   };
 
   private frame = (time: number): void => {
     if (!this.running) return;
-    // Tab hidden: keep the loop alive so a return to the tab resumes with the
-    // same camera/state and no reload, but skip all rendering and picking.
-    if (this.renderingSuspended) {
-      this.previousTime = time;
-      this.frameHandle = requestAnimationFrame(this.frame);
-      return;
-    }
-    if (this.frameRateCap > 0 && time - this.previousTime < 1_000 / this.frameRateCap) {
+    this.frameHandle = 0;
+    if (this.renderingSuspended) return;
+    if (!this.framePacer.shouldRender(time)) {
       this.frameHandle = requestAnimationFrame(this.frame);
       return;
     }
@@ -1367,7 +1415,9 @@ export class WorldRenderer {
 
     let phaseStarted = performance.now();
     this.camera.update(deltaMs / 1000);
-    this.resize();
+    // ResizeObserver handles viewport/layout changes and setQuality() handles
+    // resolution changes. Reading canvas.clientWidth/Height on every frame can
+    // synchronously flush layout during animations; avoid that hot-path read.
     if (this.deviceReady) {
       this.updateVisibleTerrainChunks();
       this.armyOverlays?.updateVisibleUnitModels(this.armyVisibility);
@@ -1465,6 +1515,13 @@ export class WorldRenderer {
   }
 
   private render(visibleLabels: number, visibleLabelGlyphs: number): void {
+    const fogChanged = this.campaignFog.flush();
+    const fogImage = this.campaignFog.image;
+    if (fogChanged && fogImage && this.campaignFogTexture && this.deviceReady) {
+      this.device.queue.copyExternalImageToTexture(
+        { source: fogImage }, { texture: this.campaignFogTexture }, [fogImage.width, fogImage.height],
+      );
+    }
     if (this.canvas2d) {
       this.frameWorkload = this.canvas2d.render({
         quality: this.qualityPreset, layers: this.performanceLayers, mapMode: this.mapMode,
@@ -1473,7 +1530,7 @@ export class WorldRenderer {
         connections: this.showConnections, waterwayNetwork: this.showWaterwayNetwork,
         wireframe: this.showWireframe, debugView: this.debugView, hovered: this.hoveredId,
         selected: this.selectedId, elapsed: this.elapsed,
-      }, this.environment, this.countryLabels);
+      }, this.environment, this.countryLabels, this.campaignFog.active ? fogImage : undefined);
       return;
     }
     if (!this.depthTexture || !this.frameSubmission || this.deviceLost) return;
@@ -2025,6 +2082,7 @@ export class WorldRenderer {
       this.manifest.politics.countries,
       this.diplomaticRelations,
       this.playerCountryId,
+      this.treatyColors,
     );
     if (this.canvas2d) {
       this.canvas2d.updateDiplomacy(data, this.playerCountryId);

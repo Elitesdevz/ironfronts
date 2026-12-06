@@ -2,22 +2,20 @@ import { describe, expect, it } from 'vitest';
 import {
   clientMessageSchema, commandPayloadSchema, GAME_ID, PROTOCOL_VERSION, serverMessageSchema,
 } from '../../packages/protocol/src/index';
-import { signGameTicket, verifyGameTicket } from '../../packages/protocol/src/ticket';
-import { TicketNonceStore } from '../../apps/game-server/src/ticket-nonces';
-
-const secret = 'a sufficiently long test secret';
-const claims = {
-  accountId: 'account-1', gameId: GAME_ID, countryId: 7,
-  audience: 'game-server' as const, protocolVersion: PROTOCOL_VERSION,
-  expiresAt: Date.now() + 30_000, nonce: 'nonce-1',
-};
+import { createGameTickets } from '@elitedevs-org/auth/game-ticket';
 
 describe('game tickets and command wire schema', () => {
-  it('verifies valid signed claims and rejects tampering, expiry, and audience mismatch', () => {
-    expect(verifyGameTicket(signGameTicket(claims, secret), secret)).toEqual(claims);
-    expect(() => verifyGameTicket(`${signGameTicket(claims, secret)}x`, secret)).toThrow(/signature/i);
-    expect(() => verifyGameTicket(signGameTicket({ ...claims, expiresAt: Date.now() - 1 }, secret), secret)).toThrow(/expired/i);
-    expect(() => verifyGameTicket(signGameTicket({ ...claims, audience: 'other' as never }, secret), secret)).toThrow(/audience/i);
+  it('keeps gameplay authenticate compatible with an opaque issued ticket', () => {
+    const tickets = createGameTickets({
+      application: 'ironfronts', audience: GAME_ID, protocolVersion: PROTOCOL_VERSION,
+      signingKeyId: 'current', keys: { current: 'synthetic-protocol-fixture-key-123456' },
+    });
+    const ticket = tickets.issue(
+      { accountId: 'account-fixture', sessionId: 'session-fixture', accountVersion: 1 },
+      { countryId: 7, debugEntitled: false },
+    );
+    expect(clientMessageSchema.parse({ type: 'authenticate', protocolVersion: PROTOCOL_VERSION, ticket }))
+      .toEqual({ type: 'authenticate', protocolVersion: PROTOCOL_VERSION, ticket });
   });
 
   it('strips forged ownership fields from network commands', () => {
@@ -44,23 +42,24 @@ describe('game tickets and command wire schema', () => {
     expect(commandPayloadSchema.parse({
       type: 'sendDiplomaticMessage', targetCountryId: 2, body: 'Hello', countryId: 999,
     })).toEqual({ type: 'sendDiplomaticMessage', targetCountryId: 2, body: 'Hello' });
+    const articles = { from: [{ kind: 'rightOfWay' }], to: [{ kind: 'transfer', resource: 'funds', amount: 50 }] };
     expect(commandPayloadSchema.parse({
-      type: 'proposeDiplomacy', targetCountryId: 2, proposal: 'alliance', countryId: 999,
-    })).toEqual({ type: 'proposeDiplomacy', targetCountryId: 2, proposal: 'alliance' });
+      type: 'proposeTreaty', targetCountryId: 2, name: 'Harbor convention', articles, durationDays: 3, countryId: 999,
+    })).toEqual({ type: 'proposeTreaty', targetCountryId: 2, name: 'Harbor convention', articles, durationDays: 3 });
+    expect(commandPayloadSchema.safeParse({ type: 'proposeTreaty', targetCountryId: 2, durationDays: 3,
+      articles: { from: [], to: [{ kind: 'transfer', resource: 'manpower', amount: 5 }] } }).success).toBe(false);
     expect(commandPayloadSchema.parse({
-      type: 'respondDiplomacy', proposalId: 'proposal-1', accept: true, countryId: 999,
-    })).toEqual({ type: 'respondDiplomacy', proposalId: 'proposal-1', accept: true });
+      type: 'respondTreaty', treatyId: 'treaty-1', action: 'accept', countryId: 999,
+    })).toEqual({ type: 'respondTreaty', treatyId: 'treaty-1', action: 'accept' });
     expect(commandPayloadSchema.parse({
       type: 'declareWar', targetCountryId: 2, countryId: 999,
     })).toEqual({ type: 'declareWar', targetCountryId: 2 });
-    expect(commandPayloadSchema.parse({
-      type: 'endAlliance', targetCountryId: 2, countryId: 999,
-    })).toEqual({ type: 'endAlliance', targetCountryId: 2 });
+    expect(commandPayloadSchema.safeParse({ type: 'endAlliance', targetCountryId: 2 }).success).toBe(false);
     expect(() => commandPayloadSchema.parse({
       type: 'sendDiplomaticMessage', targetCountryId: 2, body: 'x'.repeat(501),
     })).toThrow();
     expect(() => commandPayloadSchema.parse({
-      type: 'proposeDiplomacy', targetCountryId: 2, proposal: 'surrender',
+      type: 'proposeTreaty', targetCountryId: 2, articles, durationDays: 0,
     })).toThrow();
   });
 
@@ -103,9 +102,4 @@ describe('game tickets and command wire schema', () => {
       battleId: 'battle-1', frontId: 'front-1', x: 10, z: 20 })).success).toBe(true);
   });
 
-  it('accepts a ticket nonce once and rejects replay', () => {
-    const nonces = new TicketNonceStore();
-    expect(nonces.consume('one-time', Date.now() + 10_000)).toBe(true);
-    expect(nonces.consume('one-time', Date.now() + 10_000)).toBe(false);
-  });
 });

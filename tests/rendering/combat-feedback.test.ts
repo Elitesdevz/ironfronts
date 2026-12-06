@@ -9,29 +9,11 @@ const feedback = readFileSync(path.join(root, 'src/app/combat-feedback.ts'), 'ut
 const notifications = readFileSync(path.join(root, 'src/ui/notifications.ts'), 'utf8');
 
 describe('attack-order feedback', () => {
-  it('shows the attack cursor for both identified enemies and contact-only blips', () => {
-    const fn = selection.slice(selection.indexOf('function updateWorldCursor'), selection.indexOf('function selectProvince'));
-    expect(fn).toContain('Boolean(attackArmyAt(clientX, clientY))');
-    expect(fn).not.toMatch(/hovered\.contact === 'visible'/);
-    expect(fn).toContain('action-attack.png');
-    expect(fn).toContain('cursor-no.png');
-  });
-
   it('lets armed attack mode pass contact-only army targets to the server', () => {
     const branch = selection.slice(selection.indexOf("targetingMode === 'attack' && selectedArmyId"), selection.indexOf("targetingMode === 'retreat'", selection.indexOf("targetingMode === 'attack' && selectedArmyId")));
     expect(branch).toContain('session.orderAttackArmy(selectedArmyId, targetArmyId, acknowledgeAttack)');
     expect(branch).not.toContain("pickedTarget.contact !== 'visible'");
     expect(branch).not.toContain('Only a force in direct view can be attacked');
-  });
-
-  it('drives distinct world cursors for rally placement and ground-order aiming', () => {
-    const fn = selection.slice(selection.indexOf('function updateWorldCursor'), selection.indexOf('function selectProvince'));
-    expect(fn).toContain('cursors/cursor-rally.png');
-    // Shown whenever an own city is selected and no army is armed for an
-    // order — right-click sets/clears the rally directly, no arm step.
-    expect(fn).toMatch(/selectedProvinceId !== null[\s\S]{0,120}session\.ownsProvince\(selectedProvinceId\)/);
-    // move / split / retreat aiming get a precision cursor, not the default arrow
-    expect(fn).toMatch(/targetingMode === 'move' \|\| targetingMode === 'split' \|\| targetingMode === 'retreat'/);
   });
 
   it('acknowledges an attack on server-accept (after any war confirm), not optimistically', () => {
@@ -52,9 +34,9 @@ describe('attack-order feedback', () => {
   it('threads onAccepted through the war-confirmation re-send', () => {
     const remote = readFileSync(path.join(root, 'src/client/remote-session.ts'), 'utf8');
     expect(remote).toContain('onAccepted?: () => void');
-    expect(remote).toContain('onAccepted?.();');
+    expect(remote).toContain('onAccepted?.(armyId);');
     // re-send after respond(true) keeps the same callback
-    expect(remote).toContain('this.send(confirmedCommand, onAccepted);');
+    expect(remote).toContain('this.send(confirmedCommand, onAccepted, onRejected);');
   });
 
   it('rate-limits the under-attack alert so simultaneous battles cannot stack it', () => {
@@ -96,12 +78,10 @@ describe('locatable notification', () => {
 });
 
 describe('combat huddle (visual-only positioning)', () => {
-  it('groups engaged armies by their authoritative front id, then nudges only the displayed armyMotion', () => {
-    const start = main.indexOf('// Combat huddle (visual only)');
+  it('groups engaged fleets by their authoritative front id and offsets only their displayed positions', () => {
+    const start = main.indexOf('const battleAnchors =');
     const block = main.slice(start, main.indexOf('const destination =', start));
-    // Anchors are grouped by the front id each engaged army reports (not a
-    // distance/grid heuristic), so no pair the sim considers engaged can be missed.
-    expect(block).toMatch(/Object\.values\(session\.state\.armies\)\s*\.filter\(\(a\) => a\.status === 'engaged'\)/);
+    expect(block).toMatch(/Object\.values\(session\.state\.armies\)\s*\.filter\(\(a\) => a\.status === 'engaged' && a\.composition\?\.domain === 'naval'\)/);
     expect(block).toContain('frontIds: (a.battleFronts ?? []).map((f) => f.id)');
     expect(block).toContain('buildBattleAnchors(groupEngagedByFront(');
     expect(block).toContain("army.status === 'engaged' ? battleAnchors.get(army.id) : undefined");

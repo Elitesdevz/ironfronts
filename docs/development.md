@@ -2,22 +2,18 @@
 
 ## Prerequisites
 
-- Node.js 22 or newer (the auth store uses the built-in `node:sqlite` API)
+- Node.js 24 (the auth store uses the built-in `node:sqlite` API)
 - npm
-- Current desktop Chrome or Edge with WebGPU for interactive/visual work
+- A current browser. WebGPU enables the 3D map. Canvas 2D is supported.
 - Sufficient disk/time to generate the world package
 
-Install once:
-
-```sh
-npm install
-```
+Install public dependencies with `npm ci`. Attach the pinned EliteAuth package before running the backends or authenticated tests. [Private backend install](private-backend-install.md)
 
 ## Environment setup
 
 `.env.example` lists the combined client/service variables. Vite automatically reads supported `.env` files for `VITE_*` values. The Node service entrypoints read `process.env` directly and do not import a dotenv loader, so export their variables through the shell, Node/process-manager environment support, or another explicit loader.
 
-For local defaults, only the generated world and matching service secrets are required. Production mode rejects the built-in secret fallbacks.
+Copy `.env.example` to `.env` for `npm run dev:all`, which loads that file explicitly. Keep the two shared secrets consistent across the auth and game services. Leave `GAME_PORT`, `WORLD_DIRECTORY`, `WORLD_PUBLIC_URL`, and `GAME_DATA_PATH` unset in the shared file so each campaign uses its own defaults. Set custom values separately for each campaign process. Production requires independent non-default values.
 
 ## Local process order
 
@@ -27,24 +23,24 @@ Start the full stack from the repository root:
 npm run dev:all
 ```
 
-The launcher stops every service when Ctrl+C is pressed or when one service exits. To manage each process separately:
+The launcher prepares both maps and runs the client, auth, World at War, and Europe at War. It stops them together on Ctrl+C or when a service exits. Start these commands in separate terminals to manage services individually:
 
 ```sh
-npm run build:world
 npm run game:dev
+npm run game:europe:dev
 npm run auth:dev
 npm run dev
 ```
 
-Recommended order is world → game → auth → client. The auth service can listen while the game is down, but assignment-dependent session/lobby operations will fail.
+Each game watcher runs its own prebuild. The auth service can listen while a campaign is still starting. Joining and connecting require the selected campaign to be available.
 
 Open `http://127.0.0.1:5173/login.html`, create an account, select a country, and launch.
 
 Generated runtime data:
 
-- `public/world/`: compiled static world
-- `data/auth.sqlite*`: accounts and browser sessions
-- `data/game.json*`: simulation and country seats
+- `public/world/` and `public/europe/` hold the generated campaigns.
+- `data/auth.sqlite.eliteauth*` holds live account, session, and profile data. `data/auth.sqlite` is the legacy migration source when present.
+- `data/game.json` and `data/game-europe.json` hold simulation state and seats. Their adjacent `.tickets.sqlite` files track consumed gameplay tickets.
 - `artifacts/`: QA reports/screenshots and road cache
 
 All are ignored by git. Removing `data/game.json` resets the world/seats; removing the auth database resets accounts/sessions. Preserve backups before resetting either.
@@ -53,7 +49,7 @@ All are ignored by git. Removing `data/game.json` resets the world/seats; removi
 
 | Script | Behavior |
 |---|---|
-| `npm run dev:all` | Run the Vite client, auth watcher, and world-build/game watcher as one stack |
+| `npm run dev:all` | Generate both maps and run Vite, auth, and both campaigns |
 | `npm run dev` | Vite client at `127.0.0.1:5173` |
 | `npm run auth:dev` | Watch/restart auth server through `tsx` |
 | `npm run game:dev` | Watch/restart game server through `tsx` |
@@ -66,9 +62,12 @@ All are ignored by git. Removing `data/game.json` resets the world/seats; removi
 | `npm run build:campaign-map` | Generate the campaign map source asset |
 | `npm run build:land-models` | Build original land army models |
 | `npm run check:land-visuals` | Check land army asset visual budgets |
-| `npm run build` | Build world, check workspace builds, root TypeScript, then Vite production assets |
+| `npm run build` | Generate both campaign packages, type-check the public client, and build Vite production assets |
+| `npm run build:frontend` | Type-check and build the public client when both campaign packages have already been generated |
+| `npm run build:backend` | Check Node workspaces and root TypeScript with the private auth dependency installed |
 | `npm run preview` | Preview Vite production output |
-| `npm run check` | Workspace checks, root TypeScript, script lint, dead-code audit, architecture test, and full Vitest run |
+| `npm run check` | Workspace and root type checks, lint, dead-code and architecture checks, and Vitest. Requires both maps and the private backend package. |
+| `npm run qa:eliteauth` | Authenticated migration and session QA with temporary data and both generated maps |
 | `npm test` | Runs `pretest` (world generation), then Vitest |
 | `npm run test:architecture` | Architecture dependency tests only |
 | `npm run lint:scripts` | ESLint over generator/QA `.mjs` scripts |
@@ -85,7 +84,7 @@ npm run check --workspace @ironfronts/protocol
 npm run check --workspace @ironfronts/game-core
 ```
 
-The client currently relies on the root TypeScript configuration rather than its own workspace check script.
+Run `npx tsc -p tsconfig.frontend.json` for the public frontend type check.
 
 ## Test layout
 
@@ -100,7 +99,7 @@ The client currently relies on the root TypeScript configuration rather than its
 | `tests/integration` | Cross-feature startup, campaign, map, audio, and playtest flows |
 | `tests/architecture/architecture.test.ts` | Cycles and layer/dependency/browser-global rules |
 
-Tests run in Vitest. World-dependent tests use the generated package, which is why the root test lifecycle invokes generation first.
+Use `npx vitest run <test-file>` for focused checks. Generate any map a test loads. `npm test` prebuilds World at War only, and the full suite also needs Europe at War. Public GitHub Actions use the public lockfile and run the portable suite and dependency audits. Run the tests that import EliteAuth in a private checkout with the package attached.
 
 ## Visual check
 
@@ -115,34 +114,32 @@ Browser variables:
 
 On headless runs it enables unsafe WebGPU/SwiftShader/Vulkan flags. Hardware results from headed desktop Chrome are more representative.
 
-Current limitation: the application requires an authenticated seat, while the QA launcher creates a fresh browser context and does not yet provision credentials/cookies. Until an automation login/fixture is added, these scripts require a harness modification or prepared authentication flow before they can reach `window.__ironfrontsRenderer`. Treat a redirect/time-out at the login page as harness setup failure, not a renderer result.
+The visual check expects a campaign page with the inspector renderer handle. Supply an authenticated test seat when using that path. The standalone performance harness and command UI fixtures can run without an account.
 
 ## Performance check
 
-`scripts/qa/performance-check.mjs` uses authenticated debug handles to measure
-overview, dense urban, rain, regional, pan, orbit, zoom, and layer ablations.
-Outputs:
+With Vite running and both maps generated, use the renderer-only harness:
 
-- `artifacts/performance-report.json`
-- `artifacts/performance-report.md`
+```sh
+npm run performance-check -- "http://127.0.0.1:5173/perf-harness.html"
+```
 
-Configuration:
+Append `?renderer=canvas2d` to exercise the flat renderer. The harness covers overview, dense urban views, weather, camera motion, and layer ablations. The visibility browser test checks repeated hide/resume cycles.
 
 | Variable | Default | Meaning |
 |---|---:|---|
-| `IRONFRONTS_BENCHMARK_MS` | 2200 | Per-scenario measurement duration |
+| `IRONFRONTS_BENCHMARK_MS` | 2200 | Measurement duration per scenario |
 | `IRONFRONTS_BENCHMARK_WARMUP_MS` | 600 | Warmup before sample reset |
+| `IRONFRONTS_BENCHMARK_QUICK` | false | Smaller set of scenes for smoke runs |
 
-Reports include frame percentiles, main-thread phase timing, GPU timestamps when supported, workload counts, long tasks, optional heap change, hotspot summaries, and layer cost estimates. Small negative ablation costs are expected measurement noise.
-
-The same authentication harness limitation as visual-check currently applies.
+Reports are written to `artifacts/performance-report.json` and `artifacts/performance-report.md`. Compare the same hardware, renderer, preset, and scene. Frame or GPU timings require adequate samples. [Performance audit](performance-energy-audit-2026-12-05.md)
 
 ## Debug mode
 
 Set `IRONFRONTS_DEBUG_CONTROLS_ENABLED=true` on an approved QA deployment and
-authenticate normally to expose:
+sign in with a debug-entitled account, then press **Ctrl+D**, followed by **E**, to open the inspector. It provides:
 
-- the hidden Ctrl+D+E world/server/cheat/renderer inspector;
+- world, server, cheat, and renderer tabs;
 - debug rendering views and layer toggles;
 - the unified IANA-aware civil clock and persistent weather controls;
 - lazy movement/waterway graph overlays;

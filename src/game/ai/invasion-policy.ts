@@ -1,6 +1,7 @@
-import { relationKey, relationOf } from '../game-state';
+import { relationKey } from '../game-state';
 import type { SimContext } from '../sim-context';
 import type { MoveOrder } from '../units/army';
+import { areHostile, hasPassage } from '../diplomacy/treaty-effects';
 
 const NAVAL_INVASION_DELAY_MS = 24 * 60 * 60 * 1_000;
 
@@ -10,7 +11,7 @@ export function canAiEnterProvince(
   const ownerId = state.provinceOwners[provinceId] ?? 0;
   if (state.countries[countryId]?.controller !== 'ai'
     || state.countries[ownerId]?.controller !== 'player'
-    || relationOf(state, countryId, ownerId) === 'allied'
+    || hasPassage(state, countryId, ownerId)
     || world.provinceOwner(provinceId) !== ownerId) return true;
 
   return world.landNeighbors?.get(provinceId)?.some((neighbor) => (
@@ -23,9 +24,8 @@ export function canAiUseSeaAgainst(
 ): boolean {
   if (state.countries[countryId]?.controller !== 'ai'
     || state.countries[opponentId]?.controller !== 'player') return true;
-  const relation = relationOf(state, countryId, opponentId);
-  if (relation === 'allied') return true;
-  if (relation !== 'war') return false;
+  if (hasPassage(state, countryId, opponentId)) return true;
+  if (!areHostile(state, countryId, opponentId)) return false;
   const start = state.warStartedAtEpochMs?.[relationKey(countryId, opponentId)];
   return start !== undefined && (wallTimeMs ?? Date.now()) - start >= NAVAL_INVASION_DELAY_MS;
 }

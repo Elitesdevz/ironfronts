@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeGroup, mergeStacks, type ArmyStack } from '../../src/game/units/army';
+import { unitType } from '../../src/game/units/unit-catalog';
 
 function stack(id: string, typeId: string): ArmyStack {
   return {
@@ -26,4 +27,20 @@ describe('unit level identity', () => {
     expect(target.units).toHaveLength(1);
     expect(target.units[0].count).toBe(4);
   });
+});
+
+it('keeps militia cheaper, faster to train and weaker than equivalent infantry through all levels', () => {
+  for (let level = 1; level <= 8; level += 1) {
+    const suffix = level === 1 ? '' : `-l${level}`;
+    const infantry = unitType(`infantry${suffix}`);
+    const militia = unitType(`militia${suffix}`);
+    expect(militia.buildWork).toBeCloseTo(infantry.buildWork / 3, 10);
+    for (const resource of ['funds', 'manpower', 'food'] as const) {
+      expect(militia.buildCost[resource]!).toBeCloseTo(infantry.buildCost[resource]! / 2, 1);
+    }
+    for (const armor of ['soft', 'light', 'heavy', 'ship', 'submarine'] as const) {
+      expect(militia.attack[armor]).toBeCloseTo((infantry.attack[armor] ?? 0) * (2 / 3), 1);
+      expect(militia.defense[armor]).toBeCloseTo((infantry.defense[armor] ?? 0) * (2 / 3), 1);
+    }
+  }
 });

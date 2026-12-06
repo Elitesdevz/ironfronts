@@ -3,7 +3,8 @@ export { initGameState } from '../../../src/game/scenario-init';
 export { scenarioById } from '../../../src/game/scenario-catalog';
 export { buildWorldData } from '../../../src/game/world-data-loader';
 export { projectArmyView } from '../../../src/game/player-view';
-export { computeArmyVisibility } from '../../../src/game/visibility';
+export { computeArmyVisibility, friendlyVisionSources } from '../../../src/game/visibility';
+export { sharesVision } from '../../../src/game/diplomacy/treaty-effects';
 export { legalRetreatPaths } from '../../../src/game/combat';
 export type { CombatEvent } from '../../../src/game/combat';
 export { nearestNode, edgeIdBetween, edgePolyline } from '../../../src/game/movement/graph';
@@ -20,8 +21,10 @@ export type {
   TransportCargoGroup, TransportManifestation,
 } from '../../../src/game/naval/transport';
 export { currentMovementLeg, remainingOrderTravelHours } from '../../../src/game/units/movement';
+export { activeMovementWait, delayUnavailable } from '../../../src/game/movement/delay';
 export { BUILDINGS } from '../../../src/game/construction';
 export { buildOptions } from '../../../src/game/construction';
+export { provinceQueueLimitReason } from '../../../src/game/province-queue-limit';
 export { producibleUnits, unitProductionWorkRate, UNIT_PRODUCTION_RATE_BY_LEVEL } from '../../../src/game/production';
 export { BUILDING_REQUIRED_PHASE, PHASE_LABELS, PHASE_MAX } from '../../../src/game/phase';
 export {
@@ -40,6 +43,8 @@ export {
 } from '../../../src/game/economy/resource-generation';
 export { provinceHourlyOutput } from '../../../src/game/economy/province-output';
 export { fitsStockpile } from '../../../src/game/economy/stockpile-cap';
+export { marketFillableAmount } from '../../../src/game/economy/market';
+export { treatyQuotesFor } from '../../../src/game/diplomacy/assessment';
 export { RESOURCE_HUBS } from '../../../src/game/economy/resource-hubs';
 export { runEconomySimulation } from '../../../src/game/economy/simulator';
 export type { GameCommand, CommandResult } from '../../../src/game/commands';
@@ -64,4 +69,4 @@ export {
 
 export { armyUpgradeQuote } from '../../../src/game/units/upgrades';
 
-export { navalLaunchPoint } from '../../../src/game/naval/navigation';
+export { navalLaunchPoint, shipyardLaunchPoint } from '../../../src/game/naval/navigation';

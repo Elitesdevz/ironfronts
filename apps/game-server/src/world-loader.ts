@@ -40,7 +40,9 @@ export async function loadWorld(directory: string): Promise<{ world: WorldData; 
   const roadNetworkName = assetName(manifest.sidecars?.roadNetwork?.url);
   const roadCenterlinesName = assetName(manifest.buffers?.roadCenterlines?.url);
   const provinceAdjacencyName = assetName(manifest.politics?.adjacency?.url);
-  const details = JSON.parse((await readAsset(mandatory.details)).toString('utf8')).provinces;
+  const details = JSON.parse((await readAsset(mandatory.details)).toString('utf8')).provinces as Parameters<typeof buildWorldData>[0]['provinceDetails'];
+  const provinceNames = new Map((manifest.provinces as Array<{ id: number; name?: string }> | undefined)
+    ?.map(province => [province.id, province.name]));
   const roadNetwork = roadNetworkName
     ? JSON.parse((await readAsset(roadNetworkName)).toString('utf8'))
     : undefined;
@@ -66,7 +68,7 @@ export async function loadWorld(directory: string): Promise<{ world: WorldData; 
     world: buildWorldData({
       worldWidth: manifest.world.width,
       worldHeight: manifest.world.height,
-      provinceDetails: details,
+      provinceDetails: details.map(province => ({ ...province, name: provinceNames.get(province.id) ?? province.name })),
       countries: manifest.politics.countries,
       provinceOwners: new Uint32Array(owners),
       provinceAdjacency: new Uint32Array(provinceAdjacency),

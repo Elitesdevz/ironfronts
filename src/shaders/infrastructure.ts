@@ -54,7 +54,8 @@ fn infrastructureFragment(input: InfrastructureOutput) -> @location(0) vec4f {
   let normal = normalize(input.normal);
   let fog = smoothstep(3500.0, 11000.0, distance(uniforms.camera.xyz, input.worldPosition));
   let worldFog = mapFog(input.worldPosition.xz);
-  color = mix(mix(color * surfaceLight(normal) + wetSurfaceSheen(normal, input.worldPosition), distanceFogColor(), fog * 0.39), worldFogColor(), worldFog);
+  let distanceFogged = mix(color * surfaceLight(normal) + wetSurfaceSheen(normal, input.worldPosition), distanceFogColor(), fog * 0.39);
+  color = mix(applyCampaignFog(distanceFogged, input.worldPosition.xz), worldFogColor(), worldFog);
   return vec4f(color, input.visibility * (1.0 - worldFog));
 }
 `;

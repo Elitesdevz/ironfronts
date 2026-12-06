@@ -1,6 +1,6 @@
 # Deployment
 
-The repository does not currently ship a container, reverse-proxy, or process-manager definition. Deployment consists of a static client/world host plus two long-running Node processes and two persistence locations.
+The repository does not currently ship a container, reverse-proxy, or process-manager definition. Deployment consists of a static client/world host plus Node.js 24 services for auth and one authoritative process per hosted campaign.
 
 ## Components
 
@@ -8,11 +8,12 @@ The repository does not currently ship a container, reverse-proxy, or process-ma
 |---|---|---|
 | Static Vite build | Yes | Immutable build only |
 | World package/CDN | Yes, readable by browser | Immutable generated package |
-| Auth server | Through HTTPS proxy | SQLite database/WAL |
-| Game server WebSocket | Through WSS proxy | JSON game snapshot |
+| Auth server | Through HTTPS proxy | EliteAuth SQLite database and WAL |
+| Auth session authority | Private | Same process as auth |
+| Game server WebSocket | Through WSS proxy | Campaign JSON snapshot and SQLite ticket replay store |
 | Game internal HTTP | No | Same process as WebSocket |
 
-Both Node services bind to `127.0.0.1`; a reverse proxy or same-host service boundary is required for remote access.
+All Node services bind to `127.0.0.1`; a reverse proxy or same-host service boundary is required for remote access.
 
 ## Build order
 
@@ -21,9 +22,14 @@ npm ci
 npm run build
 ```
 
-The root build regenerates `public/world`, checks workspace/root TypeScript, and builds the two Vite HTML entries/static copies into `dist`.
+The root build regenerates `public/world` and `public/europe`, checks client
+TypeScript, and builds the two Vite HTML entries and static assets into
+`dist`. The public build uses the public lockfile.
 
-For reproducible releases, generate once and deploy the exact same `public/world` bytes to:
+Use `npm run build:backend` for the Node and root type checks after the
+[private backend install](private-backend-install.md).
+
+For reproducible releases, generate each campaign once and deploy matching world packages to:
 
 - the game server's local `WORLD_DIRECTORY`; and
 - the browser-facing `WORLD_PUBLIC_URL`.
@@ -42,14 +48,17 @@ GAME_PUBLIC_WS_URL=wss://play.example.com/v2/game
 SESSION_TTL_SECONDS=86400
 AUTH_DATABASE_PATH=/var/lib/ironfronts/auth.sqlite
 
+AUTH_INTERNAL_ORIGIN=http://127.0.0.1:3001
 GAME_PORT=3002
 WORLD_DIRECTORY=/srv/ironfronts/world-at-war-2
 WORLD_PUBLIC_URL=https://cdn.example.com/world-at-war-2
 GAME_DATA_PATH=/var/lib/ironfronts/game.json
 
-TICKET_SECRET=<long random value shared only by both services>
-INTERNAL_SERVICE_SECRET=<different long random value shared only by both services>
+TICKET_SECRET=<long random value shared by auth and game services>
+INTERNAL_SERVICE_SECRET=<different long random value shared by auth and game services>
 ```
+
+For Europe, run a separate game process with `MAP_KIND=europe`, its own game save, and its own generated package. Its default port is 3003. Point the auth service's `EUROPE_INTERNAL_URL` and `EUROPE_PUBLIC_WS_URL` to that process and its public WSS route. Give each campaign a separate public WebSocket address. The game service always receives the upgrade on `/v2/game`.
 
 Build the client with `VITE_AUTH_URL` set to the public auth API origin/base. If the auth API is reverse-proxied under the same public origin, that same-origin URL simplifies cookies and CORS.
 
@@ -63,12 +72,12 @@ A typical single-origin layout is:
 |---|---|
 | `/`, `/login.html`, compiled assets | Static `dist` |
 | `/world/*` or versioned CDN URL | Generated world package |
-| `/v1/auth/*`, `/v2/game` HTTP, `/v2/game/join`, `/v2/game/connect` | Auth server |
+| `/v1/auth/*`, `/v1/profile`, `/v2/game` HTTP, `/v2/game/join`, `/v2/game/connect` | Auth server |
 | WebSocket upgrade `/v2/game` | Game server |
 
 HTTP and WebSocket use the same public path in this example but are distinguished by upgrade handling. Ensure ordinary `GET /v2/game` reaches auth while WebSocket upgrade `/v2/game` reaches the game process.
 
-Do not publish `/internal/v2/*`. Preserve the browser `Origin` header on WebSocket upgrade; the game server requires an exact `CLIENT_ORIGIN` match.
+Keep `/internal/v2/*` and `/internal/eliteauth/game-session` private. Preserve the browser `Origin` header on WebSocket upgrade; the game server requires an exact `CLIENT_ORIGIN` match.
 
 TLS should terminate at the proxy. The auth server marks its cookie Secure only in production, so players must use HTTPS.
 
@@ -78,8 +87,8 @@ Recommended order:
 
 1. Deploy immutable static/world assets.
 2. Mount writable persistence paths with correct ownership.
-3. Start game server and wait for `GET /health` success.
-4. Start auth server and wait for its `GET /health` success.
+3. Start auth and the configured game processes, then check `GET /health` on each.
+4. Verify an authenticated baseline for each campaign before directing players to it.
 5. Enable proxy traffic/static release.
 
 The auth health endpoint does not probe the game server; perform both checks. The game health endpoint is not a deep filesystem/timer check, so monitoring may additionally establish a baseline and observe advancing `simulationTick`.
@@ -88,8 +97,8 @@ The auth health endpoint does not probe the game server; perform both checks. Th
 
 Back up:
 
-- auth SQLite database consistently with WAL state or SQLite online backup;
-- game `game.json` and adjacent compatibility archives;
+- the live `AUTH_DATABASE_PATH.eliteauth` database consistently with WAL state or a SQLite online backup, plus the legacy source if needed for migration;
+- each `GAME_DATA_PATH`, its adjacent `.tickets.sqlite` replay store and WAL, and any compatible save archives;
 - deployed world package associated with each recoverable game snapshot;
 - release configuration/secrets through a secure secret-management system.
 
@@ -99,9 +108,9 @@ The game server saves every five seconds, after successful commands, after count
 
 ## Rolling updates and downtime
 
-There is one authoritative game process. Stop accepting upgrades, terminate it gracefully, wait for exit and the final save, deploy, and restart. The server replays downtime at one simulation hour per real hour. Live gameplay runs at 50× by default after startup.
+There is one authoritative process per campaign. Stop accepting upgrades, terminate it gracefully, wait for exit and the final save, deploy, and restart. The server replays downtime at one simulation hour per real hour. Live gameplay runs at 50× by default after startup.
 
-Protocol/game/world compatibility changes may intentionally archive the old snapshot and create a fresh world. Announce/reset seats accordingly. Ordinary client releases should remain compatible with the active protocol or be deployed together with services.
+Protocol/game/world compatibility changes may intentionally archive the old snapshot and create a fresh world. Announce/reset seats accordingly. Deploy clients and services together when changing protocol compatibility. Use the migration procedure for a legacy auth store. [EliteAuth migration and rollback](eliteauth-local.md)
 
 The auth service is also single-instance with an in-memory rate limiter, though SQLite persists accounts/sessions. Multiple instances would need deliberate shared-database and distributed-rate-limit design.
 
@@ -110,7 +119,7 @@ The auth service is also single-instance with an in-memory rate limiter, though 
 - Unique, high-entropy production secrets; never expose them to Vite/browser variables.
 - Exact `CLIENT_ORIGIN` and restrictive proxy routes.
 - HTTPS/WSS with Secure cookies.
-- Private internal game API.
+- Private game API and auth session authority.
 - Persistence paths readable only by service users/operators.
 - Static/CDN CORS restricted as operationally appropriate.
 - Request/body/proxy size limits compatible with server limits (16 KiB auth JSON, 32 KiB game internal/WebSocket).
@@ -121,6 +130,6 @@ The auth service is also single-instance with an in-memory rate limiter, though 
 
 - No horizontal scaling, high availability, or distributed coordination.
 - No metrics endpoint or tracing; health and JSON logs are the primary signals.
-- No automated database/schema migration framework beyond create-if-missing auth tables and game incompatibility archive/reset.
+- Auth supports the one-time legacy account/profile import. Game saves support selected migrations and archive incompatible state.
 - No supplied container/service/proxy manifests.
 - Non-graceful failure may lose recent unpersisted simulation progress.

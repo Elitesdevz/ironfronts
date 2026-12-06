@@ -14,6 +14,7 @@ import { issueAttack } from '../../src/game/commands/attack';
 import { applyCommand } from '../../src/game/commands';
 import type { ArmyStack } from '../../src/game/units/army';
 import { stepCapture } from '../../src/game/combat';
+import { stepMovement } from '../../src/game/units/movement';
 
 // A straight 3-node chain: (100,100) - (300,100) - (500,100).
 function graph(): LandGraph {
@@ -217,12 +218,16 @@ describe('attack target validation', () => {
     })).toMatchObject({ ok: false, reason: 'No valid hostile force.' });
   });
 
-  it('captures from any arrival node spatially inside the intended province', () => {
+  it('requires the center and can route to it mid-road even without a center node', () => {
     const occupier = army('p', 1, 500, 100, nearestNode(graph(), 500, 100));
     const c = ctx([occupier], { 20: 2 }, undefined, graph(), 450);
     c.state.relations['1:2'] = 'war';
 
-    expect(stepCapture(c)).toEqual([{ provinceId: 20, fromCountryId: 2, toCountryId: 1 }]);
+    expect(stepCapture(c)).toEqual([]);
+    expect(issueAttack(c, { type: 'attackArmy', countryId: 1, armyId: 'p', target: { kind: 'province', provinceId: 20 } }).ok).toBe(true);
+    expect(occupier.order?.destX).toBeCloseTo(450);
+    expect(stepMovement(c, 5)).toEqual([{ provinceId: 20, fromCountryId: 2, toCountryId: 1 }]);
+    expect(occupier.x).toBeCloseTo(450);
     expect(c.state.provinceOwners[20]).toBe(1);
   });
 });

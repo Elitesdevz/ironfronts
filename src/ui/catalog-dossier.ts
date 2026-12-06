@@ -4,26 +4,30 @@ import { createUnitPortrait, unitFamilyId, UNIT_ROLE_NOTE } from './unit-portrai
 import { realSecondsForHours, type SimulationSpeedTrack } from '../game/session/simulation-speeds';
 import { formatEta } from './shell/dom';
 import { transportType } from '../game/naval/transport';
+import type { BuildingId } from '../game/building-ids';
+import { bindWindowDrag } from './window-drag';
 
 type CatalogRecord = Record<string, unknown>;
-type BuildingId = 'barracks' | 'tankPlant' | 'ordnance' | 'missileSite' | 'industry';
 
 export const BUILDING_ICON: Record<BuildingId, IconName> = {
   barracks: 'structure-barracks', tankPlant: 'structure-plant', ordnance: 'structure-ordnance',
+  shipyard: 'structure-shipyard',
   missileSite: 'structure-missile', industry: 'structure-industry',
 };
 
 const BUILDING_DESCRIPTION: Record<BuildingId, string> = {
   barracks: 'Trains infantry and militia. Higher tiers support the matching unit level.',
-  tankPlant: 'Produces reconnaissance vehicles and tanks. Higher tiers support more advanced vehicles.',
-  ordnance: 'Produces artillery. Coastal workshops can also launch battleships, destroyers and submarines.',
+  tankPlant: 'Produces reconnaissance vehicles and tanks in cities. Higher tiers support more advanced vehicles.',
+  ordnance: 'Produces artillery. Ordnance research also caps Missile Site upgrades.',
+  shipyard: 'Builds battleships, destroyers and submarines. Requires an urban province with navigable sea access.',
   missileSite: 'Stores strategic warheads and enables long-range strikes.',
-  industry: 'Increases local funds and resource production. Available in any owned province, up to level 5.',
+  industry: 'Increases local funds and resource production in cities, up to level 5.',
 };
 const BUILDING_UNLOCKS: Partial<Record<BuildingId, readonly [string, string][]>> = {
   barracks: [['infantry', 'Infantry'], ['militia', 'Militia']],
   tankPlant: [['armored-car', 'Armored car'], ['light-tank', 'Light tank'], ['medium-tank', 'Medium tank']],
-  ordnance: [['artillery', 'Artillery'], ['battleship', 'Battleship'], ['destroyer', 'Destroyer'], ['submarine', 'Submarine']],
+  ordnance: [['artillery', 'Artillery']],
+  shipyard: [['battleship', 'Battleship'], ['destroyer', 'Destroyer'], ['submarine', 'Submarine']],
 };
 
 function n(record: CatalogRecord, key: string): number { return Number(record[key] ?? 0); }
@@ -73,6 +77,7 @@ export function createCatalogDossier(
   const title = document.createElement('h2');
   const close = document.createElement('button'); close.type = 'button'; close.className = 'ifg-dossier__close'; close.setAttribute('aria-label', 'Close information'); close.append(createIcon('close'));
   head.append(title, close); const body = document.createElement('div'); body.className = 'ifg-dossier__body'; card.append(head, body); overlay.append(card);
+  bindWindowDrag(card, head);
   const shut = (): void => { overlay.hidden = true; };
   close.onclick = shut; overlay.onclick = (event) => { if (event.target === overlay) shut(); };
   const speedKey = (): string => [speedFor('movement'), speedFor('training'), speedFor('construction'), speedFor('combat'), speedFor('resources')].join('|');

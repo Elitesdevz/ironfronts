@@ -1,4 +1,6 @@
+# Static map data
 
+This directory holds World at War compiler inputs. Europe at War uses its own [map inputs](europe/README.md). [World compiler](../docs/world-generator/README.md)
 
 ## Included
 

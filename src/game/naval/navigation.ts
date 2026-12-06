@@ -47,6 +47,11 @@ export function navalLaunchPoint(world: WorldData, provinceId: number): Point | 
   }
   cache.set(provinceId, found); return found;
 }
+export function shipyardLaunchPoint(world: WorldData, provinceId: number): Point | null {
+  return world.provinces.find((province) => province.id === provinceId)?.urban
+    ? navalLaunchPoint(world, provinceId) : null;
+}
+
 /** Water-only A*. Direct routes stay exact; the coarse grid routes around continents/islands. */
 export function waterRoute(world: WorldData, start: Point, goal: Point): Point[] | null {
   if (!isWater(world, start) || !isWater(world, goal)) return null;
@@ -104,7 +109,7 @@ export function issueFleetMove(ctx: SimContext, army: ArmyStack, x: number, z: n
   if (army.upgrade) return { ok: false, reason: 'Fleet is upgrading.' };
   const route = waterRoute(ctx.world, army, { x, z });
   if (!route) return { ok: false, reason: 'No navigable water route. Fleets cannot cross land.' };
-  army.navalRoute = route; army.order = { path: [], destX: x, destZ: z, intent, target, edgeProgress: 0 };
+  army.navalRoute = route; army.order = { serial: ctx.state.nextOrderId++, path: [], destX: x, destZ: z, intent, target, edgeProgress: 0 };
   army.status = 'atSea'; army.edge = null;
   army.navalTargetArmyId = intent === 'attack' && target?.kind === 'army' ? target.armyId : null;
   if (army.artillery) { army.artillery.targetArmyId = null; army.artillery.manualTarget = false; }

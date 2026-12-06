@@ -1,174 +1,44 @@
-# Ironfronts
+# Ironfronts 1.0
 
-Hey! Ironfronts is an authoritative multiplayer grand-strategy prototype with native WebGPU and Canvas 2D world renderers. It combines a persistent server simulation, account/country-seat flow, fog-filtered real-time replication, directional combat, and a deterministic offline compiler for a 3,303-province world.
+Ironfronts is a persistent multiplayer grand-strategy game. Lead a country in World at War or Europe at War using the WebGPU 3D map or the Canvas 2D operations map.
 
-## What is implemented
+- Move, fight, and coordinate independent armies with group selection, queued orders, and real-time arrival scheduling.
+- Train units and build facilities through separate province queues. Develop military technology, upgrade units, and commission fleets at coastal Shipyards.
+- Trade through the order book and negotiate treaties with players or AI countries. Fog of war limits what each country can see.
 
-- Persistent single-world multiplayer simulation at 10 authoritative ticks per second
-- Account registration/login with SQLite-backed HttpOnly sessions
-- Permanent country selection and short-lived, single-use gameplay tickets
-- Protocol-v7 WebSocket baselines, change-only deltas, resync, delivery-aware events, and revision acknowledgements
-- Graph-based army movement, neutral-territory confirmation, pursuit, splitting, provincial production, and construction
-- Directional close combat with ten-unit frontage, continuous damage, armor-specific damage, retreats, and artillery bombardment
-- Per-country fog-of-war projections and contact markers
-- Terrain, waterways, infrastructure, political overlays, weather, armies, and diagnostics in WebGPU and Canvas 2D
-- Deterministic world compiler with recoverable promotion and generation reports
-- Structured game/auth logs, durable server state, and browser visual/performance tooling
+## Run locally
 
-## Architecture
+Use Node.js 24 and npm. The public client installs with `npm ci`. Running the game services also requires the pinned private EliteAuth package. [Backend install](docs/private-backend-install.md)
 
-The repository is an npm-workspace monorepo:
-
-| Component | Role |
-|---|---|
-| `apps/client` + `src/client`, `src/ui`, `src/renderer*` | Browser login/menu, authoritative replica, HUD, audio, world rendering |
-| `apps/auth-server` | Accounts, sessions, public lobby facade, gameplay-ticket issuance |
-| `apps/game-server` | Country seats, commands, simulation, fog projections, game persistence |
-| `packages/protocol` | Shared v7 gameplay schemas/types and ticket signing |
-| `packages/game-core` + `src/game` | Browser-free authoritative rules and plain game state |
-| `scripts/build`, `scripts/world`, `scripts/infrastructure` | Offline world and model build pipeline |
-| `scripts/assets`, `scripts/importers` | Asset preparation, music import, and source-data importers |
-| `scripts/dev`, `scripts/qa`, `scripts/tools` | Development orchestration, visual checks, and local utilities |
-| `material` | Immutable source geometry/topology/movement/metadata |
-
-Default local ports are client `5173`, auth `3001`, and game `3002`. The browser authenticates with the auth service, claims a country, receives a 30-second game ticket, then connects directly to the authoritative gameplay WebSocket. The game server sends only that country's filtered projection.
-
-Read [Repository architecture](docs/architecture.md) for the complete ownership/data flow.
-
-## Requirements
-
-- Node.js 22+
-- npm
-- A current browser with Canvas 2D. WebGPU enables the 3D terrain and unit models.
-
-The auth server uses Node's built-in SQLite API. The client automatically uses the Canvas 2D operational map when WebGPU is unavailable. To force the fallback, open `/?renderer=canvas2d` after signing in.
-
-## Local setup
-
-Install dependencies:
-
-```sh
-npm install
-```
-
-Review `.env.example`. Vite reads `VITE_*` values from its environment/files; the Node services read `process.env` and need variables exported by your shell/process manager when overriding defaults.
-
-Start the complete local stack from the repository root:
+Copy `.env.example` to `.env` and review the local settings. Once the backend package is attached, run:
 
 ```sh
 npm run dev:all
 ```
 
-This runs the world build/game watcher, auth watcher, and Vite client together. Press Ctrl+C once to stop all three. To run them separately instead:
+The launcher prepares both maps and starts the client on port 5173, auth on 3001, World at War on 3002, and Europe at War on 3003. Open `http://127.0.0.1:5173/login.html` to sign in or register. [Development and QA](docs/development.md)
 
-```sh
-npm run build:world
-npm run game:dev
-npm run auth:dev
-npm run dev
-```
+## Play
 
-Then open:
+- Click an army to select it. Shift-click owned armies to add or remove them.
+- Use Move or Attack, then left-click the map. Shift-click while targeting to queue orders. Right-drag pans the map while an order is armed.
+- Use Delay to wait or synchronize arrival in real time. Open the province's Train or Build workshop to manage its queues.
+- The client falls back to Canvas 2D when WebGPU is unavailable. Use `/?renderer=canvas2d` after signing in to choose it explicitly. [Full controls](docs/client/README.md#controls)
 
-```text
-http://127.0.0.1:5173/login.html
-```
-
-Create an account, choose an unclaimed living country, and begin the operation.
-
-Local defaults use insecure development secrets. When `NODE_ENV=production`, both services refuse to start until `TICKET_SECRET` and `INTERNAL_SERVICE_SECRET` are changed.
-
-## Runtime data
-
-| Path | Contents |
-|---|---|
-| `data/auth.sqlite*` | Accounts, password hashes, browser sessions |
-| `data/game.json` | Authoritative simulation and permanent account-country seats |
-| `public/world` | Generated world package used by client and server |
-| `artifacts` | Road cache and QA reports/screenshots |
-
-These paths are gitignored. Game saves use serialized atomic JSON replacement; auth uses strict SQLite tables in WAL mode. The world compiler promotes through a staging directory and restores the previous package if promotion is interrupted.
-
-Deleting the game save resets the world and country assignments. Deleting auth SQLite resets accounts/sessions. Back up before doing either.
-
-## Main commands
+## Build and verify
 
 | Command | Purpose |
 |---|---|
-| `npm run dev:all` | Start the client, auth server, and game server together |
-| `npm run dev` | Start Vite client |
-| `npm run game:dev` | Watch authoritative game server |
-| `npm run auth:dev` | Watch auth server |
-| `npm run reset:data` | Confirm, then erase all local accounts and game runtime data |
-| `npm run build:world` | Generate `public/world` |
-| `npm run build` | Generate world, check workspaces/root TypeScript, build production client |
-| `npm run check` | Workspace/root checks, script lint, architecture test, full Vitest suite |
-| `npm test` | Generate world and run Vitest |
-| `npm run visual-check` | Playwright renderer captures/report |
-| `npm run performance-check` | Playwright renderer benchmark/report |
+| `npm run build` | Generate both worlds and build the public frontend |
+| `npm run build:frontend` | Build the frontend with existing generated maps |
+| `npm run build:backend` | Check the backend workspaces and root TypeScript with EliteAuth attached |
+| `npm run check` | Run workspace checks, lint, dependency-boundary checks, and Vitest with both maps and the private backend installed |
+| `npx vitest run <test-file>` | Run a focused test without regenerating the maps |
 
-See [Development and QA](docs/development.md) for environment details, focused checks, debug mode, output paths, and the current QA authentication-harness limitation.
+## Handbook
 
-## Controls
-
-| Input | Action |
-|---|---|
-| Left drag | Orbit and tilt |
-| Middle drag | Pan |
-| One-finger drag | Pan |
-| Right click | Issue the selected army's order (never moves the camera) |
-| Wheel / ctrl+wheel / pinch | Cursor-centered zoom |
-| Two-finger trackpad swipe | Pan (auto-detected) |
-| WASD or arrow keys | Pan relative to camera |
-| `=` / `-` (or numpad `+` / `-`) | Zoom in / out |
-| N | Arm a strategic strike (if a warhead is ready), then click an enemy province |
-| Escape | Deselect / cancel the current targeting context |
-
-Move, Attack, Retreat, Split, Stop, and Extract are issued from the army action
-panel and then a map click — there are no per-command keyboard shortcuts. Map
-modes, production/construction, rally points, resources, battle summaries, and
-artillery state are exposed through the HUD.
-
-On deployments with `IRONFRONTS_DEBUG_CONTROLS_ENABLED=true`, an authenticated
-player can open the hidden inspector with Ctrl+D+E. `[`/`]` cycle renderer
-views while it is open. URL parameters and development mode do not grant debug
-access, and there is no visible debug button.
-
-## World pipeline
-
-`npm run build:world` compiles immutable `material/` data into a version-13 static package. The pipeline rasterizes province topology, generates terrain, preserves/drapes movement and visual waterways, compiles direct dirt roads/cities, places props, precomputes normals/navigation/albedo/AO, chunks render data, writes audit reports, and atomically promotes the result.
-
-The game server loads a local copy for province lookup/pathfinding/resources; the browser loads the package URL announced during its handshake. They must be identical.
-
-See [World generator](docs/world-generator/README.md) and [artifact reference](docs/world-generator/artifacts.md).
-
-## Documentation
-
-The full handbook is indexed at [docs/README.md](docs/README.md):
-
-- [Auth server](docs/auth-server/README.md)
-- [Game server](docs/game-server/README.md)
-- [Browser client](docs/client/README.md)
-- [World renderers](docs/client/rendering.md)
-- [World generator](docs/world-generator/README.md)
-- [Development and QA](docs/development.md)
+- [Documentation index](docs/README.md)
+- [Repository architecture](docs/architecture.md)
+- [Game design](docs/game-design/README.md)
 - [Deployment](docs/deployment.md)
-
-Third-party assets and their licenses are listed in [CREDITS.md](CREDITS.md).
-
-## Production notes
-
-The two Node services bind loopback only and expect a reverse proxy. Production needs HTTPS/WSS, exact `CLIENT_ORIGIN`, private internal game routes, high-entropy independent shared secrets, writable auth/game persistence, and an immutable world package/CDN with appropriate CORS.
-
-There is currently one authoritative game process, no horizontal scaling/leader election, offline simulation catch-up on restore, and no supplied container/proxy/service manifests. See [Deployment](docs/deployment.md) before exposing a build.
-
-## Source-of-truth rules
-
-- The game server is the sole gameplay writer.
-- The auth server is the sole credentials/session writer.
-- The client is a filtered replica and presentation layer.
-- The generated world package is immutable runtime input.
-- Shared wire changes start in `packages/protocol`.
-- Domain rules stay browser-free under `src/game` / `packages/game-core`.
-
-These boundaries are documented and partly enforced by architecture tests.
+- [Credits](CREDITS.md)

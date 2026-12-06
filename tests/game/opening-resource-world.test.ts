@@ -27,7 +27,7 @@ describe('compiled campaign opening economies',()=>{
   expect(again.session.state.provinceEconomies).toEqual(migrated);
  },30000);
 
- it.each(['public/world','public/europe'])('seeds every province with one resource and affordable Industry in %s',async directory=>{
+ it.each(['public/world','public/europe'])('seeds every province with one resource and makes opening Industry affordable in cities in %s',async directory=>{
   const {world}=await loadWorld(directory);const rt=new GameRuntime(world);
   const countries=rt.lobby().countries.filter(c=>c.startingCities>=5&&c.alive);
   expect(countries.length).toBeGreaterThan(0);
@@ -48,8 +48,16 @@ describe('compiled campaign opening economies',()=>{
       expect(income[resource], `${country.name} opening ${resource} upkeep`).toBeGreaterThanOrEqual(upkeep[resource]);
     }
     expect(PHYSICAL_RESOURCES.filter(resource => income[resource] > 0)).toHaveLength(produced.size);
-    expect(buildOptions(rt.session, owned[0].id, country.id).find(option => option.id === 'industry'))
-      .toMatchObject({ affordable: true, targetTier: 1 });
+    const city = owned.find(province => province.urban);
+    if (city) {
+      expect(buildOptions(rt.session, city.id, country.id).find(option => option.id === 'industry'),
+        `${country.name} opening industry`).toMatchObject({ affordable: true, targetTier: 1 });
+    }
+    const rural = owned.find(province => !province.urban);
+    if (rural) {
+      expect(buildOptions(rt.session, rural.id, country.id).find(option => option.id === 'industry'))
+        .toMatchObject({ affordable: false, reason: 'Industry can only be built in a city.' });
+    }
   }
  },30000);
 });

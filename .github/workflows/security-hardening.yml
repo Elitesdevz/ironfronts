@@ -1,0 +1,57 @@
+name: Multiplayer security hardening
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/security-hardening.yml"
+      - "apps/auth-server/**"
+      - "apps/game-server/**"
+      - "packages/protocol/**"
+      - "tests/server/**"
+      - "package-lock.json"
+      - "package.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dependency-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=moderate
+      - name: Show safe lockfile remediation when the audit fails
+        if: failure()
+        run: |
+          npm audit fix --package-lock-only --omit=dev --ignore-scripts || true
+          git diff -- package-lock.json
+
+  full-dependency-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Audit development and build dependencies
+        run: npm audit --audit-level=high
+      - name: Show safe dependency remediations for review
+        if: failure()
+        run: |
+          npm audit fix --package-lock-only --ignore-scripts || true
+          git diff -- package-lock.json

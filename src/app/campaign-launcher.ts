@@ -26,7 +26,6 @@ export function createCampaignLauncher(uiStore: UiStore, audio: AudioManager, mu
     const attempt = active;
     active = undefined;
     attempt?.dispose();
-    canvas.style.cursor = '';
     uiStore.patch({
       debugEnabled: false, debugUnlockAvailable: false, paused: false,
       selectedArmy: null, selectedProvince: null, notifications: [], activeSidePanel: null,

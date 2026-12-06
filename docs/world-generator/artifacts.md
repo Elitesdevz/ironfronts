@@ -1,6 +1,6 @@
 # Generated World Package
 
-The compiler writes `public/world/`. `world.json` is the package index; every URL in it is relative to the configured world asset base.
+The compiler writes `public/world/` for World at War and `public/europe/` for Europe at War. `world.json` is the package index; every URL in it is relative to the configured world asset base.
 
 ## Manifest overview
 
@@ -39,7 +39,8 @@ The manifest supplies exact width, height, and format. Do not infer dimensions f
 | `province-owners.u32` | `uint32`, stride 1 | Encoded province index to starting country ID |
 | `province-adjacency.u32` | `uint32`, stride 2 | Encoded province adjacency pairs |
 | `province-label-data.f32` | `float32`, stride 3 | Province center X, center Z, raster area |
-| `province-details.json` | JSON v1 | Center, terrain ID, visual biome, population, coastal flag per province |
+| `province-details.json` | JSON v1 | Center, terrain, biome, population, urban and coastal flags per province |
+| `road-network.json` | JSON sidecar | Canonical road nodes and edges with centerline offsets |
 
 `world.json.provinces` keeps only runtime-critical ID/name/terrain records. Heavier province data is in the sidecar.
 
@@ -51,6 +52,7 @@ The manifest embeds the country catalog with ID, name, deterministic political c
 |---|---|---:|---|
 | `borders.f32` | float32 | 8 | Terrain-following province/coast segments and encoded neighbor IDs |
 | `connections.f32` | float32 | 8 | Logical movement graph lines; marked lazy for client diagnostics, required by server |
+| `road-centerlines.f32` | float32 | 2 | Flat X/Z points for canonical roads used in routing and drawing |
 | `road-vertices.f32` | float32 | 9 | Terrain-draped visible road vertices |
 | `road-indices.u32` | uint32 | 1 | Visible road triangle indices |
 | `hidden-connection-vertices.f32` | float32 | 9 | Floating dotted logical-link vertices |
@@ -95,16 +97,16 @@ Named showcase points include representative urban, mountain, steep/dirt road, h
 
 The client loads almost every presentation field/mesh in parallel after the manifest. `connections.f32` and diagnostic network lines are lazy/optional for renderer features.
 
-The game server locally reads `world.json`, `province-details.json`, `province-owners.u32`, `province-ids.u16`, `surface.rgba8`, `height.f32`, and `connections.f32`. It builds authoritative world lookup/graph data and deterministically derives gameplay resource nodes from surface/height inputs.
+The game server locally reads `world.json`, `province-details.json`, `province-owners.u32`, `province-ids.u16`, `surface.rgba8`, `height.f32`, and `connections.f32`. It also reads adjacency and the canonical road network and centerlines when declared. It builds authoritative world lookup and routing data. Provincial production is assigned by the campaign economy from province metadata and starting ownership.
 
 Because client and server share coordinate/topology assumptions, any schema change must update:
 
-- manifest/type definitions in `src/types.ts`;
+- manifest/type definitions in `src/rendering/types.ts`;
 - generator writers;
-- `src/world-assets.ts` and renderer consumers;
+- `src/rendering/world-assets.ts` and renderer consumers;
 - `apps/game-server/src/world-loader.ts`;
 - compatibility/version handling and these docs.
 
 ## Deployment rule
 
-Deploy the directory atomically and treat it as immutable. The game server's local `WORLD_DIRECTORY` and browser-facing `WORLD_PUBLIC_URL` must refer to identical bytes. Versioned CDN paths are preferable to replacing cached artifacts in place.
+Deploy an immutable package and use the same logical files at the server’s `WORLD_DIRECTORY` and browser’s `WORLD_PUBLIC_URL`. Builds for static hosting can split large files and describe the pieces in `world-chunks.json`. The client reassembles the original bytes before validation. Keep the unchunked generated package for game-server startup. [Deployment](../deployment.md#build-order)

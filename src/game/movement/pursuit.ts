@@ -3,7 +3,7 @@ import type { ArmyStack, MoveOrder } from '../units/army';
 import { computeArmyVisibility } from '../visibility';
 import { edgePositionFrom, nearestNode } from './graph';
 import { movementEdgeAllowed } from './policy';
-import { routeFromArmy, leadingEdgeValid } from './position';
+import { routeFromArmy, leadingEdgeValid, occupiedEdge, canonicalEdgeDistance } from './position';
 import { closestReachablePath } from './pathfind';
 import { combinedGraph, isSeaEdge } from './naval';
 import { movementEdgeTravelCost } from './speed';
@@ -63,7 +63,25 @@ export function revalidateOrder(session: SimContext, army: ArmyStack, order: Mov
     ));
   const pursuitChanged = order.target?.kind === 'army'
     && targetNode >= 0 && order.path[order.path.length - 1] !== targetNode;
+  const enemyEdge = targetVisible && targetArmy ? occupiedEdge(session, targetArmy) : null;
+  if (!nextInvalid && enemyEdge && order.path.length && order.roadDestination?.edgeId === enemyEdge.edgeId) return;
   if (!nextInvalid && !pursuitChanged) return;
+
+  if (enemyEdge && targetArmy && (order.path.length === 0 || !nextInvalid)) {
+    const road = session.graph.edges[enemyEdge.edgeId];
+    if (road) {
+      const goal = { x: targetArmy.x, z: targetArmy.z, edgeId: road.id, from: road.from, to: road.to,
+        distanceAlongEdge: canonicalEdgeDistance(session.graph, enemyEdge), distanceToRoad: 0 };
+      const route = routeToRoadPosition(session, army, session.graph, goal, edgeAllowed)
+        ?? routeToRoadPosition(session, army, merged, goal, edgeAllowed);
+      if (route) {
+        order.path.splice(0, order.path.length, ...route.path.slice(1));
+        Object.assign(order, { destX: goal.x, destZ: goal.z, roadDestination: route.roadDestination });
+        order.edgeProgress = 0;
+        return;
+      }
+    }
+  }
 
   // A route repair must retain the accepted physical destination, not replace
   // its coordinates with an endpoint while keeping the old partial distance.

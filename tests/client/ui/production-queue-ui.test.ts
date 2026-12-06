@@ -1,19 +1,10 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createCatalogPresentation } from '../../../src/app/catalog-presentation';
 import type { RemoteGameSession } from '../../../src/client/remote-session';
+import { BUILDINGS } from '../../../src/game/construction';
+import { unitType } from '../../../src/game/units/unit-catalog';
 
-const root = process.cwd();
-const gameUi = readFileSync(path.join(root, 'src/ui/shell/province-panel.ts'), 'utf8');
-const mainTs = readFileSync(path.join(root, 'src/app/selection-views.ts'), 'utf8');
-
-describe('province production and construction', () => {
-  it('uses dedicated production pictograms and facility icons in the picker', () => {
-    expect(gameUi).toContain("const icon = mode === 'build' ? FACILITY_ICON[option.id] : UNIT_PRODUCTION_ICON[family];");
-    expect(gameUi).toContain("createIcon(icon, 'ifg-province-picker__thumb')");
-  });
-
+describe('province production and construction catalogue', () => {
   it('uses the relevant speed and facility throughput for each queue ETA', () => {
     const session = { speedFor: (track: string) => track === 'training' ? 10 : 2 } as RemoteGameSession;
     const { orderEtaSeconds } = createCatalogPresentation(session);
@@ -22,11 +13,36 @@ describe('province production and construction', () => {
     expect(orderEtaSeconds(order, 'construction')).toBe(18_000);
   });
 
-  it('disables province actions while intent is pending and uses server affordability', () => {
-    expect(gameUi).toContain("selected.commandPending === true || !option.affordable || !option.available");
-    expect(gameUi).toContain("trainCommand.button.disabled = pending || prod.length === 0");
-    expect(gameUi).toContain("buildCommand.button.disabled = pending || buildable.length === 0");
-    expect(mainTs).toContain('session.productionOptions(provinceId)');
-    expect(mainTs).toContain('commandPending: session.pendingForProvince(provinceId)');
+  it('shows the server-supported unit tier and facility time, with missing facilities visible as locked', () => {
+    const session = {
+      catalogs: { units: [unitType('infantry'), unitType('infantry-l2'), unitType('battleship')] },
+      unit: unitType,
+      building: (id: keyof typeof BUILDINGS) => BUILDINGS[id],
+      productionOptions: () => [{ unitTypeId: 'infantry-l2', available: false, affordable: true,
+        workRate: 2, reason: 'Training queue is full.' }],
+      speedFor: () => 10,
+    } as unknown as RemoteGameSession;
+    const [infantry, navy] = createCatalogPresentation(session).trainingCatalogue(10);
+    expect(infantry).toMatchObject({
+      id: 'infantry-l2', name: 'Infantry', category: 'infantry', affordable: true, available: false,
+      reason: 'Training queue is full.', etaSeconds: unitType('infantry-l2').buildWork * 180,
+    });
+    expect(navy).toMatchObject({
+      id: 'battleship', category: 'naval', available: false, reason: expect.stringContaining('Shipyard'),
+    });
+    expect(navy.etaSeconds).toBeUndefined();
+  });
+
+  it('derives building costs and real work time for the exact quoted tier', () => {
+    const session = {
+      buildable: () => [{ id: 'barracks', available: false, affordable: false, targetTier: 2, reason: 'Insufficient resources.' }],
+      state: { provinceActions: { 10: { constructionWorkRate: 2 } } },
+      building: (id: keyof typeof BUILDINGS) => BUILDINGS[id],
+      speedFor: () => 12,
+    } as unknown as RemoteGameSession;
+    expect(createCatalogPresentation(session).constructionCatalogue(10)).toMatchObject([{
+      name: 'Barracks', targetTier: 2, affordable: false, available: false, reason: 'Insufficient resources.',
+      etaSeconds: 1_200, costItems: [{ resource: 'funds', amount: 1100 }, { resource: 'stone', amount: 280 }],
+    }]);
   });
 });

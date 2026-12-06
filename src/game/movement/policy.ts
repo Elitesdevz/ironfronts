@@ -1,6 +1,8 @@
 import type { SimContext } from '../sim-context';
 import type { EdgeAllowed, RoadSegment } from './pathfind';
 import { relationOf } from '../game-state';
+import { hasPassage } from '../diplomacy/treaty-effects';
+import { warDeclarationBlock } from '../diplomacy/war';
 import { edgeIdBetween, edgePolyline } from './graph';
 import { canAiEnterProvince, canAiUseSeaAgainst } from '../ai/invasion-policy';
 import { occupiedEdge, routeLeg } from './position';
@@ -77,8 +79,9 @@ export function movementEdgeAllowed(
   const invasionAllowed = invasionEdgeAllowed(session, countryId, allowSea);
   return (from, to, segment) => invasionAllowed(from, to, segment)
     && countriesOnEdge(session, from, to, segment).every((ownerId) => (
-    ownerId === countryId || relationOf(session.state, countryId, ownerId) === 'allied' || (!friendlyOnly && (
-      relationOf(session.state, countryId, ownerId) === 'war' || prospectiveWars.has(ownerId)
+    hasPassage(session.state, countryId, ownerId) || (!friendlyOnly && (
+      relationOf(session.state, countryId, ownerId) === 'war'
+      || (prospectiveWars.has(ownerId) && !warDeclarationBlock(session.state, countryId, ownerId))
     ))
   ));
 }
@@ -95,7 +98,7 @@ export function warsRequiredForPath(
       i === path.length - 1 ? destination : undefined);
     for (const ownerId of countriesOnEdge(session, leg.from, to, leg.segment)) {
       const relation = relationOf(session.state, countryId, ownerId);
-      if (ownerId !== countryId && relation !== 'war' && relation !== 'allied') {
+      if (relation !== 'war' && !hasPassage(session.state, countryId, ownerId)) {
         required.add(ownerId);
       }
     }

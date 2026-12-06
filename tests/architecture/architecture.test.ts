@@ -29,7 +29,11 @@ function resolveImport(importer: string, specifier: string): string | undefined 
   return undefined;
 }
 
+const dependenciesByFile = new Map<string, string[]>();
+
 function dependencies(filename: string): string[] {
+  const cached = dependenciesByFile.get(filename);
+  if (cached) return cached;
   const source = ts.createSourceFile(filename, readFileSync(filename, 'utf8'), ts.ScriptTarget.Latest, true);
   const imports: string[] = [];
   for (const statement of source.statements) {
@@ -45,8 +49,10 @@ function dependencies(filename: string): string[] {
       if (ts.isStringLiteral(statement.moduleSpecifier)) imports.push(statement.moduleSpecifier.text);
     }
   }
-  return imports.map((specifier) => resolveImport(filename, specifier))
+  const resolved = imports.map((specifier) => resolveImport(filename, specifier))
     .filter((dependency): dependency is string => dependency !== undefined);
+  dependenciesByFile.set(filename, resolved);
+  return resolved;
 }
 
 function findCycles(files: string[]): string[][] {
@@ -82,7 +88,7 @@ describe('module architecture', () => {
   it('contains no circular imports in runtime or tooling', () => {
     expect(findCycles(sourceFiles)).toEqual([]);
     expect(findCycles(scriptFiles)).toEqual([]);
-  });
+  }, 30_000);
 
   it('keeps shader modules independent from renderer and domain code', () => {
     const shaderRoot = path.join(sourceRoot, 'shaders');

@@ -11,10 +11,12 @@
 import type { GameState } from '../game-state';
 import type { LandGraph } from '../movement/graph';
 import type { WorldData } from '../world-data';
+import type { SimulationSpeeds } from './simulation-speeds';
 
 export interface SimContext {
   readonly state: GameState;
   readonly graph: LandGraph;
   readonly world: WorldData;
   readonly wallTimeMs?: number;
+  readonly simulationSpeeds?: SimulationSpeeds;
 }

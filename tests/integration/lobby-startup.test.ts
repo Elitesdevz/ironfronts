@@ -35,7 +35,9 @@ describe('lightweight lobby startup', () => {
 
   it('restores authoritative territorial ownership before the first continued frame', () => {
     const bootstrap = readFileSync(path.join(root, 'src/app/session-presentation.ts'), 'utf8');
-    expect(bootstrap).toContain('renderer.setProvinceOwners(Object.entries(session.state.provinceOwners)');
+    expect(bootstrap).toContain('const provincePatches = createProvinceOwnerPatchCollector();');
+    expect(bootstrap).toMatch(/showProvinceOwners\(observedOwners\);[\s\S]*renderer\.setPlayerCountryByName/);
+    expect(bootstrap).toContain('renderer.setProvinceOwners(changes)');
   });
 
   it('targets retreat on ordinary map ground instead of graph-exit circles', () => {
@@ -46,10 +48,10 @@ describe('lightweight lobby startup', () => {
     expect(main).not.toContain("army.status === 'engaged' && targetingMode === 'retreat'");
   });
 
-  it('syncs authoritative wars into the diplomacy renderer after every replica change', () => {
+  it('syncs authoritative relations and treaties into the diplomacy renderer', () => {
     const main = readFileSync(path.join(root, 'src/app/session-presentation.ts'), 'utf8');
-    expect(main).toContain('renderer.setDiplomaticRelations(session.state.relations)');
-    expect(main).toContain("session.addEventListener('change', syncDiplomaticRelations, attemptListener)");
+    expect(main).toContain('renderer.setDiplomaticRelations(session.state.relations, session.state.diplomacy?.treaties)');
+    expect(main).toContain("session.addEventListener('change', () => syncDiplomaticRelations(), attemptListener)");
     expect(main).toContain("session.addEventListener('war-confirmation'");
   });
 

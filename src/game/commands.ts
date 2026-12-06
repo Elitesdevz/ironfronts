@@ -1,4 +1,8 @@
 import { startArmyUpgrade } from './units/upgrades';
+import { relationOf } from './game-state';
+import { computeArmyVisibility } from './visibility';
+import { isNativeNavy } from './units/army';
+import { unitType } from './units/unit-catalog';
 /** Authoritative gameplay command boundary and ownership gate. */
 
 import { validateRally } from './commands/rally';
@@ -6,6 +10,7 @@ import type { QueuedArmyOrder } from './units/army';
 import { startResearch } from './technology';
 import type { SimContext } from './sim-context';
 import { issueMoveOrder, issueStop } from './units/movement';
+import { scheduleArmyDelays } from './movement/delay';
 import { issueManualRetreat } from './combat';
 import { queueUnit } from './production';
 import { queueBuilding } from './construction';
@@ -16,7 +21,9 @@ import { issueStrike } from './strike';
 import {
   declareWar, endAlliance, proposeDiplomacy, respondDiplomacy, sendDiplomaticMessage,
 } from './diplomacy';
-import { marketTrade, proposeResourceTrade, respondResourceTrade } from './trade';
+import { proposeResourceTrade, respondResourceTrade } from './trade';
+import { cancelMarketOrder, fillMarketOrder, placeMarketOrder } from './economy/market';
+import { proposeTreaty, respondTreaty } from './diplomacy/treaties';
 import type { CommandResult, GameCommand } from './commands/types';
 
 export type {
@@ -25,7 +32,7 @@ export type {
   RetreatArmyCommand, SplitArmyCommand, StopArmyCommand, RenameArmyCommand, SetStanceCommand, DeclareWarCommand,
   EndAllianceCommand, ProposeDiplomacyCommand, RespondDiplomacyCommand,
   SendDiplomaticMessageCommand, StrikeCommand, ResearchCommand,
-  MarketTradeCommand, ProposeResourceTradeCommand, RespondResourceTradeCommand,
+  MarketCommand, ProposeResourceTradeCommand, RespondResourceTradeCommand,
 } from './commands/types';
 
 function controlsArmy(ctx: SimContext, countryId: number, armyId: string): boolean {
@@ -64,12 +71,41 @@ export function applyCommand(ctx: SimContext, command: GameCommand): CommandResu
     let order: QueuedArmyOrder;
     if (command.type === 'moveArmy') order = { kind: 'move', x: command.x, z: command.z };
     else if (command.target.kind === 'army') {
-      if (!ctx.state.armies[command.target.armyId]) return { ok: false, reason: 'Target army no longer exists.' };
+      const target = ctx.state.armies[command.target.armyId];
+      if (!target) return { ok: false, reason: 'No valid hostile force.' };
+      // Prevent an impossible queued attack from silently clearing the rest
+      // of the queue only when it eventually reaches the front.
+      if (target.ownerCountryId === army.ownerCountryId) {
+        return { ok: false, reason: 'That is one of your own forces.' };
+      }
+      const visibility = computeArmyVisibility(ctx.state, ctx.world, army.ownerCountryId).get(target.id);
+      if (!visibility || visibility === 'hidden') return { ok: false, reason: 'No valid hostile force.' };
+      if (relationOf(ctx.state, army.ownerCountryId, target.ownerCountryId) === 'allied') {
+        return { ok: false, reason: 'That is an allied force.' };
+      }
       order = { kind: 'attackArmy', targetArmyId: command.target.armyId };
     } else {
+      if (isNativeNavy(army)) return { ok: false, reason: 'Fleets cannot capture land. Select an enemy force to bombard.' };
+      if (army.units.length && army.units.every((group) => unitType(group.typeId).category === 'artillery')) {
+        return { ok: false, reason: 'Artillery-only armies must select an enemy currently in range.' };
+      }
       const provinceId = command.target.provinceId;
       const province = ctx.world.provinces.find(p => p.id === provinceId);
       if (!province) return { ok: false, reason: 'Unknown province.' };
+      if ((command.target.x === undefined) !== (command.target.z === undefined)) {
+        return { ok: false, reason: 'Attack point is incomplete.' };
+      }
+      if (command.target.x !== undefined && command.target.z !== undefined
+        && ctx.world.provinceAt(command.target.x, command.target.z) !== provinceId) {
+        return { ok: false, reason: 'Attack point does not belong to that province.' };
+      }
+      const ownerId = ctx.state.provinceOwners[provinceId] ?? 0;
+      if (ownerId === army.ownerCountryId) {
+        return { ok: false, reason: 'You already hold that province — move there instead.' };
+      }
+      if (ownerId > 0 && relationOf(ctx.state, army.ownerCountryId, ownerId) === 'allied') {
+        return { ok: false, reason: 'That province belongs to an ally — move there instead.' };
+      }
       order = { kind: 'attackProvince', provinceId: province.id,
         x: command.target.x ?? province.center[0], z: command.target.z ?? province.center[1] };
     }
@@ -100,8 +136,10 @@ function applyImmediateCommand(ctx: SimContext, command: GameCommand): CommandRe
     return { ok: false, reason: 'Not your army.' };
   }
   switch (command.type) {
+    case 'delayArmies':
+      return scheduleArmyDelays(ctx, command.countryId, command.armies, command.schedule);
     case 'upgradeArmy':
-      return startArmyUpgrade(ctx, ctx.state.armies[command.armyId], command.quoteKey);
+      return startArmyUpgrade(ctx, ctx.state.armies[command.armyId], command.quoteKey, command.groups);
     case 'moveArmy':
       return issueMoveOrder(
         ctx, command.armyId, command.x, command.z, 'move',
@@ -168,8 +206,17 @@ function applyImmediateCommand(ctx: SimContext, command: GameCommand): CommandRe
       return endAlliance(ctx.state, command.countryId, command.targetCountryId);
     case 'strike':
       return issueStrike(ctx, command);
-    case 'marketTrade':
-      return marketTrade(ctx.state, command.countryId, command.action, command.resource, command.amount);
+    case 'proposeTreaty':
+      return proposeTreaty(ctx, command.countryId, command.targetCountryId,
+        { name: command.name, articles: command.articles, kind: command.kind, durationDays: command.durationDays }, command.amendId);
+    case 'respondTreaty':
+      return respondTreaty(ctx, command.countryId, command.treatyId, command.action);
+    case 'marketPlaceOrder':
+      return placeMarketOrder(ctx.state, command.countryId, command.side, command.resource, command.amount, command.priceCents);
+    case 'marketFillOrder':
+      return fillMarketOrder(ctx.state, command.countryId, command.orderId, command.amount);
+    case 'marketCancelOrder':
+      return cancelMarketOrder(ctx.state, command.countryId, command.orderId);
     case 'proposeResourceTrade':
       return proposeResourceTrade(ctx.state, command.countryId, command.targetCountryId, command.offer, command.request);
     case 'respondResourceTrade':

@@ -1,6 +1,6 @@
 # World Generator
 
-The world generator is a deterministic offline compiler. It transforms the immutable source dataset in `material/` plus source textures into the versioned static package in `public/world/`. That package is consumed independently by the WebGPU client and authoritative game server.
+The world generator is a deterministic offline compiler. It transforms the immutable source dataset in `material/` plus source textures into the versioned static package in `public/world/` or `public/europe/`. The campaign server and both browser renderers consume the package.
 
 The generator does not run inside either service and does not mutate `material/`.
 
@@ -8,23 +8,24 @@ The generator does not run inside either service and does not mutate `material/`
 
 ```sh
 npm run build:world
+npm run build:europe
 ```
 
 Current fixed configuration in `scripts/world/config.mjs`:
 
 | Setting | Value |
 |---|---:|
-| World size | 13,562 × 7,000 world units |
+| World at War | 13,562 × 7,000 world units, 3,303 provinces, horizontal wrapping |
+| Europe at War | 5,935 × 3,950 world units, 634 provinces, bounded map |
 | Province/navigation raster width | 4,096 |
 | Province/navigation raster height | proportional to world aspect |
 | Terrain-field width | 2,048 |
 | Terrain-field height | proportional to world aspect |
 | Deterministic seed | `0x49f2a631` |
-| Expected provinces | 3,303 |
 | Manifest version | 13 |
 | Generation report version | `world-generation-v13` |
 
-`public/world`, `artifacts`, and `data` are ignored outputs. Production builds invoke world generation before workspace/client compilation.
+`public/world`, `public/europe`, `artifacts`, and `data` are ignored outputs. The public production build generates both maps before frontend compilation.
 
 ## Inputs
 
@@ -38,7 +39,7 @@ The compiler reads selected JSON/source assets below `material/`:
 - explicit terrain marker positions;
 - map ID/version metadata.
 
-The source dataset uses game coordinates with origin at top-left, positive X right, and positive Y/down—not geographic longitude/latitude. World X wraps.
+The source dataset uses game coordinates with origin at top-left, positive X right, and positive Y down. World at War wraps horizontally.
 
 Terrain albedo baking also reads source material textures from `public/textures`.
 
@@ -48,7 +49,7 @@ Terrain albedo baking also reads source material textures from `public/textures`
 
 ### 1. Source validation and province rasterization
 
-The compiler loads source files in parallel, requires exactly 3,303 geometry and metadata provinces, rasterizes every polygon component to the high-resolution province-ID field, and calculates per-province area. Province IDs use `0` for water/void and encode land province `id + 1`.
+The compiler loads source files in parallel, validates the campaign’s geometry and metadata province counts, rasterizes every polygon component to the high-resolution province-ID field, and calculates per-province area. Province IDs use `0` for water/void and encode land province `id + 1`.
 
 Initial ownership, label data, adjacency, and a deterministic political palette are constructed. Every province must have a nonzero initial owner.
 
@@ -98,7 +99,7 @@ The generator computes:
 
 ### 8. Manifest/report and promotion
 
-All artifacts are written to `public/.world-staging-<pid>`. Before replacing the live package, the compiler verifies nonempty core files and a 3,303-province manifest.
+The generator writes staging artifacts under `public/.world-staging-<pid>` or `public/.europe-staging-<pid>`. It validates required nonempty files and the selected campaign’s manifest count before promotion.
 
 Promotion is recoverable:
 
@@ -108,7 +109,7 @@ Promotion is recoverable:
 4. Restore the previous package if promotion fails before a new final exists.
 5. Remove the backup after success.
 
-At startup, the generator also restores `.world-previous` if an earlier interrupted promotion left no final directory. It refuses to manage paths outside `public/`.
+Europe uses the same promotion process with the `.europe-previous` backup. The generator restores an interrupted promotion’s previous package if the final directory is missing.
 
 ## Module layout
 
@@ -144,6 +145,6 @@ After generation:
 - use inspector debug views for province IDs, slope, river corridors, road footprint, and navigation channels;
 - use `npm run performance-check` after geometry/count/material changes.
 
-The game server hashes raw `world.json` bytes for save/client compatibility. Sidecar/binary files are not individually included in that hash, so never mix artifacts from different generator runs under one manifest.
+Game servers hash the manifest and identified gameplay files, including canonical road data when present. Keep the package together when deploying or rolling back. [Artifact identity](artifacts.md#consumer-behavior)
 
 See [Generated artifacts](artifacts.md) for the package contract.

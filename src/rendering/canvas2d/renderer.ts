@@ -120,7 +120,7 @@ export class CanvasMapRenderer {
     return this.units.pick(this.mapView(), clientX - rect.left, clientY - rect.top, elapsed);
   }
 
-  render(frame: CanvasFrame, environment: EnvironmentController, labels?: CountryLabelLayer): RenderWorkload {
+  render(frame: CanvasFrame, environment: EnvironmentController, labels?: CountryLabelLayer, fog?: HTMLCanvasElement): RenderWorkload {
     const view = this.mapView();
     const scaleX = this.canvas.width / view.width, scaleY = this.canvas.height / view.height;
     const baseKey = [
@@ -139,6 +139,15 @@ export class CanvasMapRenderer {
     // doesn't force a full terrain copy into a Canvas 2D context every frame.
     ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
     ctx.clearRect(0, 0, view.width, view.height);
+    if (!frame.debugView && fog) {
+      const { width, height } = this.manifest.world;
+      for (const offset of view.copies) {
+        ctx.save();
+        view.apply(ctx, offset);
+        ctx.drawImage(fog, 0, 0, width, height);
+        ctx.restore();
+      }
+    }
     if (!frame.debugView) this.drawWeather(ctx, view, environment, frame);
     if (frame.borders || frame.countryOverlay && frame.layers.countryBorders) {
       this.geography.drawHighlights(ctx, view, frame.hovered, frame.selected);

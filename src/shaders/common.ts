@@ -1,4 +1,4 @@
-import { WORLD_FOG_END_RATIO, WORLD_FOG_START_RATIO } from '../rendering/world-fog';
+import { CAMPAIGN_FOG_TINT, WORLD_FOG_END_RATIO, WORLD_FOG_START_RATIO } from '../rendering/world-fog';
 
 export const commonWgsl = /* wgsl */ `
 struct Uniforms {
@@ -29,6 +29,7 @@ struct Uniforms {
 @group(0) @binding(11) var diplomacyColorTexture: texture_2d<f32>;
 @group(0) @binding(12) var<storage, read> visibleTerrainChunks: array<u32>;
 @group(0) @binding(13) var terrainAlbedoTexture: texture_2d<f32>;
+@group(0) @binding(18) var campaignFogTexture: texture_2d<f32>;
 /** One texel per encoded province id: food, stone, metal, oil potential. */
 fn europeEdgeFog(worldXZ: vec2f) -> f32 {
   if (uniforms.sky.w <= 0.0) { return 0.0; }
@@ -39,6 +40,16 @@ fn europeEdgeFog(worldXZ: vec2f) -> f32 {
 
 fn wrappedUv(uv: vec2f) -> vec2f {
   return vec2f(fract(uv.x + 1.0), clamp(uv.y, 0.0, 0.999999));
+}
+
+fn applyCampaignFog(color: vec3f, worldXZ: vec2f) -> vec3f {
+  if (uniforms.map.w > 0.0) { return color; }
+  let uv = worldXZ / uniforms.map.xy;
+  let inset = vec2f(0.5) / vec2f(textureDimensions(campaignFogTexture));
+  let clamped = clamp(uv, inset, vec2f(1.0) - inset);
+  let fogUv = vec2f(select(fract(uv.x), clamped.x, uniforms.sky.w > 0.0), clamped.y);
+  let fog = textureSampleLevel(campaignFogTexture, materialSampler, fogUv, 0.0).a;
+  return mix(color, vec3f(${CAMPAIGN_FOG_TINT.map(channel => channel / 255).join(', ')}), fog);
 }
 
 fn heightAt(uvInput: vec2f) -> f32 {

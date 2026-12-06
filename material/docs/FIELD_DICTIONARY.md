@@ -1,4 +1,6 @@
-# Field dictionary
+# Static World at War field dictionary
+
+These names describe the compiler input format. The live province and gameplay fields are documented in the [world package](../../docs/world-generator/artifacts.md) and [gameplay protocol](../../docs/game-server/protocol.md).
 
 ## Static map top-level fields
 

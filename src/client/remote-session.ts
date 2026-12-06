@@ -1,17 +1,31 @@
 import type {
   CommandPayload, PlayerProjection, PresentationCatalogs, ProjectedArmy, QueuedArmyOrder,
-  ProvinceQueueKind,
+  MarketCommandPayload, ProvinceQueueKind, TreatyCommandPayload,
 } from '@ironfronts/protocol';
 import { GameConnection } from './game-connection';
 import type { GameClockReading } from './game-clock';
 import type { TechnologyBranch } from '../game/technology-branches';
+import type { BuildingId } from '../game/building-ids';
+import type { MarketResource } from '../game/economy/market-rules';
 
-type BuildingId = 'barracks' | 'tankPlant' | 'ordnance' | 'missileSite' | 'industry';
 type PhysicalResource = 'food' | 'stone' | 'metal' | 'oil';
 type ArmyStance = 'attack' | 'attack-defend' | 'defend' | 'defend-retreat' | 'retreat';
-export type MarketResource = 'manpower' | 'food' | 'stone' | 'metal' | 'oil';
 export type ResourceKey = 'funds' | MarketResource;
-export interface TradeLeg { resource: ResourceKey; amount: number; }
+
+export type GroupArmyCommand = Extract<CommandPayload, {
+  type: 'moveArmy' | 'attackArmy' | 'stopArmy' | 'setStance' | 'upgradeArmy';
+}>;
+
+interface GroupCommandContext {
+  confirmWar(countryIds: readonly number[]): Promise<boolean>;
+}
+
+export function armyMapOrderCommand(armyId: string, order: QueuedArmyOrder, enqueue: boolean): GroupArmyCommand {
+  if (order.kind === 'move') return { type: 'moveArmy', armyId, x: order.x, z: order.z, enqueue };
+  return { type: 'attackArmy', armyId, enqueue, target: order.kind === 'attackArmy'
+    ? { kind: 'army', armyId: order.targetArmyId }
+    : { kind: 'province', provinceId: order.provinceId, x: order.x, z: order.z } };
+}
 
 function isConnectionFailure(reason: string): boolean {
   return /connection (?:unavailable|lost|closed)|command outcome unknown/i.test(reason);
@@ -22,6 +36,7 @@ interface OwnCountry {
   id: number; name: string; color: string; controller: string;
   stockpile: Stockpile; income: Stockpile; industryCapacity: number;
   stockpileCap?: Stockpile;
+  marketReserved?: Stockpile;
   upkeep?: Stockpile; netIncome?: Stockpile;
   coverage?: Record<PhysicalResource | 'funds', number>;
   reserveHours?: Record<PhysicalResource | 'funds', number | null>;
@@ -168,21 +183,36 @@ export class RemoteGameSession extends EventTarget {
     this.dispatchEvent(new Event('change'));
   }
 
+  private groupRebuildPending = false;
+
+  private rebuildAfterCommand(group?: GroupCommandContext): void {
+    if (!group) {
+      this.rebuild();
+    } else if (!this.groupRebuildPending) {
+      this.groupRebuildPending = true;
+      queueMicrotask(() => {
+        this.groupRebuildPending = false;
+        this.rebuild();
+      });
+    }
+  }
+
   private send(
     command: CommandPayload, onAccepted?: (armyId?: string) => void, onRejected?: (reason: string) => void,
+    group?: GroupCommandContext,
   ): { ok: boolean; reason?: string } {
     let id = '';
     id = this.connection.command(command, (ok, reason, requiredWarCountryIds, appliedRevision, armyId) => {
       if (ok) {
         const pending = this.pendingCommands.get(id);
         if (pending) pending.appliedRevision = appliedRevision ?? this.connection.revision;
-        this.rebuild();
+        this.rebuildAfterCommand(group);
         // Server has accepted the order (after any war confirmation) but combat
         // has not started — the right moment to acknowledge the click.
         onAccepted?.(armyId);
       } else if (requiredWarCountryIds?.length) {
         this.pendingCommands.delete(id);
-        this.rebuild();
+        this.rebuildAfterCommand(group);
         let answered = false;
         const respond = (confirmed: boolean): void => {
           if (answered) return;
@@ -194,25 +224,61 @@ export class RemoteGameSession extends EventTarget {
           const confirmedCommand = {
             ...command, confirmedWarCountryIds: [...new Set([...('confirmedWarCountryIds' in command ? command.confirmedWarCountryIds ?? [] : []), ...requiredWarCountryIds])],
           } as CommandPayload;
-          if (onRejected) this.send(confirmedCommand, onAccepted, onRejected);
+          if (group) this.send(confirmedCommand, onAccepted, onRejected, group);
+          else if (onRejected) this.send(confirmedCommand, onAccepted, onRejected);
           else this.send(confirmedCommand, onAccepted);
         };
-        this.dispatchEvent(new CustomEvent('war-confirmation', {
+        if (group) void group.confirmWar(requiredWarCountryIds).then(respond);
+        else this.dispatchEvent(new CustomEvent('war-confirmation', {
           detail: { countryIds: [...requiredWarCountryIds], respond },
         }));
       } else {
         this.pendingCommands.delete(id);
-        this.rebuild();
+        this.rebuildAfterCommand(group);
         const failure = reason ?? 'Command failed.';
         onRejected?.(failure);
         // Connection status is surfaced once per outage by the lifecycle UI;
         // do not turn every click while reconnecting into another warning.
-        if (!isConnectionFailure(failure)) this.commandFailed(failure);
+        if (!group && !isConnectionFailure(failure)) this.commandFailed(failure);
       }
     });
     this.pendingCommands.set(id, { command });
-    this.rebuild();
+    this.rebuildAfterCommand(group);
     return { ok: true };
+  }
+
+  /** One batch of individual commands with shared, cancellable declarations. */
+  submitArmyCommands(commands: readonly GroupArmyCommand[], signal: AbortSignal) {
+    const decisions = new Map<number, Promise<boolean>>();
+    let prompt = Promise.resolve(false);
+    const group: GroupCommandContext = {
+      confirmWar: async countryIds => {
+        const missing = [...new Set(countryIds)].filter(id => !decisions.has(id));
+        if (missing.length) {
+          prompt = prompt.then(() => {
+            if (signal.aborted || !this.fresh) return false;
+            const atWar = missing.every(id => {
+              const from = Math.min(this.playerCountryId, id), to = Math.max(this.playerCountryId, id);
+              return this.state.relations[`${from}:${to}`] === 'war';
+            });
+            if (atWar) return true;
+            return new Promise<boolean>(respond => this.dispatchEvent(new CustomEvent('war-confirmation', {
+              detail: { countryIds: missing, respond, signal },
+            })));
+          });
+          for (const id of missing) decisions.set(id, prompt);
+        }
+        const agreed = await Promise.all(countryIds.map(id => decisions.get(id)));
+        return !signal.aborted && this.fresh && agreed.every(value => value === true);
+      },
+    };
+    return Promise.all(commands.map(command => new Promise<{ ok: boolean; reason?: string }>(resolve => {
+      if (signal.aborted || !this.fresh || !this.ownsArmy(command.armyId)) {
+        resolve({ ok: false, reason: 'Army is no longer available for this order.' });
+        return;
+      }
+      this.send(command, () => resolve({ ok: true }), reason => resolve({ ok: false, reason }), group);
+    })));
   }
 
   /**
@@ -240,38 +306,16 @@ export class RemoteGameSession extends EventTarget {
     }, onResult);
   }
 
-  proposeDiplomacy(
-    targetCountryId: number, proposal: 'alliance' | 'peace', onResult?: (ok: boolean) => void,
-  ) {
-    return this.sendDiplomacyCommand({
-      type: 'proposeDiplomacy', targetCountryId, proposal,
-    }, onResult);
+  submitMarketOrder(command: MarketCommandPayload): Promise<{ ok: boolean; reason?: string }> {
+    return new Promise((resolve) => this.connection.command(command, (ok, reason) => resolve({ ok, reason })));
   }
 
-  respondDiplomacy(proposalId: string, accept: boolean, onResult?: (ok: boolean) => void) {
-    return this.sendDiplomacyCommand({
-      type: 'respondDiplomacy', proposalId, accept,
-    }, onResult);
+  submitTreaty(command: TreatyCommandPayload): Promise<{ ok: boolean; reason?: string }> {
+    return new Promise((resolve) => this.connection.command(command, (ok, reason) => resolve({ ok, reason })));
   }
 
-  declareWar(targetCountryId: number, onResult?: (ok: boolean) => void) {
+  declareWar(targetCountryId: number, onResult?: (ok: boolean) => void): { ok: true } {
     return this.sendDiplomacyCommand({ type: 'declareWar', targetCountryId }, onResult);
-  }
-
-  endAlliance(targetCountryId: number, onResult?: (ok: boolean) => void) {
-    return this.sendDiplomacyCommand({ type: 'endAlliance', targetCountryId }, onResult);
-  }
-
-  marketTrade(
-    action: 'buy' | 'sell', resource: MarketResource, amount: number, onResult?: (ok: boolean) => void,
-  ) {
-    return this.sendDiplomacyCommand({ type: 'marketTrade', action, resource, amount }, onResult);
-  }
-
-  proposeResourceTrade(
-    targetCountryId: number, offer: TradeLeg, request: TradeLeg, onResult?: (ok: boolean) => void,
-  ) {
-    return this.sendDiplomacyCommand({ type: 'proposeResourceTrade', targetCountryId, offer, request }, onResult);
   }
 
   respondResourceTrade(proposalId: string, accept: boolean, onResult?: (ok: boolean) => void) {
@@ -296,11 +340,7 @@ export class RemoteGameSession extends EventTarget {
 
   queueArmyOrder(armyId: string, order: QueuedArmyOrder) {
     if (!this.connection.authoritativeOrderQueues) return {ok:false,reason:'Reconnect to the updated server before queuing orders.'};
-    return order.kind === 'move'
-      ? this.send({type:'moveArmy', armyId, x:order.x, z:order.z, enqueue:true})
-      : this.send({type:'attackArmy', armyId, enqueue:true, target: order.kind === 'attackArmy'
-        ? {kind:'army',armyId:order.targetArmyId}
-        : {kind:'province',provinceId:order.provinceId,x:order.x,z:order.z}});
+    return this.send(armyMapOrderCommand(armyId, order, true));
   }
 
   orderMove(
@@ -350,8 +390,17 @@ export class RemoteGameSession extends EventTarget {
         : { kind: 'province' as const, provinceId: order.provinceId, x: order.x, z: order.z } };
     return this.send({ ...split, ...target }, onAccepted);
   }
-  orderUpgrade(armyId: string, quoteKey: string) { return this.send({ type: 'upgradeArmy', armyId, quoteKey }); }
+  orderUpgrade(armyId: string, quoteKey: string, groups: Array<{ typeId: string; count: number }>) {
+    return this.send({ type: 'upgradeArmy', armyId, quoteKey, groups });
+  }
   orderStop(armyId: string): boolean { this.send({ type: 'stopArmy', armyId }); return true; }
+  orderArmyDelay(armies: readonly import('../game/movement/delay-schedule').DelayArmyOrder[],
+    schedule: import('../game/movement/delay-schedule').DelaySchedule,
+  ): Promise<{ ok: boolean; reason?: string }> {
+    return new Promise(resolve => this.connection.command(
+      { type: 'delayArmies', armies: [...armies], schedule }, (ok, reason) => resolve({ ok, reason }),
+    ));
+  }
   renameArmy(armyId: string, name: string): void { this.send({ type: 'renameArmy', armyId, name }); }
   orderStance(armyId: string, stance: ArmyStance): boolean {
     this.send({ type: 'setStance', armyId, stance });
@@ -368,12 +417,6 @@ export class RemoteGameSession extends EventTarget {
   }
   research(branch: TechnologyBranch, onAccepted?: () => void) {
     return this.send({ type: 'research', branch }, onAccepted);
-  }
-  setRally(provinceId: number, x: number, z: number, onAccepted?: () => void) {
-    return this.send({ type: 'setRally', provinceId, target: { x, z } }, onAccepted);
-  }
-  clearRally(provinceId: number, onAccepted?: () => void) {
-    return this.send({ type: 'setRally', provinceId, target: null }, onAccepted);
   }
   rallyPoint(provinceId: number): { x: number; z: number; route?: Array<{ x: number; z: number }> } | null {
     return this.state.rallyPoints[provinceId] ?? null;

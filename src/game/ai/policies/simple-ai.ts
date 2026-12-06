@@ -48,6 +48,6 @@ export function stepAi(
       }
       strategicStrike(session, memory, situation);
     }
-    negotiate(session, memory, situation);
+    negotiate(session, situation);
   }
 }

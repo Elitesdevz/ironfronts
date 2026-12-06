@@ -1,8 +1,10 @@
 # Auth Server
 
-The auth server is a loopback-bound Node.js HTTP service. It owns credentials and browser sessions, presents the public lobby API, coordinates permanent country claims with the game server, and issues short-lived gameplay tickets. It does not run simulation or store country assignments itself.
+The auth server is a loopback-bound Node.js HTTP service. It owns credentials and browser sessions, presents the public lobby API, coordinates permanent country claims with both campaign servers, and issues short-lived gameplay tickets. It does not run simulation or store country assignments itself.
 
 ## Start and configuration
+
+Install and attach the pinned EliteAuth package first. [Private backend install](../private-backend-install.md)
 
 ```sh
 npm run auth:dev
@@ -14,11 +16,14 @@ npm run auth:dev
 | `CLIENT_ORIGIN` | `http://127.0.0.1:5173` | Exact allowed browser origin for CORS and unsafe methods. |
 | `GAME_INTERNAL_URL` | `http://127.0.0.1:3002` | Private game-server HTTP base URL. |
 | `GAME_PUBLIC_WS_URL` | `ws://127.0.0.1:3002/v2/game` | Browser-visible gameplay WebSocket URL returned by connect. |
+| `EUROPE_INTERNAL_URL` | `http://127.0.0.1:3003` | Private Europe at War HTTP base URL. |
+| `EUROPE_PUBLIC_WS_URL` | `ws://127.0.0.1:3003/v2/game` | Public Europe at War gameplay URL. |
 | `SESSION_TTL_SECONDS` | `86400` | Positive browser-session lifetime in seconds. |
-| `AUTH_DATABASE_PATH` | `${DATA_DIRECTORY}/auth.sqlite` | SQLite path, resolved from the process working directory. |
+| `AUTH_DATABASE_PATH` | `${DATA_DIRECTORY}/auth.sqlite` | Legacy SQLite path. The live EliteAuth database appends `.eliteauth`. |
 | `DATA_DIRECTORY` | `data` | Shared default persistence directory. |
 | `TICKET_SECRET` | insecure local fallback | HMAC ticket secret shared with the game server. Must be changed in production. |
 | `INTERNAL_SERVICE_SECRET` | insecure local fallback | Bearer secret shared with the game server. Must be changed in production. |
+| `IRONFRONTS_ADMIN_PASSWORD` | Unset | Optional password used to provision the reserved admin account. |
 | `NODE_ENV` | unset | `production` enables secure cookies and rejects fallback secrets. |
 
 The database directory is created before opening SQLite. Start from the repository root or use an absolute database path.
@@ -33,7 +38,7 @@ The cookie is named `ironfronts_session` and has:
 - `Max-Age=<SESSION_TTL_SECONDS>`
 - `Secure` only when `NODE_ENV=production`
 
-The random 32-byte session token is returned only in the cookie. SQLite stores its SHA-256 hash, account ID, creation epoch, and expiry epoch. Logout deletes the hashed token and expires the cookie. Expired sessions are removed when read and by the minute cleanup timer.
+The session token is returned in the cookie. EliteAuth owns session verification, fixed expiration, logout revocation, and periodic cleanup. Logout expires the cookie and revokes live gameplay sessions through the game server’s session check.
 
 The browser client must use `credentials: include`; the included client API does so for every request.
 
@@ -41,7 +46,7 @@ The browser client must use `credentials: include`; the included client API does
 
 Usernames are trimmed and normalized with `toLocaleLowerCase('en-US')`. Accepted display usernames contain 3–32 Unicode letters/numbers plus underscore, space, period, or hyphen. Normalized usernames are unique.
 
-Passwords contain 8–256 characters. Each account receives a random 16-byte salt and a 64-byte Node `scrypt` hash. Authentication uses a timing-safe comparison. Unknown-account authentication still performs a dummy scrypt operation to reduce username timing leakage.
+Passwords contain 8–256 characters and are verified by the pinned EliteAuth package. Public registration reserves `admin` and `pablo`. A configured admin password provisions `admin`. Changing it preserves the account and seats while revoking existing sessions.
 
 SQLite uses strict tables, foreign keys, a five-second busy timeout, WAL journaling, and `synchronous = FULL` for file-backed databases. Deleting an account cascades to sessions, though no account-deletion endpoint currently exists.
 
@@ -107,15 +112,20 @@ Authenticated:
 {
   "authenticated": true,
   "account": { "id": "...", "username": "Commander" },
-  "assignment": { "gameId": "world-at-war-2", "countryId": 44 }
+  "assignment": { "gameId": "world-at-war-2", "countryId": 44 },
+  "profile": { "level": 1, "xp": 0, "xpIntoLevel": 0, "xpForNextLevel": 100, "achievements": [] }
 }
 ```
 
-`assignment` is `null` before the account claims a country. The auth server asks the game server on every authenticated session response; it does not cache assignments.
+`assignment` is the first available assigned seat in World at War, then Europe at War. It can be `null`. The client fetches the selected campaign’s lobby for its specific seat.
+
+### `GET /v1/profile`
+
+Returns the authenticated account’s commander profile.
 
 ### `GET /v2/game`
 
-Requires an authenticated browser session. Proxies the current game lobby, including playable countries, alive/claimed state, and the caller's permanent assignment.
+Requires an authenticated browser session. The lobby includes playable countries, alive/claimed state, and the caller’s seat. This route, Join, and Connect accept `?gameId=world-at-war-2` or `?gameId=europe-at-war-1`. Omit it to use World at War.
 
 ### `POST /v2/game/join`
 
@@ -125,7 +135,7 @@ Requires authentication. Body:
 { "countryId": 44 }
 ```
 
-The auth server forwards `{ accountId, countryId }` to the game server. Success returns:
+The auth server forwards `{ accountId, countryId, username }` to the game server. Success returns:
 
 ```json
 { "assignment": { "gameId": "world-at-war-2", "countryId": 44 } }
@@ -141,11 +151,11 @@ Requires authentication and an existing assignment. The body may be `{}`. Succes
 {
   "ticket": "<signed single-use token>",
   "websocketUrl": "ws://127.0.0.1:3002/v2/game",
-  "protocolVersion": 7
+  "protocolVersion": 10
 }
 ```
 
-The ticket expires 30 seconds after issue and includes a random nonce, account ID, game/country assignment, `game-server` audience, and protocol version. It is signed with HMAC-SHA256. The game server validates the seat and consumes the nonce; the auth server never sends its session cookie to the game server.
+The opaque, signed ticket expires after 30 seconds and is scoped to the campaign ID. It carries an account/session reference, the assigned country, debug entitlement, and a single-use nonce. The game server validates the seat and checks the live auth session through the private authority endpoint. [Gameplay protocol](../game-server/protocol.md)
 
 ## Game-server dependency
 
@@ -155,13 +165,13 @@ Internal calls add JSON content type and:
 Authorization: Bearer <INTERNAL_SERVICE_SECRET>
 ```
 
-They use a five-second timeout. The game server should be running before players request sessions/lobbies; an unavailable game server makes assignment-dependent auth responses fail.
+Lobby and seat calls have a five-second timeout. The reverse dependency is the private `/internal/eliteauth/game-session` endpoint on auth, used by the game servers to verify ticket admission and active sessions.
 
 ## Persistence and backup
 
-Back up the SQLite database and its WAL state consistently. The simplest safe procedure is to stop the auth service and copy `auth.sqlite` plus any adjacent `-wal`/`-shm` files, or use SQLite's online backup facilities. Copying only the main database during active WAL writes is not a complete backup strategy.
+Back up the SQLite database and its WAL state consistently. The simplest safe procedure is to stop the auth service and copy the live `auth.sqlite.eliteauth` plus any adjacent `-wal`/`-shm` files, or use SQLite's online backup facilities. Copying only the main database during active WAL writes is not a complete backup strategy.
 
-Country seats are not in this database. A full player recovery/reset must consider both the auth database and the game server snapshot.
+A full recovery requires the live auth database and both campaign saves. The unsuffixed database is the read-only migration source. [Migration and rollback](../eliteauth-local.md)
 
 ## Operations and security
 
@@ -169,7 +179,7 @@ Country seats are not in this database. A full player recovery/reset must consid
 - Terminate HTTPS at the proxy in production so Secure cookies can be used.
 - Use independent high-entropy ticket and internal-service secrets.
 - Keep `CLIENT_ORIGIN` exact, including scheme and port.
-- Do not expose the game server's `/internal/v2/*` routes through the public proxy.
+- Keep both `/internal/v2/*` and `/internal/eliteauth/game-session` private.
 - Treat structured logs as operational metadata; current events include `listening`, `registered`, `logged_in`, `request_failed`, and `shutdown`.
 - `SIGINT`/`SIGTERM` stop cleanup, close the HTTP server, close SQLite, and exit. A five-second hard timeout exits with failure.
 

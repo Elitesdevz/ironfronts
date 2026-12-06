@@ -1,5 +1,5 @@
 import {
-  navalLaunchPoint, GameSession, UNIT_TYPES, BUILDINGS, nearestNode, unitType,
+  navalLaunchPoint, shipyardLaunchPoint, GameSession, UNIT_TYPES, BUILDINGS, nearestNode, unitType,
   setWeatherMode, updateRealWeather, fitsStockpile,
   type GameCommand, type GameState, type WorldData,
 } from '@ironfronts/game-core';
@@ -40,7 +40,9 @@ export class GameRuntime {
     }
   }
 
-  tick(hours: number): void { this.session.tick(hours); }
+  tick(hours: number, movementWallInterval?: import('../../../src/game/movement/delay').MovementWallInterval): void {
+    this.session.tick(hours, { movementWallInterval });
+  }
 
   lobby(accountId?: string): GameLobby {
     const cityCounts = new Map<number, number>();
@@ -167,6 +169,9 @@ export class GameRuntime {
     const definition = BUILDINGS[buildingId];
     if (!definition || !Number.isInteger(level) || level < 1 || level > definition.tiers.length) {
       return { ok: false, message: 'Invalid building or level.' };
+    }
+    if (buildingId === 'shipyard' && !shipyardLaunchPoint(this.world, provinceId)) {
+      return { ok: false, message: 'Shipyards require a city with navigable sea access.' };
     }
     const buildings = this.session.state.provinceBuildings[provinceId] ??= {
       barracks: 0, tankPlant: 0, ordnance: 0, missileSite: 0,

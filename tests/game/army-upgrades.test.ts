@@ -7,7 +7,7 @@ import { initialTechnologyLevels } from '../../src/game/technology';
 import { parseGameState } from '../../src/game/state-schema';
 import { UNIT_TYPES, unitType } from '../../src/game/units/unit-catalog';
 import { projectFor } from '../../apps/game-server/src/projection';
-import { serverMessageSchema } from '../../packages/protocol/src/index';
+import { commandPayloadSchema, serverMessageSchema } from '../../packages/protocol/src/index';
 
 function setup() {
   const ctx = fixture();
@@ -18,6 +18,35 @@ function setup() {
 }
 
 describe('whole-army timed upgrades', () => {
+  it('prices a partial refit, validates the requested counts, and keeps both troop levels after a reload', () => {
+    const c = setup();
+    const army = c.state.armies.a;
+    army.units[0].hp = 150;
+    army.units[0].experience = 4;
+    const from = unitType('infantry'), to = unitType('infantry-l3');
+    const funds = Math.ceil(to.buildCost.funds! - from.buildCost.funds!);
+    c.state.countries[1].stockpile.funds = funds;
+    const quote = armyUpgradeQuote(c, army);
+    expect(quote.canStart).toBe(true);
+    const command = { type: 'upgradeArmy', armyId: army.id, quoteKey: quote.key } as const;
+    for (const counts of [[2], [3], [1, 1]]) {
+      const groups = counts.map(count => ({ typeId: 'infantry', count }));
+      expect(applyCommand(c, { ...command, countryId: 1, groups }).ok).toBe(false);
+    }
+    expect(c.state.countries[1].stockpile.funds).toBe(funds);
+    const groups = [{ typeId: 'infantry', count: 1 }];
+    expect(commandPayloadSchema.parse({ ...command, groups })).toMatchObject({ groups });
+    expect(applyCommand(c, { ...command, countryId: 1, groups }).ok).toBe(true);
+    expect(c.state.countries[1].stockpile.funds).toBe(0);
+    Object.assign(c.state, parseGameState(c.state));
+    stepArmyUpgrades(c, quote.totalHours);
+    const units = c.state.armies.a.units;
+    expect(units).toMatchObject([
+      { typeId: 'infantry', count: 1, hp: 75, experience: 4 },
+      { typeId: 'infantry-l3', count: 1, hp: to.maxHp * .75, experience: 4 },
+    ]);
+  });
+
   it('quotes all eligible troops, charges once, locks orders, and preserves damage and experience', () => {
     const c = setup(), a = c.state.armies.a;
     a.units.push(makeGroup('medium-tank', 1));

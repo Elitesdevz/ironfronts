@@ -10,6 +10,7 @@ import { required } from './dom';
 import { formatBytes, formatCompact } from './formatting';
 import { createCatalogPresentation, type BuildingId } from './catalog-presentation';
 import type { Notify } from './notifications';
+import { bindWindowDrag } from '../ui/window-drag';
 
 export function bindCampaignInspector(
   session: RemoteGameSession, renderer: WorldRenderer, canvas: HTMLCanvasElement,
@@ -17,6 +18,7 @@ export function bindCampaignInspector(
   combatEffects: CombatEffectPool,
 ) {
   const diagnostics = required<HTMLElement>('diagnostics');
+  bindWindowDrag(diagnostics, diagnostics.querySelector<HTMLElement>('.diagnostics__head') ?? undefined);
   const diagnosticsStats = required<HTMLElement>('diagnostics-stats');
   const diagnosticsPerformance = required<HTMLElement>('diagnostics-performance');
   const debugDateTime = required<HTMLInputElement>('debug-datetime');

@@ -1,4 +1,24 @@
 import type { SimulationSpeeds } from '../../../src/game/session/simulation-speeds';
+import type { BuildingId } from '../../../src/game/building-ids';
+import type { ProvinceBuildings } from '../../../src/game/state/game-state';
+import type { MarketFill, MarketOrder, MarketResource } from '../../../src/game/economy/market-rules';
+import type { Treaty, TreatyQuotes } from '../../../src/game/treaty-rules';
+import type { CombatRecord } from '../../../src/game/combat/records';
+
+export interface CountryTerritory {
+  controlled: number;
+  homeland: number;
+  retained: number;
+  rank: number | null;
+  capital?: { name?: string; controlled: boolean };
+  locate?: { x: number; z: number };
+}
+
+export interface CampaignProfileContext {
+  landProvinces: number;
+  rankedCountries: number;
+  combatStartedAtTick?: number;
+}
 
 export interface PublicCountry {
   id: number;
@@ -7,7 +27,11 @@ export interface PublicCountry {
   color: string;
   controller: 'player' | 'ai' | 'neutral';
   alive: boolean;
+  territory?: CountryTerritory;
+  combatRecord?: CombatRecord;
 }
+
+export type MarketOfferView = MarketOrder & { fillable: number };
 
 export interface DiplomacyMessage {
   id: string;
@@ -79,6 +103,8 @@ export interface ProjectedArmy {
   z: number;
   own: boolean;
   contact: 'contact' | 'visible';
+  /** Detection radii projected only for forces that share the viewer's vision. */
+  vision?: { inner: number; outer: number };
   status: string;
   /** Current road-graph node. Own armies only (server projection fills it);
    *  the client needs it to tell whether the stack is actually on a deposit's
@@ -116,7 +142,14 @@ export interface ProjectedArmy {
   }>;
   moveIntent?: 'move' | 'attack';
   /** Full authoritative wall-clock estimate to the final order destination. */
-  arrival?: { remainingMs: number; sampledAtEpochMs: number };
+  arrival?: { remainingMs: number; sampledAtEpochMs: number; travelRemainingMs?: number };
+  /** Private to the order's owner, even when the army is visible to an ally. */
+  movementDelay?: {
+    orderSerial?: number;
+    destinationProvinceId?: number;
+    unavailable?: string;
+    wait?: { scheduledAtEpochMs: number; resumeAtEpochMs: number };
+  };
   /** Next authoritative movement waypoint and wall-clock time remaining. */
   motion?: {
     targetX: number; targetZ: number; durationMs: number;
@@ -181,16 +214,20 @@ export interface ProvinceDailyProduction {
 }
 
 export interface PlayerProjection {
+  /** Countries providing full territorial vision. Null means fog is disabled. */
+  visionCountryIds?: number[] | null;
   simulationTick: number;
   timeline?: { elapsedSeconds: number; speed: number; speeds?: SimulationSpeeds; sampledAtEpochMs: number; generation: number };
   viewerCountryId: number;
   startCamera: { x: number; z: number; distance: number };
   countries: Record<number, PublicCountry>;
+  campaignProfile?: CampaignProfileContext;
   provinceOwners: Record<number, number>;
-  provinceBuildings: Record<number, { barracks: number; tankPlant: number; ordnance: number; missileSite: number; industry?: number }>;
+  provinceBuildings: Record<number, ProvinceBuildings>;
   provinceActions: Record<number, {
-    production: ReadonlyArray<{ unitTypeId: string; available: boolean; affordable: boolean; reason?: string }>;
-    construction: ReadonlyArray<{ buildingId: 'barracks' | 'tankPlant' | 'ordnance' | 'missileSite' | 'industry'; available: boolean; affordable: boolean; targetTier?: number; reason?: string }>;
+    production: ReadonlyArray<{ unitTypeId: string; available: boolean; affordable: boolean; reason?: string; workRate?: number }>;
+    construction: ReadonlyArray<{ buildingId: BuildingId; available: boolean; affordable: boolean; targetTier?: number; reason?: string }>;
+    constructionWorkRate?: number;
     canSetRally: boolean;
     rallyReason?: string;
     /** Held by someone other than its original owner — produces less (see
@@ -213,7 +250,11 @@ export interface PlayerProjection {
     messages: DiplomacyMessage[];
     proposals: DiplomacyProposal[];
     tradeProposals: ResourceTradeProposal[];
+    treaties?: Treaty[];
+    treatyQuotes?: Record<number, TreatyQuotes>;
   };
+  marketOrders?: Record<string, MarketOfferView>;
+  marketSummary?: { prices: Partial<Record<MarketResource, number>>; history: MarketFill[] };
   /** Set once the campaign is decided from the viewer's point of view. */
 }
 
@@ -245,7 +286,7 @@ export interface WorldDescriptor {
   assetBaseUrl: string;
 }
 
-export type ProjectionCollection = 'countries' | 'provinceOwners' | 'provinceBuildings' | 'provinceEconomies' | 'provinceActions' | 'productionQueues' | 'constructionQueues' | 'rallyPoints' | 'armies' | 'relations';
+export type ProjectionCollection = 'countries' | 'provinceOwners' | 'provinceBuildings' | 'provinceEconomies' | 'provinceActions' | 'productionQueues' | 'constructionQueues' | 'rallyPoints' | 'armies' | 'relations' | 'marketOrders';
 export type ProjectionDelta = {
   changed: Partial<Omit<PlayerProjection, ProjectionCollection>>;
   upserts: Partial<{ [K in ProjectionCollection]: Record<string, unknown> }>;
