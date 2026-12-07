@@ -1,7 +1,7 @@
 """Aircraft surface assembly and rigid propeller pivot placement."""
 from math import cos, sin, tau
-from geometry import (BADGE, CREAM, DARK, GLASS, GREEN, KHAKI, LINEN, METAL,
-                      OCHRE, OXIDE, RUBBER, SEAM, Surface, control_axis, fin, greenhouse, wing)
+from geometry import (CREAM, DARK, GLASS, LINEN, METAL,
+                      OCHRE, OXIDE, SEAM, Surface, control_axis, fin, greenhouse, wing)
 
 
 def sample(stations, coord):

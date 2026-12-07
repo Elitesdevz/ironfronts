@@ -1,9 +1,9 @@
 """Original miniature profiles in common scene units. Variants share no scaled fuselage meshes."""
-from geometry import GREEN, KHAKI, LINEN, METAL, OLIVE, SEAM
+from geometry import GREEN, KHAKI, LINEN, METAL, OLIVE
 
 DESIGNS = {
     "light-fighter": {
-        "span":11.9, "paint":GREEN, "secondary":OLIVE, "belly":LINEN, "wing_height":-.11,
+        "span":11.9, "paint":GREEN, "secondary":OLIVE, "belly":LINEN,
         "body":[(-4.42,.34,.34,.05),(-4.20,.50,.53,.06),(-3.64,.57,.60,.09),
                 (-2.32,.66,.68,.10),(-1.30,.70,.70,.08),(-.28,.68,.66,.05),
                 (1.20,.54,.52,.06),(2.87,.31,.34,.11),(4.17,.16,.22,.21),(4.64,.05,.10,.26)],
@@ -19,7 +19,7 @@ DESIGNS = {
         "engines":[(0,-4.47,.05,.51,1.37,3)], "mark":3.08,
     },
     "medium-bomber": {
-        "span":19.2, "paint":KHAKI, "secondary":GREEN, "belly":LINEN, "wing_height":.03,
+        "span":19.2, "paint":KHAKI, "secondary":GREEN, "belly":LINEN,
         "body":[(-7.65,.16,.27,.06),(-7.36,.57,.59,.02),(-6.66,.81,.82,.02),
                 (-5.58,.94,.97,.04),(-4.26,1.02,1.05,.05),(-2.2,1.04,1.10,.04),
                 (.70,.94,.96,.08),(3.35,.69,.76,.14),(5.62,.39,.46,.24),
@@ -37,7 +37,7 @@ DESIGNS = {
         "engines":[(-3.35,-4.20,.03,.69,1.71,3),(3.35,-4.20,.03,.69,1.71,3)], "mark":6.95,
     },
     "heavy-bomber": {
-        "span":29.4, "paint":OLIVE, "secondary":GREEN, "belly":METAL, "wing_height":.32,
+        "span":29.4, "paint":OLIVE, "secondary":GREEN, "belly":METAL,
         "body":[(-10.68,.22,.37,.12),(-10.35,.63,.85,.14),(-9.57,.93,1.14,.14),
                 (-8.30,1.20,1.31,.15),(-6.04,1.33,1.49,.13),(-3.55,1.37,1.52,.11),
                 (.88,1.30,1.39,.12),(4.30,1.06,1.12,.17),(6.92,.76,.84,.30),
